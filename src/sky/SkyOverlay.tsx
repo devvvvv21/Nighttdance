@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { SECTIONS, type SkySection } from '@/content';
+import { SECTIONS, type SkySection } from '@/dev21';
 
 const TONES: Record<SkySection['tone'], { eyebrow: string; title: string; body: string }> = {
   day: {

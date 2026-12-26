@@ -9,7 +9,16 @@ import {
   nightMoon,
 } from './skyPalette';
 import { daytimeMoonPos, nightMoonPos } from './moonPath';
-import { makeStars, makeRain, makeClouds, type Star, type Drop, type Cloud } from './particles';
+import {
+  makeStars,
+  makeRain,
+  makeClouds,
+  makeFireflies,
+  type Star,
+  type Drop,
+  type Cloud,
+  type Firefly,
+} from './particles';
 import { CONSTELLATIONS } from './constellations';
 import { useAmbientAudio, type AmbientAudio } from './useAmbientAudio';
 
@@ -49,6 +58,7 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
     const stars = makeStars(240);
     const rain = makeRain(420);
     const clouds = makeClouds(9);
+    const fireflies = makeFireflies(34);
 
     let w = 0;
     let h = 0;
@@ -281,7 +291,7 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
 
     const lerpN = (a: number, b: number, t: number) => a + (b - a) * t;
 
-    // --- parallax clouds: drift with time + shift with scroll depth ---
+    // --- parallax clouds: multi-lobe bodies with shaded undersides for depth ---
     const drawClouds = (t: number, p: number, darken: number, visible: number) => {
       if (visible <= 0.02) return;
       for (const c of clouds) {
@@ -292,14 +302,64 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
         const s = c.scale * (w * 0.09);
         const warm = 1 - darken;
         const alpha = c.alpha * (0.55 + 0.45 * warm) * visible;
-        const gg = Math.round(lerpN(235, 175, darken));
-        const bb = Math.round(lerpN(245, 195, darken));
-        ctx.fillStyle = `rgba(255, ${gg}, ${bb}, ${alpha})`;
+
+        // sunlit upper lobes (warm white), drawn as overlapping puffs
+        const gg = Math.round(lerpN(242, 168, darken));
+        const bb = Math.round(lerpN(250, 190, darken));
+        for (const puff of c.puffs) {
+          ctx.fillStyle = `rgba(255, ${gg}, ${bb}, ${alpha})`;
+          ctx.beginPath();
+          ctx.ellipse(cx + puff.dx * s, cy + puff.dy * s, puff.rx * s, puff.ry * s, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // shaded underside: same lobes, tinted darker, offset down
+        for (const puff of c.puffs) {
+          const sg = Math.round(lerpN(214, 120, darken));
+          const sb = Math.round(lerpN(232, 148, darken));
+          ctx.fillStyle = `rgba(${Math.round(lerpN(226, 96, darken))}, ${sg}, ${sb}, ${alpha * 0.75})`;
+          ctx.beginPath();
+          ctx.ellipse(
+            cx + puff.dx * s,
+            cy + (puff.dy + 0.22) * s,
+            puff.rx * s * 0.92,
+            puff.ry * s * 0.6,
+            0, 0, Math.PI * 2,
+          );
+          ctx.fill();
+        }
+
+        // soft highlight kiss on the top crest
+        const hl = ctx.createRadialGradient(cx, cy - s * 0.35, 0, cx, cy - s * 0.35, s * 1.1);
+        hl.addColorStop(0, `rgba(255, 253, 245, ${alpha * 0.55})`);
+        hl.addColorStop(1, 'rgba(255, 253, 245, 0)');
+        ctx.fillStyle = hl;
         ctx.beginPath();
-        ctx.ellipse(cx, cy, s * 1.6, s * 0.55, 0, 0, Math.PI * 2);
-        ctx.ellipse(cx - s, cy + s * 0.12, s * 0.8, s * 0.38, 0, 0, Math.PI * 2);
-        ctx.ellipse(cx + s * 0.9, cy + s * 0.15, s * 0.9, s * 0.4, 0, 0, Math.PI * 2);
-        ctx.ellipse(cx + s * 0.2, cy - s * 0.25, s * 0.75, s * 0.45, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx, cy - s * 0.3, s * 1.4, s * 0.6, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    };
+
+    // --- fireflies: gentle drifting glows, visible at twilight & night ---
+    const drawFireflies = (t: number, p: number, amount: number) => {
+      if (amount <= 0.02) return;
+      for (const f of fireflies) {
+        const fx = (f.x * w + Math.sin(t * 0.12 + f.phase) * 40 + f.driftX * Math.sin(t * 0.05 + f.phase * 2)) % (w + 60);
+        const fy = f.y * h + Math.sin(t * 0.18 + f.phase * 1.3) * 24 + f.driftY * Math.cos(t * 0.07 + f.phase);
+        const blink = Math.max(0, Math.sin(t * f.blinkSpeed + f.phase));
+        const a = amount * f.depth * (0.25 + 0.75 * blink * blink);
+        if (a <= 0.01) continue;
+        const g = ctx.createRadialGradient(fx, fy, 0, fx, fy, f.size * 7);
+        g.addColorStop(0, `rgba(255, 244, 160, ${0.9 * a})`);
+        g.addColorStop(0.35, `rgba(255, 234, 120, ${0.4 * a})`);
+        g.addColorStop(1, 'rgba(255, 230, 110, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(fx, fy, f.size * 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = `rgba(255, 250, 200, ${a})`;
+        ctx.beginPath();
+        ctx.arc(fx, fy, f.size * 0.9, 0, Math.PI * 2);
         ctx.fill();
       }
     };
@@ -393,7 +453,7 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
       const dayA = daytimeMoon(p);
       if (dayA > 0.004) {
         const mp = daytimeMoonPos(p, w, h);
-        const r = Math.min(w, h) * 0.055 * mp.scale;
+        const r = Math.min(w, h) * 0.075 * mp.scale;
         const visibility = clamp01((p - 0.02) / 0.2) * 0.55 + 0.35;
         drawMoon(mp.x, mp.y, r, sky.moonTint, dayA * Math.min(1, visibility), false, t);
       }
@@ -403,7 +463,7 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
       if (nightA > 0.004) {
         const mp = nightMoonPos(p, w, h);
         const breathe = 1 + Math.sin(t * 0.5) * 0.015;
-        const r = Math.min(w, h) * 0.06 * mp.scale * breathe;
+        const r = Math.min(w, h) * 0.082 * mp.scale * breathe;
         drawMoon(mp.x, mp.y, r, '#f4f7ff', nightA, true, t);
       }
 
@@ -427,6 +487,10 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
         ctx.fillStyle = mist;
         ctx.fillRect(0, h * 0.6, w, h * 0.4);
       }
+
+      // --- fireflies (twilight into night, fading under heavy rain) ---
+      const fireflyAmt = clamp01(nightAmt * 1.3) * clamp01(1 - rainAmt * 1.6);
+      drawFireflies(t, p, fireflyAmt);
 
       // --- lightning on top ---
       drawLightning(rainAmt);
