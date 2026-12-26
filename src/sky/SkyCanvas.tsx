@@ -1,0 +1,458 @@
+import { useEffect, useRef } from 'react';
+import { useScrollProgress } from './useScrollProgress';
+import {
+  skyAt,
+  glowAlpha,
+  starAlpha,
+  rainAmount,
+  daytimeMoon,
+  nightMoon,
+} from './skyPalette';
+import { daytimeMoonPos, nightMoonPos } from './moonPath';
+import { makeStars, makeRain, makeClouds, type Star, type Drop, type Cloud } from './particles';
+import { CONSTELLATIONS } from './constellations';
+import { useAmbientAudio, type AmbientAudio } from './useAmbientAudio';
+
+function clamp01(v: number) {
+  return Math.min(1, Math.max(0, v));
+}
+
+interface Bolt {
+  pts: Array<{ x: number; y: number }>;
+  life: number;
+  maxLife: number;
+}
+
+function makeBolt(w: number, h: number): Bolt {
+  const pts: Array<{ x: number; y: number }> = [];
+  let x = w * (0.2 + Math.random() * 0.6);
+  let y = -20;
+  const segs = 10 + Math.floor(Math.random() * 8);
+  for (let i = 0; i < segs; i++) {
+    pts.push({ x, y });
+    x += (Math.random() - 0.5) * w * 0.08;
+    y += (h * 0.75) / segs;
+  }
+  return { pts, life: 1, maxLife: 0.35 + Math.random() * 0.3 };
+}
+
+export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const scrollRef = useScrollProgress();
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const stars = makeStars(240);
+    const rain = makeRain(420);
+    const clouds = makeClouds(9);
+
+    let w = 0;
+    let h = 0;
+    let dpr = 1;
+
+    const resize = () => {
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      w = window.innerWidth;
+      h = window.innerHeight;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      canvas.style.width = `${w}px`;
+      canvas.style.height = `${h}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    window.addEventListener('resize', resize);
+
+    // --- shooting stars (a small pool so several can be alive at once) ---
+    interface Shooter {
+      active: boolean;
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      life: number;
+    }
+    const shooters: Shooter[] = Array.from({ length: 4 }, () => ({
+      active: false, x: 0, y: 0, vx: 0, vy: 0, life: 0,
+    }));
+    let shooterCooldown = 1.5;
+
+    const spawnShooter = () => {
+      const s = shooters.find((sh) => !sh.active);
+      if (!s) return;
+      s.active = true;
+      s.x = w * (0.35 + Math.random() * 0.6);
+      s.y = h * (0.03 + Math.random() * 0.3);
+      const speed = 8 + Math.random() * 8;
+      const ang = Math.PI * (0.7 + Math.random() * 0.16);
+      s.vx = Math.cos(ang) * speed;
+      s.vy = Math.sin(ang) * speed;
+      s.life = 1;
+    };
+
+    const drawShooters = (dt: number, nightAmt: number) => {
+      if (nightAmt > 0.3) {
+        shooterCooldown -= dt;
+        if (shooterCooldown <= 0) {
+          spawnShooter();
+          // more frequent as the night deepens
+          shooterCooldown = (1.2 + Math.random() * 2.6) / nightAmt;
+        }
+      }
+      for (const s of shooters) {
+        if (!s.active) continue;
+        s.x += s.vx;
+        s.y += s.vy;
+        s.life -= 0.018;
+        if (s.life <= 0 || s.x < -100 || s.y > h) {
+          s.active = false;
+          continue;
+        }
+        const a = s.life * nightAmt;
+        const tailX = s.x - s.vx * 10 * s.life;
+        const tailY = s.y - s.vy * 10 * s.life;
+        const grad = ctx.createLinearGradient(s.x, s.y, tailX, tailY);
+        grad.addColorStop(0, `rgba(255,255,255,${0.9 * a})`);
+        grad.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 1.6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(s.x, s.y);
+        ctx.lineTo(tailX, tailY);
+        ctx.stroke();
+      }
+    };
+
+    // --- constellations ---
+    const constAlpha = (p: number) => {
+      if (p < 0.68) return 0;
+      if (p > 0.86) return 1;
+      return clamp01((p - 0.68) / 0.18);
+    };
+
+    const drawConstellations = (t: number, nightAmt: number, ca: number) => {
+      if (ca <= 0.01 || nightAmt <= 0.05) return;
+      const a = ca * nightAmt;
+      for (const con of CONSTELLATIONS) {
+        const pts = con.pts.map(([nx, ny]) => ({ x: nx * w, y: ny * h }));
+        ctx.strokeStyle = `rgba(170, 195, 255, ${0.22 * a})`;
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        for (const [i, j] of con.edges) {
+          ctx.moveTo(pts[i].x, pts[i].y);
+          ctx.lineTo(pts[j].x, pts[j].y);
+        }
+        ctx.stroke();
+        for (let i = 0; i < pts.length; i++) {
+          const tw = 0.7 + 0.3 * Math.sin(t * 0.9 + i * 1.7);
+          const pr = 2.4 * tw;
+          const glow = ctx.createRadialGradient(pts[i].x, pts[i].y, 0, pts[i].x, pts[i].y, pr * 4);
+          glow.addColorStop(0, `rgba(220, 235, 255, ${0.85 * a * tw})`);
+          glow.addColorStop(1, 'rgba(220, 235, 255, 0)');
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(pts[i].x, pts[i].y, pr * 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = `rgba(245, 250, 255, ${a * tw})`;
+          ctx.beginPath();
+          ctx.arc(pts[i].x, pts[i].y, pr * 0.7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    };
+
+    // --- lightning ---
+    const bolts: Bolt[] = [];
+    let flash = 0; // 0..1 current sky flash intensity
+    let nextStrike = 3; // seconds until next strike
+    let lastFlash = -10;
+
+    const updateLightning = (dt: number, rainAmt: number, t: number) => {
+      const strength = clamp01((rainAmt - 0.55) / 0.45); // only in heavy rain
+      if (strength > 0.01) {
+        nextStrike -= dt * (0.5 + strength);
+        if (nextStrike <= 0) {
+          nextStrike = 2.5 + Math.random() * 6;
+          bolts.push(makeBolt(w, h));
+          flash = 0.55 + Math.random() * 0.45;
+          // flicker: sometimes a double flash
+          if (Math.random() < 0.4) {
+            window.setTimeout(() => {
+              flash = Math.max(flash, 0.4 + Math.random() * 0.4);
+            }, 120 + Math.random() * 120);
+          }
+          lastFlash = t;
+          audio.thunder(strength);
+        }
+      }
+      flash = Math.max(0, flash - dt * 3.2);
+
+      for (let i = bolts.length - 1; i >= 0; i--) {
+        bolts[i].life -= dt / bolts[i].maxLife;
+        if (bolts[i].life <= 0) bolts.splice(i, 1);
+      }
+    };
+
+    const drawLightning = (rainAmt: number) => {
+      // sky flash
+      if (flash > 0.01) {
+        ctx.fillStyle = `rgba(235, 240, 255, ${flash * 0.42})`;
+        ctx.fillRect(0, 0, w, h);
+      }
+      // bolts
+      for (const b of bolts) {
+        const a = clamp01(b.life * 1.6) * (0.5 + rainAmt * 0.5);
+        ctx.save();
+        ctx.shadowColor = `rgba(200, 220, 255, ${a})`;
+        ctx.shadowBlur = 18;
+        ctx.strokeStyle = `rgba(250, 252, 255, ${a})`;
+        ctx.lineWidth = 2.4;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        b.pts.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+        ctx.stroke();
+        ctx.restore();
+      }
+    };
+
+    // --- moon drawing ---
+    const drawMoon = (
+      x: number,
+      y: number,
+      r: number,
+      tint: string,
+      alpha: number,
+      isNight: boolean,
+      t: number,
+    ) => {
+      if (alpha <= 0.004) return;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      const glowR = r * (isNight ? 5.2 : 3.4);
+      const glow = ctx.createRadialGradient(x, y, r * 0.6, x, y, glowR);
+      const gc = isNight ? '225, 235, 255' : '255, 250, 230';
+      const ga = isNight ? 0.32 : 0.2;
+      glow.addColorStop(0, `rgba(${gc}, ${ga})`);
+      glow.addColorStop(0.45, `rgba(${gc}, ${ga * 0.28})`);
+      glow.addColorStop(1, `rgba(${gc}, 0)`);
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(x, y, glowR, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = tint;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (isNight) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.clip();
+        const craters: Array<[number, number, number]> = [
+          [-0.3, -0.25, 0.2],
+          [0.25, 0.1, 0.14],
+          [-0.05, 0.4, 0.11],
+          [0.42, -0.35, 0.1],
+          [-0.45, 0.28, 0.08],
+        ];
+        ctx.fillStyle = 'rgba(168, 182, 210, 0.35)';
+        for (const [cx, cy, cr] of craters) {
+          ctx.beginPath();
+          ctx.arc(x + cx * r, y + cy * r, cr * r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        const shimmer = ctx.createRadialGradient(x - r * 0.35, y - r * 0.35, 0, x, y, r * 1.25);
+        shimmer.addColorStop(0, `rgba(255,255,255,${0.22 + 0.05 * Math.sin(t * 0.8)})`);
+        shimmer.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = shimmer;
+        ctx.fillRect(x - r, y - r, r * 2, r * 2);
+        ctx.restore();
+      }
+      ctx.restore();
+    };
+
+    const lerpN = (a: number, b: number, t: number) => a + (b - a) * t;
+
+    // --- parallax clouds: drift with time + shift with scroll depth ---
+    const drawClouds = (t: number, p: number, darken: number, visible: number) => {
+      if (visible <= 0.02) return;
+      for (const c of clouds) {
+        const drift = (c.x + t * c.speed) % 1.3;
+        const parallaxShift = p * w * c.parallax;
+        const cx = drift * (w + 400) - 200 + parallaxShift;
+        const cy = c.y * h + p * h * c.parallax * 0.5;
+        const s = c.scale * (w * 0.09);
+        const warm = 1 - darken;
+        const alpha = c.alpha * (0.55 + 0.45 * warm) * visible;
+        const gg = Math.round(lerpN(235, 175, darken));
+        const bb = Math.round(lerpN(245, 195, darken));
+        ctx.fillStyle = `rgba(255, ${gg}, ${bb}, ${alpha})`;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, s * 1.6, s * 0.55, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx - s, cy + s * 0.12, s * 0.8, s * 0.38, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx + s * 0.9, cy + s * 0.15, s * 0.9, s * 0.4, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx + s * 0.2, cy - s * 0.25, s * 0.75, s * 0.45, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    };
+
+    const drawRain = (amount: number) => {
+      if (amount <= 0.01) return;
+      const count = Math.floor(rain.length * amount);
+      ctx.lineCap = 'round';
+      for (let i = 0; i < count; i++) {
+        const d: Drop = rain[i];
+        const speed = d.speed * (0.9 + amount * 0.7);
+        const y = ((d.y + (performance.now() / 1000) * speed * 0.22) % 1.1) * h - h * 0.05;
+        const x = d.x * w;
+        const len = d.len * (0.7 + amount * 0.5);
+        const a = 0.12 + d.depth * 0.3;
+        ctx.strokeStyle = `rgba(190, 205, 235, ${a * amount})`;
+        ctx.lineWidth = 0.6 + d.depth * 1.1;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - len * 0.12, y + len);
+        ctx.stroke();
+      }
+    };
+
+    let raf = 0;
+    let last = performance.now();
+
+    const render = (now: number) => {
+      const t = now / 1000;
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const p = scrollRef.current.progress;
+
+      const sky = skyAt(p);
+      const ga = glowAlpha(p);
+      const nightAmt = starAlpha(p);
+      const rainAmt = rainAmount(p);
+
+      updateLightning(dt, rainAmt, t);
+      audio.setLevels(nightAmt, rainAmt);
+
+      // --- sky gradient ---
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, sky.top);
+      grad.addColorStop(0.55, sky.mid);
+      grad.addColorStop(1, sky.horizon);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      // --- horizon glow ---
+      const hg = ctx.createRadialGradient(w * 0.5, h * 1.02, 0, w * 0.5, h * 1.02, h * 0.85);
+      hg.addColorStop(0, `rgba(${ga.r}, ${ga.g}, ${ga.b}, ${ga.a})`);
+      hg.addColorStop(1, `rgba(${ga.r}, ${ga.g}, ${ga.b}, 0)`);
+      ctx.fillStyle = hg;
+      ctx.fillRect(0, 0, w, h);
+
+      // --- milky way band (night only) ---
+      if (nightAmt > 0.02) {
+        ctx.save();
+        ctx.globalAlpha = nightAmt * 0.5;
+        ctx.translate(w * 0.72, h * 0.22);
+        ctx.rotate(-0.5);
+        const mw = ctx.createLinearGradient(0, -h * 0.2, 0, h * 0.2);
+        mw.addColorStop(0, 'rgba(160, 180, 255, 0)');
+        mw.addColorStop(0.5, 'rgba(160, 180, 255, 0.08)');
+        mw.addColorStop(1, 'rgba(160, 180, 255, 0)');
+        ctx.fillStyle = mw;
+        ctx.fillRect(-w, -h * 0.2, w * 2, h * 0.4);
+        ctx.restore();
+      }
+
+      // --- stars ---
+      if (nightAmt > 0.01) {
+        for (const s of stars) {
+          const tw = 0.55 + 0.45 * Math.sin(t * s.speed + s.phase);
+          const a = nightAmt * s.depth * tw;
+          ctx.fillStyle = `rgba(235, 242, 255, ${a})`;
+          ctx.beginPath();
+          ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        drawShooters(dt, nightAmt);
+        drawConstellations(t, nightAmt, constAlpha(p));
+      }
+
+      // --- clouds (parallax; fade out as heavy rain/storm takes over) ---
+      const cloudVisible = clamp01(1 - rainAmt * 1.1);
+      drawClouds(t, p, nightAmt * 0.7 + rainAmt * 0.3, cloudVisible);
+
+      // --- daytime moon (arcs across, exits right) ---
+      const dayA = daytimeMoon(p);
+      if (dayA > 0.004) {
+        const mp = daytimeMoonPos(p, w, h);
+        const r = Math.min(w, h) * 0.055 * mp.scale;
+        const visibility = clamp01((p - 0.02) / 0.2) * 0.55 + 0.35;
+        drawMoon(mp.x, mp.y, r, sky.moonTint, dayA * Math.min(1, visibility), false, t);
+      }
+
+      // --- night moon (slides in from the left, after the day moon is gone) ---
+      const nightA = nightMoon(p);
+      if (nightA > 0.004) {
+        const mp = nightMoonPos(p, w, h);
+        const breathe = 1 + Math.sin(t * 0.5) * 0.015;
+        const r = Math.min(w, h) * 0.06 * mp.scale * breathe;
+        drawMoon(mp.x, mp.y, r, '#f4f7ff', nightA, true, t);
+      }
+
+      // --- storm clouds (dark, only during rain) ---
+      if (rainAmt > 0.02) {
+        ctx.fillStyle = `rgba(30, 38, 58, ${0.35 * rainAmt})`;
+        ctx.beginPath();
+        ctx.ellipse(w * 0.3, h * 0.12, w * 0.34, h * 0.1, 0, 0, Math.PI * 2);
+        ctx.ellipse(w * 0.72, h * 0.08, w * 0.3, h * 0.09, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // --- rain ---
+      drawRain(rainAmt);
+
+      // --- rain mist (atmospheric depth) ---
+      if (rainAmt > 0.01) {
+        const mist = ctx.createLinearGradient(0, h * 0.6, 0, h);
+        mist.addColorStop(0, 'rgba(150, 170, 205, 0)');
+        mist.addColorStop(1, `rgba(150, 170, 205, ${0.14 * rainAmt})`);
+        ctx.fillStyle = mist;
+        ctx.fillRect(0, h * 0.6, w, h * 0.4);
+      }
+
+      // --- lightning on top ---
+      drawLightning(rainAmt);
+
+      // --- vignette ---
+      const vg = ctx.createRadialGradient(w * 0.5, h * 0.45, h * 0.35, w * 0.5, h * 0.5, h * 1.05);
+      vg.addColorStop(0, 'rgba(0, 0, 12, 0)');
+      vg.addColorStop(1, `rgba(0, 0, 12, ${0.18 + nightAmt * 0.34})`);
+      ctx.fillStyle = vg;
+      ctx.fillRect(0, 0, w, h);
+
+      raf = requestAnimationFrame(render);
+    };
+    raf = requestAnimationFrame(render);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', resize);
+    };
+  }, [scrollRef, audio]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      className="fixed inset-0 z-0 pointer-events-none"
+      aria-hidden="true"
+    />
+  );
+}
