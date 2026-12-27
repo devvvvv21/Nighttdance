@@ -18,6 +18,10 @@ const BREEZES = [
   { url: winterWind, strength: 0.7, volume: 0.6, seconds: 19 },
   { url: harshWind, strength: 0.9, volume: 0.5, seconds: 13.4 },
 ];
+// first breeze under the tree: a new random wait on every visit to 4x
+const ARRIVAL = 1.4; // seconds the 3x to 4x zoom takes
+const FIRST_MIN = 6;
+const FIRST_MAX = 12;
 const STEP = 0.1; // seconds between loudness readings
 
 // short pieces of the koel recording: [starts at, lasts], in seconds
@@ -332,7 +336,7 @@ export function createGateAudio() {
         current = null;
         nextAt = now;
       }
-      if (!nextAt) nextAt = now + 1.5;
+      if (!nextAt) nextAt = now + ARRIVAL + FIRST_MIN + Math.random() * (FIRST_MAX - FIRST_MIN);
       if (live && !koelAt) koelAt = now + 8;
 
       if (!current) {
