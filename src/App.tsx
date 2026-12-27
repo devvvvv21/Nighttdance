@@ -60,6 +60,7 @@ function VolumeControl({
 
 export default function App() {
   const [locked, setLocked] = useState(true);
+  const [revealing, setRevealing] = useState(false); // right PIN entered
   const audio = useAmbientAudio(!locked);
   const siteRef = useRef<HTMLDivElement>(null);
   const unlockSite = useCallback(() => setLocked(false), []);
@@ -81,9 +82,12 @@ export default function App() {
 
   return (
     <>
-      {locked && <PinGate onCorrect={audio.start} onUnlock={unlockSite} />}
+      {locked && <PinGate onCorrect={() => {
+        audio.start();
+        setRevealing(true);
+      }} onUnlock={unlockSite} />}
       <div ref={siteRef} className="bg-[#0a1128]">
-        <SkyCanvas audio={audio} />
+        <SkyCanvas audio={audio} paused={locked && !revealing} />
         <ScrollHint />
         {!audio.unlocked && (
           <p className="fixed top-5 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap rounded-full bg-black/25 px-4 py-2 text-xs text-white backdrop-blur pointer-events-none animate-pulse">
