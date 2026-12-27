@@ -1,95 +1,179 @@
-import { useEffect, useState } from 'react';
-import { ArrowLeft, Smartphone } from 'lucide-react';
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { ArrowLeft, ChevronUp, Music2, Smartphone } from 'lucide-react';
 import phoneImg from './phone.webp';
 
-const BOOT = 4800; // ms the welcome stays before the home screen
+const BOOT = 9500; // ms from pressing the side button to the lock screen
+const APP_NAME = 'Sakura'; // the music app's name
+
+// fetch and unpack the picture before anyone asks for the phone
+const preload = new Image();
+preload.src = phoneImg;
+preload.decode().catch(() => undefined);
+
+// the real time, updated the moment the minute changes
+function useClock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    let id = 0;
+    const tick = () => {
+      window.clearTimeout(id);
+      setNow(new Date());
+      id = window.setTimeout(tick, 60000 - (Date.now() % 60000) + 20);
+    };
+    tick();
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      window.clearTimeout(id);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, []);
+  return now;
+}
 
 export default function Phone({
-  powered, // once on, it stays on
+  taken, // picked up from the bench
   open,
   onOpen,
   onClose,
 }: {
-  powered: boolean;
+  taken: boolean;
   open: boolean;
   onOpen: () => void;
   onClose: () => void;
 }) {
-  const [home, setHome] = useState(false);
-  const [now, setNow] = useState(() => new Date());
+  const [stage, setStage] = useState<'off' | 'boot' | 'lock' | 'home'>('off');
+  const [pull, setPull] = useState(0); // how far the lock screen is dragged up, in px
+  const from = useRef<number | null>(null);
+  const now = useClock();
+  const time = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 
   useEffect(() => {
-    if (!powered) return;
-    const boot = window.setTimeout(() => setHome(true), BOOT);
-    const clock = window.setInterval(() => setNow(new Date()), 10000);
-    return () => {
-      window.clearTimeout(boot);
-      window.clearInterval(clock);
-    };
-  }, [powered]);
+    if (stage !== 'boot') return;
+    const id = window.setTimeout(() => setStage('lock'), BOOT);
+    return () => window.clearTimeout(id);
+  }, [stage]);
 
-  if (!powered) return null;
+  const unlock = () => {
+    setStage('home');
+    setPull(0);
+  };
+  const drag = (e: PointerEvent) => {
+    if (from.current !== null) setPull(Math.max(0, from.current - e.clientY));
+  };
+  const release = (e: PointerEvent<HTMLDivElement>) => {
+    if (from.current === null) return;
+    from.current = null;
+    if (pull > e.currentTarget.clientHeight * 0.15) unlock();
+    else setPull(0);
+  };
 
   return (
     <>
-      <style>{`@keyframes hello { 0% { opacity: 0; transform: scale(.94) } 35%, 75% { opacity: 1; transform: none } 100% { opacity: 0 } }`}</style>
+      <style>{`
+        @keyframes hello { 0% { opacity: 0; transform: scale(.94) } 30%, 78% { opacity: 1; transform: none } 100% { opacity: 0 } }
+        @keyframes swipe { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-35%) } }
+      `}</style>
       <div
-        className={`fixed inset-0 z-[60] touch-none bg-black/40 backdrop-blur-sm transition-all duration-700 ${
+        className={`fixed inset-0 z-[60] touch-none bg-black/55 transition-all duration-500 ${
           open ? 'visible opacity-100' : 'invisible opacity-0'
         }`}
         onClick={onClose}
       >
-        <button
-          type="button"
-          aria-label="Back"
-          onClick={onClose}
-          className="absolute left-4 top-[max(1rem,env(safe-area-inset-top))] z-10 flex h-11 w-11 items-center justify-center rounded-full border border-white/60 bg-white/25 text-white shadow-lg backdrop-blur-xl active:scale-90"
-        >
-          <ArrowLeft size={20} strokeWidth={1.6} />
-        </button>
         <div
           role="dialog"
           aria-label="Phone"
           onClick={(e) => e.stopPropagation()}
-          className={`absolute bottom-0 left-1/2 aspect-[941/1672] w-[min(100vw,56.25vh)] -translate-x-1/2 transition-transform duration-700 ease-out ${
+          className={`absolute bottom-0 left-1/2 aspect-[941/1672] w-[min(100vw,56.25vh)] -translate-x-1/2 transition-transform duration-500 ease-out [container-type:inline-size] ${
             open ? 'translate-y-0' : 'translate-y-full'
           }`}
         >
           <img src={phoneImg} alt="" className="h-full w-full select-none" draggable={false} />
-          {/* the screen, placed over the black glass of the picture */}
-          <div className="absolute left-[19.9%] top-[18.5%] h-[72.9%] w-[60.7%] overflow-hidden rounded-[8%/4%] bg-black">
-            {home ? (
-              <div className="h-full w-full bg-gradient-to-b from-[#8ea2e0] via-[#e8a8c4] to-[#f7d5b5] pt-[22%] text-center text-white transition-opacity duration-1000">
-                <p className="font-serif text-6xl font-light">
-                  {now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}
-                </p>
-                <p className="mt-1 text-sm">
-                  {now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}
-                </p>
-              </div>
-            ) : (
-              <div className="flex h-full items-center justify-center">
-                <p
-                  className="font-serif text-4xl font-light tracking-wide text-white [text-shadow:0_0_12px_#fff,0_0_32px_#f48fb1]"
-                  style={{ animation: `hello ${BOOT}ms ease-in-out both` }}
-                >
-                  Welcome
-                </p>
+
+          {/* the screen area; the home screen is part of the picture underneath */}
+          <div className="absolute left-[20.2%] top-[13.9%] h-[74.9%] w-[61.9%] overflow-hidden rounded-[7%/3.3%] text-white">
+            {stage === 'home' && (
+              <div className="absolute left-[9%] top-[12%] flex flex-col items-center gap-[1cqw]">
+                <span className="flex h-[10cqw] w-[10cqw] items-center justify-center rounded-[28%] bg-gradient-to-br from-[#f6a5bd] to-[#8e6fc4]">
+                  <Music2 className="h-1/2 w-1/2" />
+                </span>
+                <span className="text-[2.8cqw]">{APP_NAME}</span>
               </div>
             )}
+            {(stage === 'off' || stage === 'boot') && (
+              <div className="absolute inset-0 flex items-center justify-center bg-[#050506]">
+                {stage === 'boot' && (
+                  <p
+                    className="font-serif text-[9cqw] font-light tracking-wide [text-shadow:0_0_12px_#fff,0_0_32px_#f48fb1]"
+                    style={{ animation: 'hello 8s ease-in-out 1.2s both' }}
+                  >
+                    Welcome
+                  </p>
+                )}
+              </div>
+            )}
+            <div
+              onPointerDown={(e) => {
+                from.current = e.clientY;
+                e.currentTarget.setPointerCapture(e.pointerId);
+              }}
+              onPointerMove={drag}
+              onPointerUp={release}
+              onPointerCancel={release}
+              className={`absolute inset-0 bg-gradient-to-b from-[#6f7fc4] via-[#c98bb0] to-[#e9b99a] pt-[30%] text-center ${
+                from.current === null ? 'transition-all duration-700 ease-out' : ''
+              } ${stage === 'lock' ? 'visible' : 'pointer-events-none'} ${
+                stage === 'off' || stage === 'boot' ? 'invisible opacity-0' : ''
+              }`}
+              style={{ transform: stage === 'home' ? 'translateY(-102%)' : `translateY(${-pull}px)` }}
+            >
+              <p className="font-serif text-[16cqw] font-light leading-none">{time}</p>
+              <p className="mt-[2cqw] text-[3.4cqw]">
+                {now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}
+              </p>
+              {stage === 'lock' && (
+                <button
+                  type="button"
+                  onClick={unlock}
+                  className="absolute inset-x-0 bottom-[5%] flex flex-col items-center text-[3cqw]"
+                >
+                  <ChevronUp className="h-[7cqw] w-[7cqw]" style={{ animation: 'swipe 1.4s ease-in-out infinite' }} />
+                  Swipe up
+                </button>
+              )}
+            </div>
           </div>
-          {/* front camera */}
-          <span className="absolute left-[50%] top-[20.2%] h-[1.6%] -translate-x-1/2 -translate-y-1/2 aspect-square rounded-full bg-[#10131f] ring-1 ring-white/20" />
-          {/* the back arrow drawn on the side button */}
+
+          {/* front camera, and the live time beside it */}
+          <span className="pointer-events-none absolute left-[50.8%] top-[15.25%] aspect-square w-[4.2%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#10131f] ring-1 ring-white/20" />
+          {(stage === 'lock' || stage === 'home') && (
+            <span className="pointer-events-none absolute left-[24%] top-[15.8%] -translate-y-1/2 text-[3.2cqw] font-medium text-white">
+              {time}
+            </span>
+          )}
+
+          {/* side button: switches the phone on, and only on */}
           <button
             type="button"
-            aria-label="Put the phone away"
-            onClick={onClose}
-            className="absolute left-[78%] top-[35.5%] h-[9%] w-[10%]"
-          />
+            aria-label="Switch on"
+            onClick={() => setStage((s) => (s === 'off' ? 'boot' : s))}
+            className="absolute left-[81%] top-[32%] h-[9%] w-[9%]"
+          >
+            {stage === 'off' && (
+              <span className="absolute left-[45%] top-1/2 h-[5cqw] w-[5cqw] -translate-x-1/2 -translate-y-1/2 animate-ping rounded-full border-2 border-white" />
+            )}
+          </button>
         </div>
+
+        <button
+          type="button"
+          onClick={onClose}
+          className="absolute left-4 top-[max(1rem,env(safe-area-inset-top))] flex items-center gap-2 rounded-full border border-white/60 bg-white/25 py-2 pl-3 pr-4 text-sm text-white shadow-lg active:scale-95"
+        >
+          <ArrowLeft size={18} strokeWidth={1.8} />
+          Back
+        </button>
       </div>
-      {!open && (
+      {taken && !open && (
         <button
           type="button"
           aria-label="Open phone"
