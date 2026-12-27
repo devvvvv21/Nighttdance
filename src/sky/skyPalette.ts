@@ -181,3 +181,29 @@ export function windAmount(p: number) {
   return 1 - easeInOut((p - 0.55) / 0.23);
 }
 
+
+/**
+ * Sun colour as "r, g, b". It only gets warmer as it sets (gold -> orange ->
+ * red) and never turns white like the moon.
+ */
+export function sunColor(p: number): string {
+  const table: Array<[number, [number, number, number]]> = [
+    [0.0, [255, 226, 110]],
+    [0.24, [255, 204, 70]],
+    [0.38, [255, 166, 48]],
+    [0.52, [255, 120, 40]],
+    [0.66, [238, 72, 34]],
+    [1.0, [220, 55, 35]],
+  ];
+  const x = clamp01(p);
+  let i = 0;
+  while (i < table.length - 2 && x > table[i + 1][0]) i++;
+  const [pa, ca] = table[i];
+  const [pb, cb] = table[i + 1];
+  const t = clamp01((x - pa) / (pb - pa));
+  return ca.map((v, j) => Math.round(lerp(v, cb[j], t))).join(', ');
+}
+
+function clamp01(v: number) {
+  return Math.min(1, Math.max(0, v));
+}
