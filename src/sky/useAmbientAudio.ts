@@ -105,7 +105,7 @@ export function useAmbientAudio(): AmbientAudio {
       if (!ctxRef.current) return;
       const c = ctxRef.current;
       const now = c.currentTime;
-      const lvl = 0.05 * levelsRef.current.night * (1 - levelsRef.current.rain * 0.8);
+      const lvl = 0.05 * levelsRef.current.night * (1 - levelsRef.current.rain * 0.3);
       const pulses = [0, 0.18];
       pulses.forEach((offset, idx) => {
         const osc = c.createOscillator();
@@ -181,7 +181,7 @@ export function useAmbientAudio(): AmbientAudio {
     const p = 1 - Math.min(1, night + rain);
     smooth(windGainRef.current, 0.05 + p * 0.16);
     smooth(rainGainRef.current, rain * 0.3);
-    smooth(cricketGainRef.current, night * (1 - rain * 0.85));
+    smooth(cricketGainRef.current, night * (1 - rain * 0.3));
   }, []);
 
   const thunder = useCallback((intensity: number) => {
