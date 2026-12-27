@@ -152,18 +152,21 @@ export function useAmbientAudio(): AmbientAudio {
     buildGraph();
     unlock();
 
+    // On phones, browsers allow sound when the finger lifts (a tap), not when
+    // it first touches. Keep listening until the audio is really running.
+    const events = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'];
+    const stopListening = () => events.forEach((e) => window.removeEventListener(e, begin, true));
     const begin = () => {
       unlock();
-      window.removeEventListener('pointerdown', begin);
-      window.removeEventListener('keydown', begin);
+      if (ctxRef.current?.state === 'running') stopListening();
     };
-    window.addEventListener('pointerdown', begin);
-    window.addEventListener('keydown', begin);
+    events.forEach((e) => window.addEventListener(e, begin, true));
     return () => {
-      window.removeEventListener('pointerdown', begin);
-      window.removeEventListener('keydown', begin);
+      stopListening();
       if (cricketTimerRef.current) window.clearTimeout(cricketTimerRef.current);
       ctxRef.current?.close();
+      ctxRef.current = null;
+      builtRef.current = false;
     };
   }, [buildGraph, unlock]);
 
