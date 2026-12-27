@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Volume2 } from 'lucide-react';
+import { Volume2, X } from 'lucide-react';
 import sakura from './sakura.webp';
 import { createGateAudio, type GateAudio } from './gateAudio';
-import Journey from './Journey';
+import Journey, { TRAVEL } from './Journey';
+import ZoomSlider from './ZoomSlider';
+
+const HOLD = 1200; // ms you must stay on a zoom step before the next one
+const PIN_DELAY = 2000; // ms of quiet under the tree before the PIN appears
 
 // ✏️ Change your PIN here (digits only, any length)
 const PIN = '1234';
@@ -384,10 +388,35 @@ export default function PinGate({
   const [state, setState] = useState<'idle' | 'wrong' | 'open'>('idle');
   const gustRef = useRef(0);
   const [sound] = useState(createGateAudio);
-  // lookout and binoculars first, then the tree and the PIN
-  const [phase, setPhase] = useState<'journey' | 'reveal' | 'arrived'>('journey');
-  const reveal = useCallback(() => setPhase('reveal'), []);
-  const arrive = useCallback(() => setPhase('arrived'), []);
+  const [level, setLevel] = useState(1);
+  const [ready, setReady] = useState(true);
+  const [visited, setVisited] = useState(false); // has reached 4x once
+  const [showPin, setShowPin] = useState(false);
+  const [opened, setOpened] = useState(false); // slider stays once shown
+
+  const go = useCallback(
+    (next: number) => {
+      if (!ready || state !== 'idle' || Math.abs(next - level) !== 1) return;
+      sound.wake();
+      setReady(false);
+      setShowPin(false);
+      setEntry('');
+      setLevel(next);
+      setOpened(true);
+    },
+    [ready, state, level, sound],
+  );
+
+  useEffect(() => {
+    const unlock = window.setTimeout(() => setReady(true), TRAVEL + HOLD);
+    if (level !== 4) return () => window.clearTimeout(unlock);
+    setVisited(true);
+    const pin = window.setTimeout(() => setShowPin(true), TRAVEL + PIN_DELAY);
+    return () => {
+      window.clearTimeout(unlock);
+      window.clearTimeout(pin);
+    };
+  }, [level]);
 
   // the first tap or key press anywhere starts the breeze and birds
   useEffect(() => {
@@ -408,7 +437,7 @@ export default function PinGate({
 
   const press = useCallback(
     (digit: string) => {
-      if (phase !== 'arrived' || state !== 'idle' || entry.length >= PIN.length) return;
+      if (!showPin || state !== 'idle' || entry.length >= PIN.length) return;
       const next = entry + digit;
       setEntry(next);
       sound.wake();
@@ -416,7 +445,7 @@ export default function PinGate({
       // start the music right on this tap, because browsers only allow it then
       if (next === PIN) onCorrect();
     },
-    [phase, state, entry, onCorrect, sound],
+    [showPin, state, entry, onCorrect, sound],
   );
   const erase = useCallback(() => {
     if (state === 'idle') setEntry((e) => e.slice(0, -1));
@@ -459,8 +488,8 @@ export default function PinGate({
   }, [press, erase]);
 
   const key =
-    'h-14 w-14 rounded-full border border-white/70 bg-white/35 font-serif text-2xl text-[#8a3f5c] ' +
-    'shadow-[0_4px_14px_rgba(190,80,120,0.18)] transition active:scale-90 active:bg-pink-200/80 select-none';
+    'h-14 w-14 rounded-full border border-white/50 bg-gradient-to-b from-white/50 to-white/15 font-serif text-[1.7rem] font-light text-[#7a3350] ' +
+    'transition duration-300 hover:border-white active:scale-95 active:bg-pink-200/70 select-none';
 
   return (
     <div
@@ -477,7 +506,7 @@ export default function PinGate({
       {/* the painting keeps its tree in view on every screen shape */}
       <div
         className={`absolute inset-0 transition-transform duration-[1600ms] ease-out ${
-          phase === 'journey' ? 'scale-[1.18]' : 'scale-100'
+          level === 4 ? 'scale-100' : 'scale-[1.18]'
         }`}
       >
         <img
@@ -490,15 +519,20 @@ export default function PinGate({
           className="transition-opacity duration-500 absolute bottom-0 left-0 h-full w-full object-cover object-left-bottom [@media(min-aspect-ratio:9/16)]:h-[125%] [@media(min-aspect-ratio:9/16)]:w-auto [@media(min-aspect-ratio:9/16)]:max-w-full [@media(min-aspect-ratio:9/16)]:object-contain [@media(min-aspect-ratio:9/16)]:[mask-image:linear-gradient(to_right,black_78%,transparent)]"
         />
       </div>
-      {painted && phase !== 'journey' && <Blossoms gustRef={gustRef} sound={sound} />}
-      {phase !== 'arrived' && <Journey sound={sound} onReveal={reveal} onDone={arrive} />}
+      {painted && visited && <Blossoms gustRef={gustRef} sound={sound} />}
+      <Journey sound={sound} level={level} onLook={() => go(2)} />
+      {opened && state !== 'open' && (
+        <ZoomSlider level={level} ready={ready} onStep={go} />
+      )}
       <p className="pointer-events-none absolute left-1/2 top-[max(1.25rem,env(safe-area-inset-top))] z-30 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-white/70 bg-white/40 px-4 py-2 text-sm text-[#8a3f5c] shadow-[0_4px_14px_rgba(190,80,120,0.18)] backdrop-blur">
         <Volume2 size={16} aria-hidden="true" />
         आवाज़ बढ़ाकर सुनिए
       </p>
       <div
-        className={`absolute inset-0 flex items-center justify-center p-6 transition-opacity duration-700 ${
-          phase === 'arrived' ? 'opacity-100' : 'pointer-events-none opacity-0'
+        className={`absolute inset-0 z-20 flex items-center justify-center p-6 transition-all ease-out ${
+          showPin
+            ? 'visible translate-y-0 opacity-100 blur-0 duration-[1800ms]'
+            : 'pointer-events-none invisible translate-y-4 opacity-0 blur-sm duration-500'
         }`}
       >
         <div
@@ -535,8 +569,15 @@ export default function PinGate({
             <button type="button" className={key} onClick={() => press('0')}>
               0
             </button>
-            <button type="button" className={key} onClick={erase} aria-label="Delete">
-              ⌫
+            <button
+              type="button"
+              onClick={erase}
+              aria-label="Delete"
+              className={`flex h-14 w-14 items-center justify-center rounded-full text-[#8a3f5c] transition-all duration-500 hover:bg-white/30 active:scale-90 ${
+                entry.length ? 'opacity-90' : 'opacity-30'
+              }`}
+            >
+              <X size={22} strokeWidth={1.25} aria-hidden="true" />
             </button>
           </div>
         </div>
