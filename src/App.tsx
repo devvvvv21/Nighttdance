@@ -64,6 +64,11 @@ export default function App() {
     <div className="bg-[#0a1128]">
       <SkyCanvas audio={audio} />
       <ScrollHint />
+      {!audio.unlocked && (
+        <p className="fixed top-5 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap rounded-full bg-black/25 px-4 py-2 text-xs text-white backdrop-blur pointer-events-none animate-pulse">
+          🔊 आवाज़ के लिए कहीं भी टैप करें
+        </p>
+      )}
       <SkyOverlay />
       <VolumeControl volume={audio.volume} setVolume={audio.setVolume} unlocked={audio.unlocked} />
     </div>
