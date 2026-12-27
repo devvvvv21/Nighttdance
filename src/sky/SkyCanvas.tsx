@@ -77,6 +77,12 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
     let h = 0;
     let dpr = 1;
 
+    // off-screen layers, so that light can fall on the clouds only
+    const layer = () => document.createElement('canvas').getContext('2d')!;
+    const cloudCtx = layer();
+    const litCtx = layer();
+    const rimCtx = layer();
+
     const resize = () => {
       dpr = Math.min(2, window.devicePixelRatio || 1);
       // The canvas size comes from CSS (100lvh), so it stays the same when the
@@ -89,6 +95,11 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
       canvas.width = Math.floor(w * dpr);
       canvas.height = Math.floor(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      for (const g of [cloudCtx, litCtx, rimCtx]) {
+        g.canvas.width = canvas.width;
+        g.canvas.height = canvas.height;
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
     };
     resize();
     window.addEventListener('resize', resize);
@@ -388,7 +399,7 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
     };
 
     // --- parallax clouds: soft neutral-white puffs with environment-driven shade ---
-    const drawClouds = (t: number, p: number, visible: number) => {
+    const drawClouds = (ctx: CanvasRenderingContext2D, t: number, p: number, visible: number) => {
       if (visible <= 0.02) return;
       // Keep the cloud hue neutral. Only the light/shadow range changes with
       // the environment: bright in day, deeper and cooler in twilight/night.
@@ -402,7 +413,7 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
         const cx = drift * (w + 400) - 200 + parallaxShift;
         const cy = c.y * h + p * h * c.parallax * 0.5;
         const s = c.scale * (w * 0.09);
-        const alpha = Math.min(0.82, c.alpha * 1.65) * visible;
+        const alpha = Math.min(0.92, c.alpha * 2.1) * visible;
 
         // Broad base gives the cloud the low, soft silhouette in the reference.
         const base = ctx.createLinearGradient(cx, cy - s * 0.45, cx, cy + s * 0.52);
@@ -441,6 +452,71 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
         ctx.beginPath();
         ctx.ellipse(cx, cy - s * 0.34, s * 1.35, s * 0.5, 0, 0, Math.PI * 2);
         ctx.fill();
+      }
+    };
+
+    interface Light {
+      x: number;
+      y: number;
+      r: number;
+      rgb: string;
+      core: string;
+      alpha: number;
+    }
+
+    const glowAt = (g: CanvasRenderingContext2D, l: Light, radius: number, stops: Array<[number, string]>) => {
+      const grad = g.createRadialGradient(l.x, l.y, 0, l.x, l.y, radius);
+      for (const [at, color] of stops) grad.addColorStop(at, color);
+      g.fillStyle = grad;
+      g.fillRect(0, 0, w, h);
+    };
+
+    // Clouds are always in front of the sun and moon. Light behind them shines
+    // through: strongest where they cover it, fading across the rest.
+    const paintClouds = (t: number, p: number, visible: number, night: number, lights: Light[]) => {
+      if (visible <= 0.02) return;
+      cloudCtx.clearRect(0, 0, w, h);
+      drawClouds(cloudCtx, t, p, visible);
+
+      litCtx.clearRect(0, 0, w, h);
+      litCtx.drawImage(cloudCtx.canvas, 0, 0, w, h);
+      litCtx.globalCompositeOperation = 'source-atop';
+      // clouds turn darker at night, so that moonlight can show on them
+      litCtx.fillStyle = `rgba(28, 38, 74, ${0.5 * night})`;
+      litCtx.fillRect(0, 0, w, h);
+      for (const l of lights) {
+        glowAt(litCtx, l, l.r * 8, [
+          [0, `rgba(${l.rgb}, ${0.7 * l.alpha})`],
+          [0.35, `rgba(${l.rgb}, ${0.32 * l.alpha})`],
+          [1, `rgba(${l.rgb}, 0)`],
+        ]);
+        glowAt(litCtx, l, l.r * 2.3, [
+          [0, `rgba(${l.core}, ${0.95 * l.alpha})`],
+          [0.4, `rgba(${l.core}, ${0.7 * l.alpha})`],
+          [1, `rgba(${l.rgb}, 0)`],
+        ]);
+      }
+      litCtx.globalCompositeOperation = 'source-over';
+      ctx.drawImage(litCtx.canvas, 0, 0, w, h);
+
+      // bright lining on the cloud edges that face the light
+      for (const l of lights) {
+        rimCtx.clearRect(0, 0, w, h);
+        rimCtx.drawImage(cloudCtx.canvas, 0, 0, w, h);
+        rimCtx.globalCompositeOperation = 'destination-out';
+        const k = 1.06;
+        rimCtx.drawImage(cloudCtx.canvas, l.x * (1 - k), l.y * (1 - k), w * k, h * k);
+        rimCtx.globalCompositeOperation = 'source-in';
+        glowAt(rimCtx, l, l.r * 5.5, [
+          [0, `rgba(${l.core}, ${l.alpha})`],
+          [0.5, `rgba(${l.rgb}, ${0.7 * l.alpha})`],
+          [1, `rgba(${l.rgb}, 0)`],
+        ]);
+        rimCtx.globalCompositeOperation = 'source-over';
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.drawImage(rimCtx.canvas, 0, 0, w, h);
+        ctx.restore();
       }
     };
 
@@ -593,33 +669,37 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
         drawConstellations(t, starAmt, constAlpha(p));
       }
 
-      // --- sun (arcs across and sets on the right), behind the clouds ---
+      const lights: Light[] = [];
+
+      // --- sun (arcs across and sets on the right) ---
       const sunA = daytimeMoon(p);
       const sunPos = daytimeMoonPos(p, w, h);
       const sunRgb = sunColor(p);
       if (sunA > 0.004) {
         const r = Math.min(w, h) * 0.095 * sunPos.scale;
         drawSun(sunPos.x, sunPos.y, r, sunRgb, sunA, t);
+        lights.push({ x: sunPos.x, y: sunPos.y, r, rgb: sunRgb, core: '255, 246, 200', alpha: sunA });
       }
 
-      // --- clouds (parallax; fade out as heavy rain/storm takes over) ---
-      const cloudVisible = clamp01(1 - rainAmt * 1.1);
-      drawClouds(t, p, cloudVisible);
-
-      // --- sunlight over the clouds and sky ---
-      if (sunA > 0.004) drawSunlight(sunPos.x, sunPos.y, sunRgb, sunA);
-
-      // --- wind-blown leaves & dust ---
-      drawLeaves(dt, t, windAmount(p) * clamp01(1 - rainAmt));
-
-      // --- night moon (slides in from the left, after the day moon is gone) ---
+      // --- night moon (slides in from the left, after the sun is gone) ---
       const nightA = nightMoon(p);
       if (nightA > 0.004) {
         const mp = nightMoonPos(p, w, h);
         const breathe = 1 + Math.sin(t * 0.5) * 0.015;
         const r = Math.min(w, h) * 0.102 * mp.scale * breathe;
         drawMoon(mp.x, mp.y, r, '#f4f7ff', nightA, true, t);
+        lights.push({ x: mp.x, y: mp.y, r, rgb: '185, 208, 255', core: '240, 246, 255', alpha: nightA });
       }
+
+      // --- sunlight over the sky and horizon ---
+      if (sunA > 0.004) drawSunlight(sunPos.x, sunPos.y, sunRgb, sunA);
+
+      // --- clouds, always in front (fade out as heavy rain takes over) ---
+      const cloudVisible = clamp01(1 - rainAmt * 1.1);
+      paintClouds(t, p, cloudVisible, nightAmt, lights);
+
+      // --- wind-blown leaves & dust ---
+      drawLeaves(dt, t, windAmount(p) * clamp01(1 - rainAmt));
 
       // --- storm clouds (dark, only during rain) ---
       if (rainAmt > 0.02) {
