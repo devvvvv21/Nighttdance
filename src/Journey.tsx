@@ -69,21 +69,15 @@ export default function Journey({
       look.style.transform = `translate(${dx}%, ${dy}%) scale(${Math.pow(4.5, lean)})`;
       look.style.opacity = String(1 - span(p, 1.45, 1.8));
 
+      // only size and opacity change between 2x and 3x, which phones draw easily
       const farScale = p <= 2 ? 0.94 + 0.06 * span(p, 1.5, 2) : Math.pow(ZOOM, span(p, 2, 3));
       const blur = 6 * (1 - span(p, 1.55, 2));
       far.style.transform = `scale(${farScale})`;
-      far.style.opacity = String(span(p, 1.5, 1.85) * (1 - span(p, 2.85, 3)));
+      far.style.opacity = String(p < 3 ? span(p, 1.5, 1.85) : 0);
       far.style.filter = blur > 0.1 ? `blur(${blur}px)` : 'none';
 
-      const solid = 60 + 90 * span(p, 2.6, 3);
-      const mask =
-        p < 3
-          ? `radial-gradient(ellipse 50% 50% at 50% 50%, #000 ${solid}%, transparent ${solid + 30}%)`
-          : 'none';
       near.style.transform = `scale(${p <= 3 ? farScale / ZOOM : Math.pow(3.4, span(p, 3, 4))})`;
-      near.style.opacity = String(span(p, 2.4, 2.85) * (1 - span(p, 3.55, 3.9)));
-      near.style.maskImage = mask;
-      near.style.webkitMaskImage = mask;
+      near.style.opacity = String(span(p, 2.65, 2.97) * (1 - span(p, 3.55, 3.9)));
 
       washRef.current!.style.opacity = String(span(p, 3.35, 3.7) * (1 - span(p, 3.7, 4)));
       backRef.current!.style.opacity = String(1 - span(p, 3.6, 3.85));
@@ -92,9 +86,12 @@ export default function Journey({
     const from = posRef.current;
     let raf = 0;
     let start = 0;
+    // the 2x to 3x step is a little quicker
+    const between = Math.min(from, level) >= 2 && Math.max(from, level) <= 3;
+    const time = between ? 1100 : TRAVEL;
     const step = (now: number) => {
       if (!start) start = now;
-      const k = Math.min(1, (now - start) / TRAVEL);
+      const k = Math.min(1, (now - start) / time);
       posRef.current = from + (level - from) * k;
       draw(posRef.current);
       if (level > 1 && level < 4) sound.breeze(now / 1000); // wind on the way
