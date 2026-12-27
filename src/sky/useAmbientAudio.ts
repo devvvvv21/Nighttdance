@@ -6,8 +6,12 @@ import { useEffect, useRef, useState, useCallback } from 'react';
  * - crickets: periodic high chirps at night
  * - rain: broadband noise that follows rain intensity
  * - thunder: deep rumble burst, triggered alongside lightning
- * Levels are smoothed and follow scroll progress. Starts after the first
- * user gesture (browser autoplay policy).
+ * Levels are smoothed and follow scroll progress.
+ *
+ * The engine starts muted (browsers block autoplay). Pressing the sound
+ * button is a real user gesture, which reliably unlocks audio — relying on
+ * a scroll event does not work on many browsers and silently fails in
+ * production deploys.
  */
 export interface AmbientAudio {
   setLevels: (night: number, rain: number) => void;
@@ -24,30 +28,32 @@ export function useAmbientAudio(): AmbientAudio {
   const cricketGainRef = useRef<GainNode | null>(null);
   const levelsRef = useRef({ night: 0, rain: 0 });
   const cricketTimerRef = useRef<number | null>(null);
-  const [muted, setMuted] = useState(false);
-  const startedRef = useRef(false);
+  const [muted, setMuted] = useState(true);
+  const mutedRef = useRef(true);
+  const builtRef = useRef(false);
 
-  const start = useCallback(() => {
-    if (startedRef.current) return;
-    startedRef.current = true;
+  const buildGraph = useCallback(() => {
+    if (builtRef.current) return;
+    builtRef.current = true;
 
-    const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const AC =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     const ctx = new AC();
     ctxRef.current = ctx;
 
     const master = ctx.createGain();
-    master.gain.value = muted ? 0 : 0.9;
+    master.gain.value = mutedRef.current ? 0 : 0.9;
     master.connect(ctx.destination);
     masterRef.current = master;
 
-    // noise buffer shared by wind and rain
     const len = ctx.sampleRate * 2;
     const noise = ctx.createBuffer(1, len, ctx.sampleRate);
     const data = noise.getChannelData(0);
     let lastV = 0;
     for (let i = 0; i < len; i++) {
       const white = Math.random() * 2 - 1;
-      lastV = (lastV + 0.02 * white) / 1.02; // brown-ish, softer than white
+      lastV = (lastV + 0.02 * white) / 1.02;
       data[i] = lastV * 3.5;
     }
 
@@ -64,7 +70,6 @@ export function useAmbientAudio(): AmbientAudio {
     windSrc.start();
     windGainRef.current = windGain;
 
-    // slow LFO on wind filter for gustiness
     const lfo = ctx.createOscillator();
     lfo.frequency.value = 0.07;
     const lfoGain = ctx.createGain();
@@ -97,60 +102,53 @@ export function useAmbientAudio(): AmbientAudio {
       if (!ctxRef.current) return;
       const c = ctxRef.current;
       const now = c.currentTime;
-      const osc = c.createOscillator();
-      osc.type = 'sine';
-      osc.frequency.value = 4100 + Math.random() * 500;
-      const g = c.createGain();
       const lvl = 0.05 * levelsRef.current.night * (1 - levelsRef.current.rain * 0.8);
-      g.gain.setValueAtTime(0, now);
-      g.gain.linearRampToValueAtTime(lvl, now + 0.03);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
-      osc.connect(g).connect(cricketGain);
-      osc.start(now);
-      osc.stop(now + 0.16);
-      // trill: 3 quick pulses
-      const osc2 = c.createOscillator();
-      osc2.type = 'sine';
-      osc2.frequency.value = 4300 + Math.random() * 400;
-      const g2 = c.createGain();
-      g2.gain.setValueAtTime(0, now + 0.18);
-      g2.gain.linearRampToValueAtTime(lvl * 0.8, now + 0.21);
-      g2.gain.exponentialRampToValueAtTime(0.0001, now + 0.32);
-      osc2.connect(g2).connect(cricketGain);
-      osc2.start(now + 0.18);
-      osc2.stop(now + 0.34);
+      const pulses = [0, 0.18];
+      pulses.forEach((offset, idx) => {
+        const osc = c.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.value = 4100 + Math.random() * 500 + idx * 150;
+        const g = c.createGain();
+        g.gain.setValueAtTime(0, now + offset);
+        g.gain.linearRampToValueAtTime(lvl * (idx === 0 ? 1 : 0.8), now + offset + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.15);
+        osc.connect(g).connect(cricketGain);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.17);
+      });
     };
 
     const scheduleCricket = () => {
-      if (startedRef.current) chirp();
-      const base = 600 + Math.random() * 900;
-      cricketTimerRef.current = window.setTimeout(scheduleCricket, base);
+      if (ctxRef.current) chirp();
+      cricketTimerRef.current = window.setTimeout(scheduleCricket, 600 + Math.random() * 900);
     };
     scheduleCricket();
-  }, [muted]);
+  }, []);
+
+  const unlock = useCallback(() => {
+    buildGraph();
+    const ctx = ctxRef.current;
+    if (ctx && ctx.state === 'suspended') ctx.resume();
+  }, [buildGraph]);
 
   useEffect(() => {
+    // Build lazily on the first real gesture (click/tap/key). Scroll alone
+    // is NOT accepted as a gesture by most browsers, so audio started this
+    // way stays suspended — which is why it was silent in production.
     const begin = () => {
-      start();
-      ctxRef.current?.resume();
-      window.removeEventListener('scroll', begin);
+      unlock();
       window.removeEventListener('pointerdown', begin);
-      window.removeEventListener('touchstart', begin);
       window.removeEventListener('keydown', begin);
     };
-    window.addEventListener('scroll', begin, { passive: true });
     window.addEventListener('pointerdown', begin);
-    window.addEventListener('touchstart', begin);
     window.addEventListener('keydown', begin);
     return () => {
-      window.removeEventListener('scroll', begin);
       window.removeEventListener('pointerdown', begin);
-      window.removeEventListener('touchstart', begin);
       window.removeEventListener('keydown', begin);
       if (cricketTimerRef.current) window.clearTimeout(cricketTimerRef.current);
       ctxRef.current?.close();
     };
-  }, [start]);
+  }, [unlock]);
 
   const setLevels = useCallback((night: number, rain: number) => {
     levelsRef.current = { night, rain };
@@ -160,7 +158,6 @@ export function useAmbientAudio(): AmbientAudio {
     const smooth = (node: GainNode | null, v: number) => {
       if (node) node.gain.setTargetAtTime(v, now, 0.4);
     };
-    // wind breathes through day, softens under heavy rain
     const p = 1 - Math.min(1, night + rain);
     smooth(windGainRef.current, 0.05 + p * 0.16);
     smooth(rainGainRef.current, rain * 0.3);
@@ -181,7 +178,6 @@ export function useAmbientAudio(): AmbientAudio {
     for (let i = 0; i < len; i++) {
       const white = Math.random() * 2 - 1;
       v = (v + 0.04 * white) / 1.04;
-      // rolling envelope: quick attack, long rumbling decay
       const env = Math.min(1, i / (ctx.sampleRate * 0.08)) * Math.pow(1 - i / len, 1.6);
       d[i] = v * env * 4;
     }
@@ -198,14 +194,25 @@ export function useAmbientAudio(): AmbientAudio {
   }, []);
 
   const toggleMute = useCallback(() => {
+    // Toggling is itself a click — make sure the context is running first,
+    // then fade the master gain. Never tear down the graph here; rebuilding
+    // it was killing all sound permanently.
+    buildGraph();
+    const ctx = ctxRef.current;
+    if (ctx && ctx.state === 'suspended') ctx.resume();
     setMuted((m) => {
       const next = !m;
+      mutedRef.current = next;
       if (masterRef.current && ctxRef.current) {
-        masterRef.current.gain.setTargetAtTime(next ? 0 : 0.9, ctxRef.current.currentTime, 0.2);
+        masterRef.current.gain.setTargetAtTime(
+          next ? 0 : 0.9,
+          ctxRef.current.currentTime,
+          0.2,
+        );
       }
       return next;
     });
-  }, []);
+  }, [buildGraph]);
 
   return { setLevels, thunder, muted, toggleMute };
 }

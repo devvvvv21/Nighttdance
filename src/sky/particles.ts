@@ -93,6 +93,42 @@ export function makeClouds(count: number): Cloud[] {
   return clouds;
 }
 
+export interface Leaf {
+  x: number;
+  y: number;
+  phase: number;
+  speed: number;
+  rot: number;
+  rotSpeed: number;
+  size: number;
+  color: string;
+  dust: boolean;
+  depth: number;
+}
+
+const LEAF_COLORS = ['#c98a3d', '#b5722f', '#8a9a4b', '#a58544', '#c9a13d'];
+
+export function makeLeaves(count: number): Leaf[] {
+  const arr: Leaf[] = [];
+  for (let i = 0; i < count; i++) {
+    const dust = Math.random() < 0.45;
+    const depth = Math.random();
+    arr.push({
+      x: Math.random(),
+      y: 0.08 + Math.random() * 0.84,
+      phase: Math.random() * Math.PI * 2,
+      speed: (dust ? 1.6 : 0.9) + depth * 1.4 + Math.random() * 0.6,
+      rot: Math.random() * Math.PI * 2,
+      rotSpeed: (Math.random() - 0.5) * 3,
+      size: dust ? 0.8 + Math.random() * 1.2 : 2.2 + depth * 3.4,
+      color: LEAF_COLORS[Math.floor(Math.random() * LEAF_COLORS.length)],
+      dust,
+      depth,
+    });
+  }
+  return arr;
+}
+
 export interface Firefly {
   x: number;
   y: number;

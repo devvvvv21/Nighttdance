@@ -174,3 +174,33 @@ export function nightMoon(p: number) {
   if (p > 0.88) return 1;
   return easeInOut((p - 0.76) / 0.12);
 }
+
+export function windAmount(p: number) {
+  if (p < 0.55) return 1;
+  if (p > 0.78) return 0;
+  return 1 - easeInOut((p - 0.55) / 0.23);
+}
+
+const CLOUD_KEYS: Array<[number, [number, number, number]]> = [
+  [0.0, [255, 255, 255]],
+  [0.26, [255, 240, 214]],
+  [0.42, [255, 213, 178]],
+  [0.56, [172, 156, 188]],
+  [0.7, [150, 160, 195]],
+  [1.0, [168, 180, 212]],
+];
+
+export function cloudTint(p: number): [number, number, number] {
+  const x = Math.min(1, Math.max(0, p));
+  let i = 0;
+  while (i < CLOUD_KEYS.length - 2 && x > CLOUD_KEYS[i + 1][0]) i++;
+  const [pa, ca] = CLOUD_KEYS[i];
+  const [pb, cb] = CLOUD_KEYS[i + 1];
+  const span = pb - pa;
+  const t = span > 0 ? Math.min(1, Math.max(0, (x - pa) / span)) : 1;
+  return [
+    Math.round(lerp(ca[0], cb[0], t)),
+    Math.round(lerp(ca[1], cb[1], t)),
+    Math.round(lerp(ca[2], cb[2], t)),
+  ];
+}

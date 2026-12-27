@@ -7,6 +7,8 @@ import {
   rainAmount,
   daytimeMoon,
   nightMoon,
+  windAmount,
+  cloudTint,
 } from './skyPalette';
 import { daytimeMoonPos, nightMoonPos } from './moonPath';
 import {
@@ -14,10 +16,12 @@ import {
   makeRain,
   makeClouds,
   makeFireflies,
+  makeLeaves,
   type Star,
   type Drop,
   type Cloud,
   type Firefly,
+  type Leaf,
 } from './particles';
 import { CONSTELLATIONS } from './constellations';
 import { useAmbientAudio, type AmbientAudio } from './useAmbientAudio';
@@ -59,21 +63,27 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
     const rain = makeRain(420);
     const clouds = makeClouds(9);
     const fireflies = makeFireflies(34);
+    const leaves = makeLeaves(30);
 
     let w = 0;
     let h = 0;
     let dpr = 1;
+    // paint slightly beyond the viewport so fast scrolling never reveals
+    // the page background around the canvas edges
+    const OV = 12;
 
     const resize = () => {
       dpr = Math.min(2, window.devicePixelRatio || 1);
       w = window.innerWidth;
       h = window.innerHeight;
-      canvas.width = Math.floor(w * dpr);
-      canvas.height = Math.floor(h * dpr);
-      canvas.style.width = `${w}px`;
-      canvas.style.height = `${h}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      canvas.width = Math.floor((w + OV * 2) * dpr);
+      canvas.height = Math.floor((h + OV * 2) * dpr);
+      canvas.style.width = `${w + OV * 2}px`;
+      canvas.style.height = `${h + OV * 2}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, OV * dpr, OV * dpr);
     };
+
+    const fillAll = () => ctx.fillRect(-OV, -OV, w + OV * 2, h + OV * 2);
     resize();
     window.addEventListener('resize', resize);
 
@@ -291,52 +301,114 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
 
     const lerpN = (a: number, b: number, t: number) => a + (b - a) * t;
 
-    // --- parallax clouds: multi-lobe bodies with shaded undersides for depth ---
-    const drawClouds = (t: number, p: number, darken: number, visible: number) => {
+    const mixToward = (
+      c: [number, number, number],
+      target: [number, number, number],
+      t: number,
+    ): [number, number, number] => [
+      Math.round(lerpN(c[0], target[0], t)),
+      Math.round(lerpN(c[1], target[1], t)),
+      Math.round(lerpN(c[2], target[2], t)),
+    ];
+
+    // --- parallax clouds: soft gradient lobes, shadowed base, luminous crest ---
+    const drawClouds = (t: number, p: number, visible: number) => {
       if (visible <= 0.02) return;
+      const tint = cloudTint(p);
+      const shadow = mixToward(tint, [40, 52, 84], 0.45);
+      const lit = mixToward(tint, [255, 253, 246], 0.55);
+
       for (const c of clouds) {
         const drift = (c.x + t * c.speed) % 1.3;
         const parallaxShift = p * w * c.parallax;
         const cx = drift * (w + 400) - 200 + parallaxShift;
         const cy = c.y * h + p * h * c.parallax * 0.5;
         const s = c.scale * (w * 0.09);
-        const warm = 1 - darken;
-        const alpha = c.alpha * (0.55 + 0.45 * warm) * visible;
+        const alpha = c.alpha * 2.1 * visible;
 
-        // sunlit upper lobes (warm white), drawn as overlapping puffs
-        const gg = Math.round(lerpN(242, 168, darken));
-        const bb = Math.round(lerpN(250, 190, darken));
+        // 1. shadow pass: soft dark pool under the whole body
         for (const puff of c.puffs) {
-          ctx.fillStyle = `rgba(255, ${gg}, ${bb}, ${alpha})`;
+          const px = cx + puff.dx * s;
+          const py = cy + puff.dy * s + puff.ry * s * 0.55;
+          const g = ctx.createRadialGradient(px, py, 0, px, py, puff.rx * s * 1.15);
+          g.addColorStop(0, `rgba(${shadow[0]}, ${shadow[1]}, ${shadow[2]}, ${alpha * 0.55})`);
+          g.addColorStop(1, `rgba(${shadow[0]}, ${shadow[1]}, ${shadow[2]}, 0)`);
+          ctx.fillStyle = g;
           ctx.beginPath();
-          ctx.ellipse(cx + puff.dx * s, cy + puff.dy * s, puff.rx * s, puff.ry * s, 0, 0, Math.PI * 2);
+          ctx.ellipse(px, py, puff.rx * s * 1.15, puff.ry * s * 1.05, 0, 0, Math.PI * 2);
           ctx.fill();
         }
 
-        // shaded underside: same lobes, tinted darker, offset down
+        // 2. body pass: each lobe is a soft gradient, bright top fading out
         for (const puff of c.puffs) {
-          const sg = Math.round(lerpN(214, 120, darken));
-          const sb = Math.round(lerpN(232, 148, darken));
-          ctx.fillStyle = `rgba(${Math.round(lerpN(226, 96, darken))}, ${sg}, ${sb}, ${alpha * 0.75})`;
+          const px = cx + puff.dx * s;
+          const py = cy + puff.dy * s;
+          const rx = puff.rx * s;
+          const ry = puff.ry * s;
+          const g = ctx.createRadialGradient(px, py - ry * 0.5, rx * 0.1, px, py + ry * 0.2, rx * 1.25);
+          g.addColorStop(0, `rgba(${lit[0]}, ${lit[1]}, ${lit[2]}, ${alpha})`);
+          g.addColorStop(0.55, `rgba(${tint[0]}, ${tint[1]}, ${tint[2]}, ${alpha * 0.85})`);
+          g.addColorStop(1, `rgba(${tint[0]}, ${tint[1]}, ${tint[2]}, 0)`);
+          ctx.fillStyle = g;
           ctx.beginPath();
-          ctx.ellipse(
-            cx + puff.dx * s,
-            cy + (puff.dy + 0.22) * s,
-            puff.rx * s * 0.92,
-            puff.ry * s * 0.6,
-            0, 0, Math.PI * 2,
-          );
+          ctx.ellipse(px, py, rx * 1.25, ry * 1.35, 0, 0, Math.PI * 2);
           ctx.fill();
         }
 
-        // soft highlight kiss on the top crest
-        const hl = ctx.createRadialGradient(cx, cy - s * 0.35, 0, cx, cy - s * 0.35, s * 1.1);
-        hl.addColorStop(0, `rgba(255, 253, 245, ${alpha * 0.55})`);
-        hl.addColorStop(1, 'rgba(255, 253, 245, 0)');
-        ctx.fillStyle = hl;
+        // 3. crest light: a luminous kiss along the top edge
+        const crest = ctx.createRadialGradient(
+          cx, cy - s * 0.42, 0,
+          cx, cy - s * 0.42, s * 1.35,
+        );
+        crest.addColorStop(0, `rgba(255, 254, 250, ${alpha * 0.5})`);
+        crest.addColorStop(1, 'rgba(255, 254, 250, 0)');
+        ctx.fillStyle = crest;
         ctx.beginPath();
-        ctx.ellipse(cx, cy - s * 0.3, s * 1.4, s * 0.6, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx, cy - s * 0.35, s * 1.5, s * 0.65, 0, 0, Math.PI * 2);
         ctx.fill();
+      }
+    };
+
+    // --- wind-blown leaves & dust that whip across gusty chapters ---
+    const drawLeaves = (dt: number, t: number, amount: number) => {
+      if (amount <= 0.02) return;
+      for (const l of leaves) {
+        // advance across the screen, wrapping around
+        l.x += ((90 + l.speed * 190) * amount * dt) / w;
+        if (l.x > 1.05) {
+          l.x = -0.05;
+          l.y = 0.08 + Math.random() * 0.84;
+        }
+        l.rot += l.rotSpeed * dt * (0.4 + amount);
+
+        const x = l.x * w;
+        const flutter = Math.sin(t * 1.7 + l.phase) * 26 + Math.sin(t * 3.4 + l.phase * 2.1) * 9;
+        const y = l.y * h + flutter;
+        const a = amount * (0.45 + l.depth * 0.5);
+
+        if (l.dust) {
+          ctx.fillStyle = `rgba(214, 196, 158, ${a * 0.4})`;
+          ctx.beginPath();
+          ctx.arc(x, y, l.size, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(l.rot + Math.sin(t * 2 + l.phase) * 0.4);
+          ctx.globalAlpha = a;
+          ctx.fillStyle = l.color;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, l.size, l.size * 0.45, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // midrib
+          ctx.strokeStyle = 'rgba(90, 60, 30, 0.5)';
+          ctx.lineWidth = 0.6;
+          ctx.beginPath();
+          ctx.moveTo(-l.size, 0);
+          ctx.lineTo(l.size, 0);
+          ctx.stroke();
+          ctx.restore();
+        }
       }
     };
 
@@ -407,14 +479,14 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
       grad.addColorStop(0.55, sky.mid);
       grad.addColorStop(1, sky.horizon);
       ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, w, h);
+      fillAll();
 
       // --- horizon glow ---
       const hg = ctx.createRadialGradient(w * 0.5, h * 1.02, 0, w * 0.5, h * 1.02, h * 0.85);
       hg.addColorStop(0, `rgba(${ga.r}, ${ga.g}, ${ga.b}, ${ga.a})`);
       hg.addColorStop(1, `rgba(${ga.r}, ${ga.g}, ${ga.b}, 0)`);
       ctx.fillStyle = hg;
-      ctx.fillRect(0, 0, w, h);
+      fillAll();
 
       // --- milky way band (night only) ---
       if (nightAmt > 0.02) {
@@ -447,7 +519,10 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
 
       // --- clouds (parallax; fade out as heavy rain/storm takes over) ---
       const cloudVisible = clamp01(1 - rainAmt * 1.1);
-      drawClouds(t, p, nightAmt * 0.7 + rainAmt * 0.3, cloudVisible);
+      drawClouds(t, p, cloudVisible);
+
+      // --- wind-blown leaves & dust ---
+      drawLeaves(dt, t, windAmount(p) * clamp01(1 - rainAmt));
 
       // --- daytime moon (arcs across, exits right) ---
       const dayA = daytimeMoon(p);
@@ -485,7 +560,7 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
         mist.addColorStop(0, 'rgba(150, 170, 205, 0)');
         mist.addColorStop(1, `rgba(150, 170, 205, ${0.14 * rainAmt})`);
         ctx.fillStyle = mist;
-        ctx.fillRect(0, h * 0.6, w, h * 0.4);
+        ctx.fillRect(-OV, h * 0.6, w + OV * 2, h * 0.4 + OV);
       }
 
       // --- fireflies (twilight into night, fading under heavy rain) ---
@@ -500,7 +575,7 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
       vg.addColorStop(0, 'rgba(0, 0, 12, 0)');
       vg.addColorStop(1, `rgba(0, 0, 12, ${0.18 + nightAmt * 0.34})`);
       ctx.fillStyle = vg;
-      ctx.fillRect(0, 0, w, h);
+      fillAll();
 
       raf = requestAnimationFrame(render);
     };
