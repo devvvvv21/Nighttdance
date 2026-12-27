@@ -102,67 +102,113 @@ function petalShape(ctx: CanvasRenderingContext2D, s: number, color: string) {
   ctx.stroke();
 }
 
-// a ribbon of wind: a gentle wave across the screen, sometimes with one curl
+// Wind drawn as in animated films: a few fine streams flowing together.
+// Far ones are thin, faint and slow; near ones are wider and quicker.
 interface Gust {
   y: number; // height on the screen, 0..1
+  depth: number; // 0 = far away, 1 = close
   length: number; // how much of the path trails behind, 0..1
   speed: number;
   wave: number;
+  phase: number;
   curl: number; // radius of the loop as a part of the width, 0 for none
   at: number; // where along the path the loop sits
   head: number;
   strength: number;
+  strands: Array<{ lift: number; lag: number; size: number }>;
 }
 
 function newGust(strength: number): Gust {
+  const depth = Math.random();
   return {
-    y: 0.12 + Math.random() * 0.68,
-    length: 0.26 + Math.random() * 0.18,
-    speed: 0.2 + Math.random() * 0.1 + strength * 0.15,
-    wave: (Math.random() < 0.5 ? -1 : 1) * (0.015 + Math.random() * 0.025),
-    curl: Math.random() < 0.55 ? 0.035 + Math.random() * 0.03 : 0,
-    at: 0.4 + Math.random() * 0.3,
+    y: 0.14 + Math.random() * 0.68,
+    depth,
+    length: 0.45 + Math.random() * 0.25,
+    speed: 0.16 + depth * 0.2 + strength * 0.14,
+    wave: 0.02 + Math.random() * 0.025,
+    phase: Math.random() * Math.PI * 2,
+    curl: depth > 0.35 && Math.random() < 0.5 ? 0.04 + depth * 0.04 : 0,
+    at: 0.38 + Math.random() * 0.3,
     head: 0,
     strength,
+    strands: [
+      { lift: 0, lag: 0, size: 1 },
+      { lift: 9 + Math.random() * 8, lag: 0.07 + Math.random() * 0.06, size: 0.5 },
+      { lift: -(7 + Math.random() * 8), lag: 0.12 + Math.random() * 0.08, size: 0.32 },
+    ],
   };
 }
 
-function gustPoint(g: Gust, u: number, w: number, h: number): [number, number] {
+function gustPoint(g: Gust, u: number, w: number, h: number, t: number): [number, number] {
   let x = (u * 1.3 - 0.15) * w;
-  let y = g.y * h + Math.sin(u * Math.PI * 2.4) * g.wave * h - u * h * 0.04;
-  const turn = (u - g.at) / 0.16;
+  // two waves of different size, slowly moving, so the stream never looks stiff
+  let y =
+    g.y * h +
+    Math.sin(u * 6.5 + g.phase - t * 1.3) * g.wave * h +
+    Math.sin(u * 14 + g.phase * 2 - t * 2.1) * g.wave * h * 0.22 -
+    u * h * 0.05;
+  const turn = (u - g.at) / 0.2;
   if (g.curl && turn > 0 && turn < 1) {
-    // ease into the loop and out of it, so the line stays smooth
-    const a = (turn * turn * (3 - 2 * turn)) * Math.PI * 2;
+    const a = turn * turn * (3 - 2 * turn) * Math.PI * 2;
     x += Math.sin(a) * g.curl * w;
-    y -= (1 - Math.cos(a)) * g.curl * w;
+    y -= (1 - Math.cos(a)) * g.curl * w * 0.8;
   }
   return [x, y];
 }
 
-// thin at both ends, with a soft lilac edge so it shows on the pale sky
-function drawGust(ctx: CanvasRenderingContext2D, g: Gust, w: number, h: number) {
-  const STEPS = 48;
-  const fade = Math.min(1, g.head * 4, (1 + g.length - g.head) * 3);
-  ctx.save();
-  ctx.lineCap = 'butt';
-  for (let i = 0; i < STEPS; i++) {
-    const a = g.head - g.length * (1 - i / STEPS);
-    const b = g.head - g.length * (1 - (i + 1) / STEPS);
-    if (b < 0 || a > 1) continue;
-    const taper = Math.sin(((i + 0.5) / STEPS) * Math.PI);
-    const alpha = taper * fade * (0.45 + g.strength * 0.55);
-    ctx.beginPath();
-    ctx.moveTo(...gustPoint(g, Math.max(0, a), w, h));
-    ctx.lineTo(...gustPoint(g, Math.min(1, b), w, h));
-    ctx.strokeStyle = `rgba(168, 126, 186, ${alpha * 0.34})`;
-    ctx.lineWidth = 2 + taper * 5;
-    ctx.stroke();
-    ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
-    ctx.lineWidth = 0.4 + taper * 2;
-    ctx.stroke();
+// Each stream is one filled shape: a fine tail that swells towards the front.
+function drawGust(ctx: CanvasRenderingContext2D, g: Gust, w: number, h: number, t: number) {
+  const STEPS = 56;
+  const fade = Math.min(1, g.head * 3, (1 + g.length - g.head) * 2.5);
+  const alpha = fade * (0.4 + g.depth * 0.35 + g.strength * 0.2);
+  const width = 3.5 + g.depth * 8;
+
+  for (const strand of g.strands) {
+    const head = Math.min(1, g.head - strand.lag);
+    const tail = Math.max(0, g.head - strand.lag - g.length * (0.55 + strand.size * 0.45));
+    if (head - tail < 0.02) continue;
+    const full = g.length * (0.55 + strand.size * 0.45);
+    const points: Array<[number, number]> = [];
+    for (let i = 0; i <= STEPS; i++) {
+      points.push(gustPoint(g, tail + ((head - tail) * i) / STEPS, w, h, t));
+    }
+    const top: Array<[number, number]> = [];
+    const bottom: Array<[number, number]> = [];
+    points.forEach(([x, y], i) => {
+      const [ax, ay] = points[Math.max(0, i - 1)];
+      const [bx, by] = points[Math.min(STEPS, i + 1)];
+      const len = Math.hypot(bx - ax, by - ay) || 1;
+      const u = tail + ((head - tail) * i) / STEPS;
+      const k = Math.min(1, Math.max(0, (u - (g.head - strand.lag - full)) / full));
+      const half = (Math.sin(Math.PI * Math.pow(k, 1.7)) * width * strand.size) / 2;
+      const nx = (-(by - ay) / len) * half;
+      const ny = ((bx - ax) / len) * half;
+      const lift = strand.lift * (0.5 + g.depth);
+      top.push([x + nx, y + ny + lift]);
+      bottom.push([x - nx, y - ny + lift]);
+    });
+
+    const trace = (drop: number) => {
+      ctx.beginPath();
+      top.forEach(([x, y], i) => (i ? ctx.lineTo(x, y + drop) : ctx.moveTo(x, y + drop)));
+      for (let i = bottom.length - 1; i >= 0; i--) ctx.lineTo(bottom[i][0], bottom[i][1] + drop);
+      ctx.closePath();
+    };
+    const shade = (rgb: string, strength: number) => {
+      const grad = ctx.createLinearGradient(points[0][0], 0, points[STEPS][0] + 1, 0);
+      grad.addColorStop(0, `rgba(${rgb}, 0)`);
+      grad.addColorStop(0.65, `rgba(${rgb}, ${strength * 0.75})`);
+      grad.addColorStop(1, `rgba(${rgb}, ${strength * 0.35})`);
+      return grad;
+    };
+    // a faint warm shadow just below gives the stream body, without any glow
+    trace(1.5 + g.depth * 2.5);
+    ctx.fillStyle = shade('150, 112, 128', alpha * 0.27);
+    ctx.fill();
+    trace(0);
+    ctx.fillStyle = shade('255, 255, 255', alpha);
+    ctx.fill();
   }
-  ctx.restore();
 }
 
 function Blossoms({
@@ -269,7 +315,7 @@ function Blossoms({
         const g = gusts[i];
         g.head += g.speed * dt;
         if (g.head > 1 + g.length) gusts.splice(i, 1);
-        else drawGust(ctx, g, w, h);
+        else if (g.depth < 0.5) drawGust(ctx, g, w, h, t);
       }
 
       for (let i = 0; i < petals.length; i++) {
@@ -309,6 +355,9 @@ function Blossoms({
         ctx.scale(0.3 + Math.abs(Math.cos(turn * 1.3)) * 0.7, 1); // flips as it turns
         petalShape(ctx, p.size, p.color);
         ctx.restore();
+      }
+      for (const g of gusts) {
+        if (g.depth >= 0.5) drawGust(ctx, g, w, h, t);
       }
       raf = requestAnimationFrame(frame);
     };
