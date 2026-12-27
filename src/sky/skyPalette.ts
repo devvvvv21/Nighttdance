@@ -164,9 +164,9 @@ export function rainAmount(p: number) {
 }
 
 export function daytimeMoon(p: number) {
-  if (p < 0.6) return 1;
-  if (p > 0.75) return 0;
-  return 1 - easeInOut((p - 0.6) / 0.15);
+  if (p < 0.4) return 1;
+  if (p > 0.54) return 0;
+  return 1 - easeInOut((p - 0.4) / 0.14);
 }
 
 export function nightMoon(p: number) {
@@ -183,17 +183,16 @@ export function windAmount(p: number) {
 
 
 /**
- * Sun colour as "r, g, b". It only gets warmer as it sets (gold -> orange ->
- * red) and never turns white like the moon.
+ * Sun colour as "r, g, b". It warms from gold to a soft orange as it sets,
+ * without turning red or white.
  */
 export function sunColor(p: number): string {
   const table: Array<[number, [number, number, number]]> = [
-    [0.0, [255, 226, 110]],
-    [0.24, [255, 204, 70]],
-    [0.38, [255, 166, 48]],
-    [0.52, [255, 120, 40]],
-    [0.66, [238, 72, 34]],
-    [1.0, [220, 55, 35]],
+    [0.0, [255, 228, 120]],
+    [0.18, [255, 210, 85]],
+    [0.32, [255, 180, 65]],
+    [0.45, [255, 152, 55]],
+    [1.0, [255, 152, 55]],
   ];
   const x = clamp01(p);
   let i = 0;
