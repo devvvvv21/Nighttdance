@@ -13,17 +13,16 @@ function clamp01(v: number) {
  * rises and arcs elegantly across the sky, then exits beyond the right edge.
  */
 export function daytimeMoonPos(p: number, w: number, h: number): MoonPos {
-  const span = 0.66;
-  const t = Math.min(1.15, Math.max(-0.15, (p - 0.02) / span));
+  // smaller span = the sun crosses the screen (and sets) earlier
+  const span = 0.45;
+  const t = Math.min(1.3, Math.max(-0.15, (p - 0.02) / span));
 
   const xNorm = t;
   const x = xNorm * (w + w * 0.3) - w * 0.15;
 
+  // an even arc: it leaves the right edge at the same height it entered on the left
   const arcY = h * 0.32 + Math.sin(clamp01(xNorm) * Math.PI) * -h * 0.16;
-  const exitLift = Math.max(0, xNorm - 1) * h * 0.6;
-  // sink towards the horizon on the way out, like a sunset
-  const setting = Math.pow(clamp01((xNorm - 0.45) / 0.55), 2) * h * 0.36;
-  const y = arcY + setting + exitLift + (xNorm < 0 ? xNorm * -h * 0.2 : 0);
+  const y = arcY + (xNorm < 0 ? xNorm * -h * 0.2 : 0);
 
   const scale = 1 + Math.sin(clamp01(xNorm) * Math.PI) * 0.08;
   return { x, y, scale };
