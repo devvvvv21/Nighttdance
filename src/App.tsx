@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Volume2 } from 'lucide-react';
+import PinGate from '@/PinGate';
 import SkyCanvas from '@/sky/SkyCanvas';
 import SkyOverlay from '@/sky/SkyOverlay';
 import { useScrollProgress } from '@/sky/useScrollProgress';
@@ -59,18 +60,39 @@ function VolumeControl({
 
 export default function App() {
   const audio = useAmbientAudio();
+  const [locked, setLocked] = useState(true);
+  const siteRef = useRef<HTMLDivElement>(null);
+  const unlockSite = useCallback(() => setLocked(false), []);
+
+  // The site is already loaded behind the PIN screen; it just can't be
+  // scrolled or clicked until the PIN is right.
+  useEffect(() => {
+    if (!locked) return;
+    window.history.scrollRestoration = 'manual';
+    window.scrollTo(0, 0);
+    const site = siteRef.current;
+    site?.setAttribute('inert', '');
+    document.body.style.overflow = 'hidden';
+    return () => {
+      site?.removeAttribute('inert');
+      document.body.style.overflow = '';
+    };
+  }, [locked]);
 
   return (
-    <div className="bg-[#0a1128]">
-      <SkyCanvas audio={audio} />
-      <ScrollHint />
-      {!audio.unlocked && (
-        <p className="fixed top-5 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap rounded-full bg-black/25 px-4 py-2 text-xs text-white backdrop-blur pointer-events-none animate-pulse">
-          🔊 आवाज़ के लिए कहीं भी टैप करें
-        </p>
-      )}
-      <SkyOverlay />
-      <VolumeControl volume={audio.volume} setVolume={audio.setVolume} unlocked={audio.unlocked} />
-    </div>
+    <>
+      {locked && <PinGate onUnlock={unlockSite} />}
+      <div ref={siteRef} className="bg-[#0a1128]">
+        <SkyCanvas audio={audio} />
+        <ScrollHint />
+        {!audio.unlocked && (
+          <p className="fixed top-5 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap rounded-full bg-black/25 px-4 py-2 text-xs text-white backdrop-blur pointer-events-none animate-pulse">
+            🔊 आवाज़ के लिए कहीं भी टैप करें
+          </p>
+        )}
+        <SkyOverlay />
+        <VolumeControl volume={audio.volume} setVolume={audio.setVolume} unlocked={audio.unlocked} />
+      </div>
+    </>
   );
 }
