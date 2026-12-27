@@ -199,17 +199,26 @@ function Blossoms({ gustRef }: { gustRef: React.MutableRefObject<number> }) {
   return <canvas ref={ref} className="absolute inset-0 w-full h-full" aria-hidden="true" />;
 }
 
-export default function PinGate({ onUnlock }: { onUnlock: () => void }) {
+export default function PinGate({
+  onCorrect,
+  onUnlock,
+}: {
+  onCorrect: () => void;
+  onUnlock: () => void;
+}) {
   const [entry, setEntry] = useState('');
   const [state, setState] = useState<'idle' | 'wrong' | 'open'>('idle');
   const gustRef = useRef(0);
 
   const press = useCallback(
     (digit: string) => {
-      if (state !== 'idle') return;
-      setEntry((e) => (e.length < PIN.length ? e + digit : e));
+      if (state !== 'idle' || entry.length >= PIN.length) return;
+      const next = entry + digit;
+      setEntry(next);
+      // start the music right on this tap, because browsers only allow it then
+      if (next === PIN) onCorrect();
     },
-    [state],
+    [state, entry, onCorrect],
   );
   const erase = useCallback(() => {
     if (state === 'idle') setEntry((e) => e.slice(0, -1));
