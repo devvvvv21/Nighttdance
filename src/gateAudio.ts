@@ -163,7 +163,6 @@ export function createGateAudio() {
   const bell = (freq: number, at: number, level: number, pan = 0) => {
     tone(freq, at, 1.8, level, 0.6, pan);
     tone(freq * 2.76, at, 0.7, level * 0.22, 0.6, pan);
-    tone(freq * 5.4, at, 0.25, level * 0.08, 0.6, pan);
   };
 
   // one short phrase from a distant tree, with echo, to the left or right
@@ -241,6 +240,12 @@ export function createGateAudio() {
     const c = new AC();
     ctx = c;
     const limiter = c.createDynamicsCompressor();
+    // only catch real peaks; the default settings squeeze every sound
+    limiter.threshold.value = -10;
+    limiter.knee.value = 8;
+    limiter.ratio.value = 8;
+    limiter.attack.value = 0.005;
+    limiter.release.value = 0.25;
     limiter.connect(c.destination);
     out = c.createGain();
     out.gain.setValueAtTime(0, c.currentTime);
@@ -251,7 +256,10 @@ export function createGateAudio() {
     room.buffer = makeRoom(c);
     const roomLevel = c.createGain();
     roomLevel.gain.value = 0.35;
-    echo.connect(room).connect(roomLevel).connect(out);
+    const damp = c.createBiquadFilter();
+    damp.type = 'lowpass';
+    damp.frequency.value = 2800;
+    echo.connect(damp).connect(room).connect(roomLevel).connect(out);
 
     noise = makeNoise(c);
     files.forEach((file, i) => {
@@ -389,9 +397,11 @@ export function createGateAudio() {
       if (!ctx) return;
       lastKey = ctx.currentTime;
       // the koel falls silent as soon as someone starts typing
+      const koelLevel = koelGain?.gain.value ?? 0;
       koelGain?.gain.cancelScheduledValues(lastKey);
+      koelGain?.gain.setValueAtTime(koelLevel, lastKey);
       koelGain?.gain.setTargetAtTime(0, lastKey, 0.15);
-      bell(NOTES[digit], lastKey + 0.01, 0.16);
+      bell(NOTES[digit], lastKey + 0.01, 0.12);
     },
     wrong() {
       if (!ctx) return;
