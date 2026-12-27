@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import sakura from './sakura.jpg';
+import { Volume2 } from 'lucide-react';
+import sakura from './sakura.webp';
 
 // ✏️ Change your PIN here (digits only, any length)
 const PIN = '1234';
@@ -112,10 +113,8 @@ function Blossoms({ gustRef }: { gustRef: React.MutableRefObject<number> }) {
     let iw = 0;
     let ih = 0;
 
-    // a few petals are already lying on the grass
-    const resting: Resting[] = Array.from({ length: 70 }, () =>
-      settle(Math.random() * 0.95, Math.random(), 4 + Math.random() * 3, pick(PETAL_COLORS)),
-    );
+    // the grass starts clean; petals gather only as they land
+    const resting: Resting[] = [];
     // resting petals are painted on their own layer, only when something lands
     const pile = document.createElement('canvas');
     const pileCtx = pile.getContext('2d')!;
@@ -155,7 +154,8 @@ function Blossoms({ gustRef }: { gustRef: React.MutableRefObject<number> }) {
     // start with petals already in the air, at different heights
     const petals = Array.from({ length: 55 }, () => {
       const p = newPetal();
-      const t = Math.random() * ((0.86 - p.y) / p.fall);
+      // high enough that none lands the moment the screen appears
+      const t = Math.random() * ((0.72 - p.y) / p.fall);
       p.x += p.drift * t;
       p.y += p.fall * t;
       p.age = 1;
@@ -232,6 +232,12 @@ export default function PinGate({
   const [entry, setEntry] = useState('');
   const [state, setState] = useState<'idle' | 'wrong' | 'open'>('idle');
   const gustRef = useRef(0);
+  // petals wait for the painting, so they never fall from an empty sky
+  const [painted, setPainted] = useState(false);
+  const imgRef = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    if (imgRef.current?.complete) setPainted(true);
+  }, []);
 
   const press = useCallback(
     (digit: string) => {
@@ -299,11 +305,19 @@ export default function PinGate({
     >
       {/* the painting keeps its tree in view on every screen shape */}
       <img
+        ref={imgRef}
         src={sakura}
         alt=""
-        className="absolute bottom-0 left-0 h-full w-full object-cover object-left-bottom [@media(min-aspect-ratio:9/16)]:h-[125%] [@media(min-aspect-ratio:9/16)]:w-auto [@media(min-aspect-ratio:9/16)]:max-w-full [@media(min-aspect-ratio:9/16)]:object-contain [@media(min-aspect-ratio:9/16)]:[mask-image:linear-gradient(to_right,black_78%,transparent)]"
+        onLoad={() => setPainted(true)}
+        onError={() => setPainted(true)}
+        style={{ opacity: painted ? 1 : 0 }}
+        className="transition-opacity duration-500 absolute bottom-0 left-0 h-full w-full object-cover object-left-bottom [@media(min-aspect-ratio:9/16)]:h-[125%] [@media(min-aspect-ratio:9/16)]:w-auto [@media(min-aspect-ratio:9/16)]:max-w-full [@media(min-aspect-ratio:9/16)]:object-contain [@media(min-aspect-ratio:9/16)]:[mask-image:linear-gradient(to_right,black_78%,transparent)]"
       />
-      <Blossoms gustRef={gustRef} />
+      {painted && <Blossoms gustRef={gustRef} />}
+      <p className="pointer-events-none absolute left-1/2 top-[max(1.25rem,env(safe-area-inset-top))] z-10 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-white/70 bg-white/40 px-4 py-2 text-sm text-[#8a3f5c] shadow-[0_4px_14px_rgba(190,80,120,0.18)] backdrop-blur">
+        <Volume2 size={16} aria-hidden="true" />
+        आवाज़ बढ़ाकर सुनिए
+      </p>
       <div className="absolute inset-0 flex items-center justify-center p-6">
         <div
           className="relative w-full max-w-[16.5rem] rounded-[2.5rem] border border-white/70 px-5 py-7 text-center backdrop-blur-[3px] shadow-[0_20px_60px_rgba(190,80,120,0.25)]"
