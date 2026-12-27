@@ -92,7 +92,7 @@ export default function App() {
       {locked && <PinGate onCorrect={() => {
         audio.start();
         setRevealing(true);
-      }} onUnlock={unlockSite} onPhone={openPhone} />}
+      }} onUnlock={unlockSite} onPhone={openPhone} phoneTaken={powered} />}
       <Phone powered={powered} open={phoneOpen} onOpen={openPhone} onClose={() => setPhoneOpen(false)} />
       <div ref={siteRef} className="bg-[#0a1128]">
         <SkyCanvas audio={audio} paused={locked && !revealing} />
