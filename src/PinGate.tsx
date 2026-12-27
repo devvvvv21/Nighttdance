@@ -388,7 +388,9 @@ export default function PinGate({
   onCorrect,
   onUnlock,
   onPhone,
+  phoneTaken,
 }: {
+  phoneTaken: boolean;
   onPhone: () => void;
   onCorrect: () => void;
   onUnlock: () => void;
@@ -539,7 +541,7 @@ export default function PinGate({
         />
       </div>
       {painted && visited && <Blossoms gustRef={gustRef} sound={sound} active={underTree} />}
-      <Journey level={level} onLook={() => go(2)} onPhone={onPhone} />
+      <Journey level={level} onLook={() => go(2)} onPhone={onPhone} phoneTaken={phoneTaken} />
       {opened && state !== 'open' && (
         <ZoomSlider level={level} ready={ready} onStep={go} />
       )}
