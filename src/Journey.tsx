@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { Search } from 'lucide-react';
+import { Power, Search } from 'lucide-react';
 import lookout from './lookout.webp';
 import farView from './view-far.webp';
 import nearView from './view-near.webp';
@@ -8,8 +8,9 @@ export const TRAVEL = 1400; // ms for one zoom step
 
 // Where things sit in the pictures, as fractions [across, down].
 // Change these if you change the pictures.
-const BINOCULARS: [number, number] = [0.236, 0.575];
-const BUTTON: [number, number] = [0.25, 0.515];
+const BINOCULARS: [number, number] = [0.244, 0.558];
+const BUTTON: [number, number] = [0.244, 0.51];
+const PHONE_BUTTON: [number, number] = [0.135, 0.728]; // above the phone on the left bench
 const FAR_TREE: [number, number] = [0.51, 0.491];
 const NEAR_TREE: [number, number] = [0.501, 0.482];
 const ZOOM = 2.4; // how much bigger the tree is in the near view
@@ -35,7 +36,9 @@ const span = (t: number, from: number, to: number) => {
 export default function Journey({
   level,
   onLook,
+  onPhone,
 }: {
+  onPhone: () => void;
   level: number; // 1 lookout, 2 far view, 3 near view, 4 under the tree
   onLook: () => void;
 }) {
@@ -136,6 +139,15 @@ export default function Journey({
           >
             <span className="absolute inset-0 animate-ping rounded-full border-2 border-white" />
             <Search size={22} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            aria-label="Switch on the phone"
+            onClick={onPhone}
+            className="pointer-events-auto absolute flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white bg-white/75 text-[#8a3f5c] shadow-lg active:scale-90"
+            style={{ left: `${PHONE_BUTTON[0] * 100}%`, top: `${PHONE_BUTTON[1] * 100}%` }}
+          >
+            <Power size={15} aria-hidden="true" />
           </button>
         </div>
       )}
