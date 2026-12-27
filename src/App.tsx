@@ -93,7 +93,7 @@ export default function App() {
         audio.start();
         setRevealing(true);
       }} onUnlock={unlockSite} onPhone={openPhone} phoneTaken={powered} />}
-      <Phone powered={powered} open={phoneOpen} onOpen={openPhone} onClose={() => setPhoneOpen(false)} />
+      <Phone taken={powered} open={phoneOpen} onOpen={openPhone} onClose={() => setPhoneOpen(false)} />
       <div ref={siteRef} className="bg-[#0a1128]">
         <SkyCanvas audio={audio} paused={locked && !revealing} />
         <ScrollHint />
