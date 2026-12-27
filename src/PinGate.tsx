@@ -16,9 +16,21 @@ const PETAL_COLORS = ['#f6b8c6', '#f3a9bb', '#f9ccd5', '#ee9bb1'];
 const IMAGE_W = 756;
 const IMAGE_H = 1344;
 
+// Height of the grass across the painting: [across, down] as fractions.
+const GROUND: Array<[number, number]> = [
+  [0, 0.865], [0.2, 0.875], [0.4, 0.9], [0.6, 0.922], [0.8, 0.935], [1.2, 0.945],
+];
+const MAX_RESTING = 450; // oldest petals make way for new ones after this
+
+function groundAt(x: number) {
+  const i = GROUND.findIndex(([gx]) => gx >= x);
+  if (i <= 0) return i === 0 ? GROUND[0][1] : GROUND[GROUND.length - 1][1];
+  const [ax, ay] = GROUND[i - 1];
+  const [bx, by] = GROUND[i];
+  return ay + ((x - ax) / (bx - ax)) * (by - ay);
+}
+
 interface Petal {
-  age: number;
-  life: number;
   x: number; // position on the painting, 0..1
   y: number;
   drift: number;
@@ -28,23 +40,64 @@ interface Petal {
   phase: number;
   size: number;
   color: string;
+  depth: number; // how far down into the grass it will settle
+  age: number;
 }
 
+interface Resting {
+  x: number;
+  y: number;
+  angle: number;
+  flat: number;
+  size: number;
+  color: string;
+}
+
+const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
+
 function newPetal(): Petal {
-  const [bx, by] = BLOSSOMS[Math.floor(Math.random() * BLOSSOMS.length)];
+  const [bx, by] = pick(BLOSSOMS);
   return {
-    age: 0,
-    life: 8 + Math.random() * 7,
     x: bx + (Math.random() - 0.5) * 0.08,
     y: by + (Math.random() - 0.5) * 0.04,
-    drift: 0.018 + Math.random() * 0.04,
-    fall: 0.028 + Math.random() * 0.035,
-    swirl: 0.012 + Math.random() * 0.03,
+    // some drop almost straight down, others ride the breeze far across
+    drift: -0.012 + Math.pow(Math.random(), 1.6) * 0.075,
+    fall: 0.035 + Math.random() * 0.05,
+    swirl: 0.012 + Math.random() * 0.035,
     spin: (Math.random() < 0.5 ? -1 : 1) * (0.8 + Math.random() * 1.8),
     phase: Math.random() * Math.PI * 2,
     size: 4 + Math.random() * 4,
-    color: PETAL_COLORS[Math.floor(Math.random() * PETAL_COLORS.length)],
+    color: pick(PETAL_COLORS),
+    depth: Math.pow(Math.random(), 0.8),
+    age: 0,
   };
+}
+
+function settle(x: number, depth: number, size: number, color: string): Resting {
+  const top = groundAt(x);
+  return {
+    x,
+    y: top + depth * (0.995 - top),
+    angle: Math.random() * Math.PI * 2,
+    flat: 0.35 + Math.random() * 0.35,
+    size: size * (0.8 + Math.random() * 0.2),
+    color,
+  };
+}
+
+// one long, curved sakura petal with a tiny nick at its tip
+function petalShape(ctx: CanvasRenderingContext2D, s: number, color: string) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(0, s * 1.25);
+  ctx.bezierCurveTo(-s * 0.8, s * 0.5, -s * 0.85, -s * 0.7, -s * 0.22, -s);
+  ctx.lineTo(0, -s * 0.82);
+  ctx.lineTo(s * 0.22, -s);
+  ctx.bezierCurveTo(s * 0.7, -s * 0.6, s * 0.55, s * 0.55, 0, s * 1.25);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(214, 108, 134, 0.45)';
+  ctx.lineWidth = 0.7;
+  ctx.stroke();
 }
 
 function Blossoms({ gustRef }: { gustRef: React.MutableRefObject<number> }) {
@@ -56,22 +109,56 @@ function Blossoms({ gustRef }: { gustRef: React.MutableRefObject<number> }) {
     if (!canvas || !ctx) return;
     let w = 0;
     let h = 0;
+    let iw = 0;
+    let ih = 0;
+
+    // a few petals are already lying on the grass
+    const resting: Resting[] = Array.from({ length: 70 }, () =>
+      settle(Math.random() * 0.95, Math.random(), 4 + Math.random() * 3, pick(PETAL_COLORS)),
+    );
+    // resting petals are painted on their own layer, only when something lands
+    const pile = document.createElement('canvas');
+    const pileCtx = pile.getContext('2d')!;
+
+    const paintResting = (r: Resting) => {
+      pileCtx.save();
+      pileCtx.translate(r.x * iw, h - ih + r.y * ih);
+      pileCtx.scale(1, r.flat); // lying flat on the ground
+      pileCtx.rotate(r.angle);
+      petalShape(pileCtx, r.size, r.color);
+      pileCtx.restore();
+    };
+    const repaintPile = () => {
+      pileCtx.clearRect(0, 0, w, h);
+      resting.forEach(paintResting);
+    };
 
     const resize = () => {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       w = canvas.clientWidth;
       h = canvas.clientHeight;
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      for (const c of [canvas, pile]) {
+        c.width = w * dpr;
+        c.height = h * dpr;
+        c.getContext('2d')!.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      // same placement as the picture: anchored at the bottom left
+      const tall = w / h <= IMAGE_W / IMAGE_H;
+      const scale = tall ? h / IMAGE_H : Math.min(w / IMAGE_W, (h * 1.25) / IMAGE_H);
+      iw = IMAGE_W * scale;
+      ih = IMAGE_H * scale;
+      repaintPile();
     };
     resize();
     window.addEventListener('resize', resize);
 
-    // start with petals already in the air
-    const petals = Array.from({ length: 46 }, () => {
+    // start with petals already in the air, at different heights
+    const petals = Array.from({ length: 55 }, () => {
       const p = newPetal();
-      p.age = Math.random() * p.life;
+      const t = Math.random() * ((0.86 - p.y) / p.fall);
+      p.x += p.drift * t;
+      p.y += p.fall * t;
+      p.age = 1;
       return p;
     });
 
@@ -84,43 +171,42 @@ function Blossoms({ gustRef }: { gustRef: React.MutableRefObject<number> }) {
       const gust = gustRef.current;
       gustRef.current = Math.max(0, gust - dt * 0.8);
       ctx.clearRect(0, 0, w, h);
-
-      // same placement as the picture: anchored at the bottom left
-      const tall = w / h <= IMAGE_W / IMAGE_H;
-      const scale = tall ? h / IMAGE_H : Math.min(w / IMAGE_W, (h * 1.25) / IMAGE_H);
-      const iw = IMAGE_W * scale;
-      const ih = IMAGE_H * scale;
+      ctx.drawImage(pile, 0, 0, w, h);
 
       for (let i = 0; i < petals.length; i++) {
         const p = petals[i];
-        p.age += dt * (1 + gust);
-        p.x += (p.drift + gust * 0.4) * dt;
+        p.age += dt;
+        // the breeze swells and drops, differently for each petal
+        p.x += (p.drift + Math.sin(t * 0.6 + p.phase) * 0.02 + gust * 0.4) * dt;
         p.y += p.fall * dt * (1 + gust * 2);
         const turn = t * p.spin + p.phase;
-        const x = (p.x + Math.cos(turn) * p.swirl) * iw;
-        const y = h - ih + (p.y + Math.sin(turn) * p.swirl * 0.6) * ih;
-        if (p.age > p.life || y > h + 12 || x > w + 12) {
+        const u = p.x + Math.cos(turn) * p.swirl;
+        const v = p.y + Math.sin(turn) * p.swirl * 0.6;
+        const top = groundAt(u);
+
+        if (v >= top + p.depth * (0.995 - top)) {
+          // touched down: it stays here
+          resting.push({ ...settle(u, p.depth, p.size, p.color), y: v });
+          if (resting.length > MAX_RESTING) {
+            resting.shift();
+            repaintPile();
+          } else {
+            paintResting(resting[resting.length - 1]);
+          }
           petals[i] = newPetal();
           continue;
         }
-        const s = p.size;
+        const x = u * iw;
+        if (x > w + 12 || x < -12) {
+          petals[i] = newPetal();
+          continue;
+        }
         ctx.save();
-        ctx.globalAlpha = Math.min(1, p.age * 1.5, (p.life - p.age) * 0.7);
-        ctx.translate(x, y);
+        ctx.globalAlpha = Math.min(1, p.age * 1.5);
+        ctx.translate(x, h - ih + v * ih);
         ctx.rotate(turn * 0.7);
         ctx.scale(0.3 + Math.abs(Math.cos(turn * 1.3)) * 0.7, 1); // flips as it turns
-        // one long, curved sakura petal with a tiny nick at its tip
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.moveTo(0, s * 1.25);
-        ctx.bezierCurveTo(-s * 0.8, s * 0.5, -s * 0.85, -s * 0.7, -s * 0.22, -s);
-        ctx.lineTo(0, -s * 0.82);
-        ctx.lineTo(s * 0.22, -s);
-        ctx.bezierCurveTo(s * 0.7, -s * 0.6, s * 0.55, s * 0.55, 0, s * 1.25);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(214, 108, 134, 0.45)';
-        ctx.lineWidth = 0.7;
-        ctx.stroke();
+        petalShape(ctx, p.size, p.color);
         ctx.restore();
       }
       raf = requestAnimationFrame(frame);
