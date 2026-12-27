@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Volume2 } from 'lucide-react';
 import PinGate from '@/PinGate';
+import Phone from '@/Phone';
 import SkyCanvas from '@/sky/SkyCanvas';
 import SkyOverlay from '@/sky/SkyOverlay';
 import { useScrollProgress } from '@/sky/useScrollProgress';
@@ -62,6 +63,12 @@ export default function App() {
   const [locked, setLocked] = useState(true);
   const [revealing, setRevealing] = useState(false); // right PIN entered
   const audio = useAmbientAudio(!locked);
+  const [powered, setPowered] = useState(false);
+  const [phoneOpen, setPhoneOpen] = useState(false);
+  const openPhone = useCallback(() => {
+    setPowered(true);
+    setPhoneOpen(true);
+  }, []);
   const siteRef = useRef<HTMLDivElement>(null);
   const unlockSite = useCallback(() => setLocked(false), []);
 
@@ -85,7 +92,8 @@ export default function App() {
       {locked && <PinGate onCorrect={() => {
         audio.start();
         setRevealing(true);
-      }} onUnlock={unlockSite} />}
+      }} onUnlock={unlockSite} onPhone={openPhone} />}
+      <Phone powered={powered} open={phoneOpen} onOpen={openPhone} onClose={() => setPhoneOpen(false)} />
       <div ref={siteRef} className="bg-[#0a1128]">
         <SkyCanvas audio={audio} paused={locked && !revealing} />
         <ScrollHint />
