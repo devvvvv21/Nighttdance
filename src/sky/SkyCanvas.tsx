@@ -67,22 +67,17 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
     let w = 0;
     let h = 0;
     let dpr = 1;
-    // paint slightly beyond the viewport so fast scrolling never reveals
-    // the page background around the canvas edges
-    const OV = 12;
 
     const resize = () => {
       dpr = Math.min(2, window.devicePixelRatio || 1);
       w = window.innerWidth;
       h = window.innerHeight;
-      canvas.width = Math.floor((w + OV * 2) * dpr);
-      canvas.height = Math.floor((h + OV * 2) * dpr);
-      canvas.style.width = `${w + OV * 2}px`;
-      canvas.style.height = `${h + OV * 2}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, OV * dpr, OV * dpr);
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      canvas.style.width = `${w}px`;
+      canvas.style.height = `${h}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
-
-    const fillAll = () => ctx.fillRect(-OV, -OV, w + OV * 2, h + OV * 2);
     resize();
     window.addEventListener('resize', resize);
 
@@ -467,14 +462,14 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
       grad.addColorStop(0.55, sky.mid);
       grad.addColorStop(1, sky.horizon);
       ctx.fillStyle = grad;
-      fillAll();
+      ctx.fillRect(0, 0, w, h);
 
       // --- horizon glow ---
       const hg = ctx.createRadialGradient(w * 0.5, h * 1.02, 0, w * 0.5, h * 1.02, h * 0.85);
       hg.addColorStop(0, `rgba(${ga.r}, ${ga.g}, ${ga.b}, ${ga.a})`);
       hg.addColorStop(1, `rgba(${ga.r}, ${ga.g}, ${ga.b}, 0)`);
       ctx.fillStyle = hg;
-      fillAll();
+      ctx.fillRect(0, 0, w, h);
 
       // --- milky way band (night only) ---
       if (nightAmt > 0.02) {
@@ -548,7 +543,7 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
         mist.addColorStop(0, 'rgba(150, 170, 205, 0)');
         mist.addColorStop(1, `rgba(150, 170, 205, ${0.14 * rainAmt})`);
         ctx.fillStyle = mist;
-        ctx.fillRect(-OV, h * 0.6, w + OV * 2, h * 0.4 + OV);
+        ctx.fillRect(0, h * 0.6, w, h * 0.4);
       }
 
       // --- fireflies (twilight into night, fading under heavy rain) ---
@@ -563,7 +558,7 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
       vg.addColorStop(0, 'rgba(0, 0, 12, 0)');
       vg.addColorStop(1, `rgba(0, 0, 12, ${0.18 + nightAmt * 0.34})`);
       ctx.fillStyle = vg;
-      fillAll();
+      ctx.fillRect(0, 0, w, h);
 
       raf = requestAnimationFrame(render);
     };
@@ -578,7 +573,7 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
   return (
     <canvas
       ref={canvasRef}
-      className="fixed inset-0 z-0 pointer-events-none"
+      className="fixed left-0 top-0 z-0 pointer-events-none"
       aria-hidden="true"
     />
   );

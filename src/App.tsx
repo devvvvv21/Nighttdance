@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Volume2, VolumeX } from 'lucide-react';
+import { Volume2 } from 'lucide-react';
 import SkyCanvas from '@/sky/SkyCanvas';
 import SkyOverlay from '@/sky/SkyOverlay';
 import { useScrollProgress } from '@/sky/useScrollProgress';
@@ -30,6 +30,33 @@ function ScrollHint() {
   );
 }
 
+function VolumeControl({
+  volume,
+  setVolume,
+  unlocked,
+}: {
+  volume: number;
+  setVolume: (value: number) => void;
+  unlocked: boolean;
+}) {
+  return (
+    <div className="fixed right-5 bottom-6 z-30 flex items-center gap-3 rounded-full border border-white/25 bg-white/10 px-4 py-3 shadow-[0_8px_32px_rgba(0,0,0,0.18)] backdrop-blur-xl">
+      <Volume2 size={18} strokeWidth={1.8} className="text-white/85 shrink-0" />
+      <input
+        type="range"
+        min="0"
+        max="1"
+        step="0.01"
+        value={volume}
+        onChange={(event) => setVolume(Number(event.target.value))}
+        className="volume-range w-24 sm:w-32"
+        aria-label="Ambient sound volume"
+        title={unlocked ? 'Ambient sound volume' : 'Tap to start ambient sound'}
+      />
+    </div>
+  );
+}
+
 export default function App() {
   const audio = useAmbientAudio();
 
@@ -38,14 +65,7 @@ export default function App() {
       <SkyCanvas audio={audio} />
       <ScrollHint />
       <SkyOverlay />
-      <button
-        onClick={audio.toggleMute}
-        className="fixed bottom-6 right-6 z-30 p-3 rounded-full bg-white/10 backdrop-blur-sm border border-white/20 text-white/80 hover:bg-white/20 hover:text-white transition-colors"
-        aria-label={audio.unlocked ? (audio.muted ? 'Unmute ambient sound' : 'Mute ambient sound') : 'Start ambient sound'}
-        title={audio.unlocked ? (audio.muted ? 'Unmute ambient sound' : 'Mute ambient sound') : 'Start ambient sound'}
-      >
-        {audio.muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
-      </button>
+      <VolumeControl volume={audio.volume} setVolume={audio.setVolume} unlocked={audio.unlocked} />
     </div>
   );
 }

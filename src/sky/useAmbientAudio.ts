@@ -16,9 +16,9 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 export interface AmbientAudio {
   setLevels: (night: number, rain: number) => void;
   thunder: (intensity: number) => void;
-  muted: boolean;
+  volume: number;
   unlocked: boolean;
-  toggleMute: () => void;
+  setVolume: (value: number) => void;
 }
 
 export function useAmbientAudio(): AmbientAudio {
@@ -29,9 +29,9 @@ export function useAmbientAudio(): AmbientAudio {
   const cricketGainRef = useRef<GainNode | null>(null);
   const levelsRef = useRef({ night: 0, rain: 0 });
   const cricketTimerRef = useRef<number | null>(null);
-  const [muted, setMuted] = useState(false);
+  const [volume, setVolumeState] = useState(0.72);
   const [unlocked, setUnlocked] = useState(false);
-  const mutedRef = useRef(false);
+  const volumeRef = useRef(0.72);
   const unlockedRef = useRef(false);
   const builtRef = useRef(false);
 
@@ -46,7 +46,7 @@ export function useAmbientAudio(): AmbientAudio {
     ctxRef.current = ctx;
 
     const master = ctx.createGain();
-    master.gain.value = mutedRef.current ? 0 : 0.9;
+    master.gain.value = volumeRef.current;
     master.connect(ctx.destination);
     masterRef.current = master;
 
@@ -136,8 +136,7 @@ export function useAmbientAudio(): AmbientAudio {
       if (ctx.state === 'running') {
         unlockedRef.current = true;
         setUnlocked(true);
-        mutedRef.current = false;
-        setMuted(false);
+
       }
     };
     if (ctx.state === 'running') {
@@ -211,21 +210,15 @@ export function useAmbientAudio(): AmbientAudio {
     src.start(now);
   }, []);
 
-  const toggleMute = useCallback(() => {
-    if (!unlockedRef.current) {
-      unlock();
-      return;
+  const setVolume = useCallback((value: number) => {
+    const next = Math.min(1, Math.max(0, value));
+    volumeRef.current = next;
+    setVolumeState(next);
+    unlock();
+    if (masterRef.current && ctxRef.current) {
+      masterRef.current.gain.setTargetAtTime(next, ctxRef.current.currentTime, 0.12);
     }
-    const ctx = ctxRef.current;
-    setMuted((m) => {
-      const next = !m;
-      mutedRef.current = next;
-      if (masterRef.current && ctx) {
-        masterRef.current.gain.setTargetAtTime(next ? 0 : 0.9, ctx.currentTime, 0.2);
-      }
-      return next;
-    });
   }, [unlock]);
 
-  return { setLevels, thunder, muted, unlocked, toggleMute };
+  return { setLevels, thunder, volume, unlocked, setVolume };
 }
