@@ -73,24 +73,28 @@ function puffsFor(seedScale: number): Cloud['puffs'] {
   }));
 }
 
-export function makeClouds(count: number): Cloud[] {
-  const clouds: Cloud[] = [];
-  for (let i = 0; i < count; i++) {
-    const depth = Math.random();
-    const scale = 0.6 + depth * 1.3;
-    clouds.push({
-      x: Math.random(),
-      y: 0.06 + Math.random() * 0.44,
-      scale,
-      speed: 0.008 + depth * 0.02,
-      alpha: 0.14 + depth * 0.3,
-      depth,
-      // foreground clouds shift more with scroll for a parallax feel
-      parallax: 0.08 + depth * 0.3,
+// Clouds travel in three separate rows. All clouds in a row move at the same
+// speed and stay evenly spaced, so they never pile up on each other.
+const CLOUD_ROWS = [
+  { y: 0.09, count: 2, speed: 0.012, scale: 0.85, parallax: 0.1 },
+  { y: 0.27, count: 2, speed: 0.019, scale: 1.35, parallax: 0.16 },
+  { y: 0.47, count: 2, speed: 0.015, scale: 1.05, parallax: 0.2 },
+];
+
+export function makeClouds(): Cloud[] {
+  return CLOUD_ROWS.flatMap((row, r) => {
+    const start = Math.random() * 0.2 + r * 0.22;
+    return Array.from({ length: row.count }, (_, i) => ({
+      x: (start + (i * 1.3) / row.count) % 1.3,
+      y: row.y + (Math.random() - 0.5) * 0.03,
+      scale: row.scale * (0.9 + Math.random() * 0.2),
+      speed: row.speed,
+      alpha: 0.32 + Math.random() * 0.1,
+      depth: r / 2,
+      parallax: row.parallax,
       puffs: puffsFor(1),
-    });
-  }
-  return clouds;
+    }));
+  });
 }
 
 export interface Leaf {
