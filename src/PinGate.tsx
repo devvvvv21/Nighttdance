@@ -394,6 +394,9 @@ export default function PinGate({
   const [showPin, setShowPin] = useState(false);
   const [opened, setOpened] = useState(false); // slider stays once shown
 
+  // birds sing from 2x onwards and stop at 1x
+  useEffect(() => sound.birds(level > 1), [level, sound]);
+
   const go = useCallback(
     (next: number) => {
       if (!ready || state !== 'idle' || Math.abs(next - level) !== 1) return;
