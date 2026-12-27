@@ -9,6 +9,7 @@ import {
   nightMoon,
   windAmount,
   sunColor,
+  nightLife,
 } from './skyPalette';
 import { daytimeMoonPos, nightMoonPos } from './moonPath';
 import {
@@ -545,7 +546,7 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
       const rainAmt = rainAmount(p);
 
       updateLightning(dt, rainAmt, t);
-      audioRef.current.setLevels(nightAmt, rainAmt);
+      audioRef.current.setLevels(nightLife(p), rainAmt);
 
       // --- sky gradient ---
       const grad = ctx.createLinearGradient(0, 0, 0, h);
@@ -577,18 +578,19 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
         ctx.restore();
       }
 
-      // --- stars ---
-      if (nightAmt > 0.01) {
+      // --- stars (mostly hidden once it rains) ---
+      const starAmt = nightAmt * (1 - rainAmt * 0.85);
+      if (starAmt > 0.01) {
         for (const s of stars) {
           const tw = 0.55 + 0.45 * Math.sin(t * s.speed + s.phase);
-          const a = nightAmt * s.depth * tw;
+          const a = starAmt * s.depth * tw;
           ctx.fillStyle = `rgba(235, 242, 255, ${a})`;
           ctx.beginPath();
           ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
           ctx.fill();
         }
-        drawShooters(dt, nightAmt);
-        drawConstellations(t, nightAmt, constAlpha(p));
+        drawShooters(dt, starAmt);
+        drawConstellations(t, starAmt, constAlpha(p));
       }
 
       // --- sun (arcs across and sets on the right), behind the clouds ---
@@ -641,7 +643,7 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
       }
 
       // --- fireflies (twilight into night, fading under heavy rain) ---
-      const fireflyAmt = clamp01(nightAmt * 1.3) * clamp01(1 - rainAmt * 1.6);
+      const fireflyAmt = nightLife(p) * clamp01(1 - rainAmt * 1.6);
       drawFireflies(t, p, fireflyAmt);
 
       // --- lightning on top ---
