@@ -31,7 +31,12 @@ const KOEL_PHRASES = [
   [7.1, 4.5], // three, a little brighter
 ];
 const KOEL_VOLUME = 0.3; // kept low, so it sounds far away
-const KOEL_VISITS = 3; // then it stays quiet
+// quiet seconds between wind gusts
+const CALM_MIN = 15;
+const CALM_MAX = 25;
+// quiet seconds after one koel phrase before the next may start
+const KOEL_MIN = 8;
+const KOEL_MAX = 16;
 const BIRD_VOLUME = 0.35;
 const BIRD_GAP = 3.5; // seconds of quiet before the chirping plays again
 
@@ -187,12 +192,12 @@ export function createGateAudio() {
 
   // only in the calm between breezes, and never while a PIN is being typed
   const maybeKoel = (now: number, calmLeft: number) => {
-    if (!koelBuffer || koelCount >= KOEL_VISITS) return;
+    if (!koelBuffer) return;
     const t = ctx!.currentTime;
     const length = KOEL_PHRASES[koelCount % KOEL_PHRASES.length][1];
     if (now < koelAt || calmLeft < length + 0.5 || t - lastKey < 4) return;
     koel();
-    koelAt = now + 35 + Math.random() * 25;
+    koelAt = now + length + KOEL_MIN + Math.random() * (KOEL_MAX - KOEL_MIN);
   };
 
   const playBirds = () => {
@@ -287,6 +292,7 @@ export function createGateAudio() {
       windNow = null;
       current = null;
       nextAt = 0;
+      koelAt = 0; // a fresh wait for the koel on the next visit
     },
     // binocular focus ring: fine ratchet ticks, a soft rub, then it seats
     lens(forward: boolean, seconds: number) {
@@ -337,7 +343,7 @@ export function createGateAudio() {
         nextAt = now;
       }
       if (!nextAt) nextAt = now + ARRIVAL + FIRST_MIN + Math.random() * (FIRST_MAX - FIRST_MIN);
-      if (live && !koelAt) koelAt = now + 8;
+      if (live && !koelAt) koelAt = now + 3 + Math.random() * 3;
 
       if (!current) {
         if (now < nextAt) {
@@ -371,7 +377,7 @@ export function createGateAudio() {
       const length = clip ? clip.buffer.duration : BREEZES[index].seconds;
       if (age >= length) {
         current = null;
-        nextAt = now + 6 + Math.random() * 5; // 6 to 11 seconds of calm
+        nextAt = now + CALM_MIN + Math.random() * (CALM_MAX - CALM_MIN);
         return 0;
       }
       const swell = clip
