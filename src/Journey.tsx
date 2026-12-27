@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Power, Search } from 'lucide-react';
-import lookout from './lookout.webp';
+import lookoutPhone from './lookout-phone.webp';
+import lookoutEmpty from './lookout-empty.webp';
 import farView from './view-far.webp';
 import nearView from './view-near.webp';
 
@@ -37,12 +38,25 @@ export default function Journey({
   level,
   onLook,
   onPhone,
+  phoneTaken,
 }: {
+  phoneTaken: boolean; // the bench is empty once the phone is picked up
   onPhone: () => void;
   level: number; // 1 lookout, 2 far view, 3 near view, 4 under the tree
   onLook: () => void;
 }) {
   const [ready, setReady] = useState(false);
+  const [empty, setEmpty] = useState(phoneTaken);
+
+  // load the empty bench early; swap it in once the phone covers the view
+  useEffect(() => {
+    new Image().src = lookoutEmpty;
+  }, []);
+  useEffect(() => {
+    if (!phoneTaken) return;
+    const id = window.setTimeout(() => setEmpty(true), 700);
+    return () => window.clearTimeout(id);
+  }, [phoneTaken]);
   const backRef = useRef<HTMLDivElement>(null);
   const lookRef = useRef<HTMLImageElement>(null);
   const farRef = useRef<HTMLImageElement>(null);
@@ -108,7 +122,7 @@ export default function Journey({
       <div style={frame}>
         <img
           ref={lookRef}
-          src={lookout}
+          src={empty ? lookoutEmpty : lookoutPhone}
           alt="A lookout with binoculars facing a blossom tree on a distant hill"
           onLoad={() => setReady(true)}
           onError={() => setReady(true)}
@@ -140,7 +154,7 @@ export default function Journey({
             <span className="absolute inset-0 animate-ping rounded-full border-2 border-white" />
             <Search size={22} aria-hidden="true" />
           </button>
-          <button
+          {!phoneTaken && <button
             type="button"
             aria-label="Switch on the phone"
             onClick={onPhone}
@@ -148,7 +162,7 @@ export default function Journey({
             style={{ left: `${PHONE_BUTTON[0] * 100}%`, top: `${PHONE_BUTTON[1] * 100}%` }}
           >
             <Power size={15} aria-hidden="true" />
-          </button>
+          </button>}
         </div>
       )}
     </div>
