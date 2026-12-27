@@ -14,15 +14,15 @@ function clamp01(v: number) {
  */
 export function daytimeMoonPos(p: number, w: number, h: number): MoonPos {
   // smaller span = the sun crosses the screen (and sets) earlier
-  const span = 0.45;
-  const t = Math.min(1.3, Math.max(-0.15, (p - 0.02) / span));
+  const span = 0.38;
+  const t = Math.min(1.6, Math.max(-0.15, (p - 0.02) / span));
 
   const xNorm = t;
   const x = xNorm * (w + w * 0.3) - w * 0.15;
 
   // an even arc: it leaves the right edge at the same height it entered on the left
-  const arcY = h * 0.32 + Math.sin(clamp01(xNorm) * Math.PI) * -h * 0.16;
-  const y = arcY + (xNorm < 0 ? xNorm * -h * 0.2 : 0);
+  // not clamped: the curve keeps bending even after the sun leaves the screen
+  const y = h * 0.32 - Math.sin(xNorm * Math.PI) * h * 0.16;
 
   const scale = 1 + Math.sin(clamp01(xNorm) * Math.PI) * 0.08;
   return { x, y, scale };
@@ -34,7 +34,7 @@ export function daytimeMoonPos(p: number, w: number, h: number): MoonPos {
  * upper-left quadrant. Never pops in from the middle.
  */
 export function nightMoonPos(p: number, w: number, h: number): MoonPos {
-  const t = clamp01((p - 0.76) / 0.18);
+  const t = clamp01((p - 0.6) / 0.22);
   const e = 1 - Math.pow(1 - t, 3); // ease-out cubic
 
   const x = w * (-0.12 + e * 0.4); // off-screen left -> ~0.28w
