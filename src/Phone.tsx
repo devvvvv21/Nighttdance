@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { ArrowLeft, ChevronUp, Smartphone } from 'lucide-react';
 import phoneImg from './phone.webp';
 
@@ -52,6 +52,17 @@ export default function Phone({
     return () => window.clearTimeout(id);
   }, [stage]);
 
+  // every time the phone is brought out again it starts locked; `visit`
+  // rebuilds the lock screen so it is already in place, with no slide
+  const [visit, setVisit] = useState(0);
+  useLayoutEffect(() => {
+    if (!open) return;
+    from.current = null;
+    setPull(0);
+    setStage((s) => (s === 'home' ? 'lock' : s));
+    setVisit((v) => v + 1);
+  }, [open]);
+
   const unlock = () => {
     setStage('home');
     setPull(0);
@@ -90,19 +101,8 @@ export default function Phone({
 
           {/* the screen area; the home screen is part of the picture underneath */}
           <div className="absolute left-[16.4%] top-[7.5%] h-[81.2%] w-[67.3%] overflow-hidden rounded-[11%/5.1%] text-white">
-            {(stage === 'off' || stage === 'boot') && (
-              <div className="absolute inset-0 flex items-center justify-center bg-[#050506]">
-                {stage === 'boot' && (
-                  <p
-                    className="font-serif text-[9cqw] font-light tracking-wide [text-shadow:0_0_12px_#fff,0_0_32px_#f48fb1]"
-                    style={{ animation: 'hello 8s ease-in-out 1.2s both' }}
-                  >
-                    Welcome
-                  </p>
-                )}
-              </div>
-            )}
             <div
+              key={visit}
               onPointerDown={(e) => {
                 from.current = e.clientY;
                 e.currentTarget.setPointerCapture(e.pointerId);
@@ -111,10 +111,8 @@ export default function Phone({
               onPointerUp={release}
               onPointerCancel={release}
               className={`absolute inset-0 bg-gradient-to-b from-[#6f7fc4] via-[#c98bb0] to-[#e9b99a] pt-[30%] text-center ${
-                from.current === null ? 'transition-all duration-700 ease-out' : ''
-              } ${stage === 'lock' ? 'visible' : 'pointer-events-none'} ${
-                stage === 'off' || stage === 'boot' ? 'invisible opacity-0' : ''
-              }`}
+                from.current === null ? 'transition-transform duration-700 ease-out' : ''
+              } ${stage === 'lock' ? '' : 'pointer-events-none'}`}
               style={{ transform: stage === 'home' ? 'translateY(-102%)' : `translateY(${-pull}px)` }}
             >
               <p className="font-serif text-[16cqw] font-light leading-none">{time}</p>
@@ -132,15 +130,32 @@ export default function Phone({
                 </button>
               )}
             </div>
+            <div
+              className={`absolute inset-0 flex items-center justify-center bg-[#050506] transition-opacity duration-700 ${
+                stage === 'off' || stage === 'boot' ? 'opacity-100' : 'pointer-events-none opacity-0'
+              }`}
+            >
+              {stage === 'boot' && (
+                <p
+                  className="font-serif text-[9cqw] font-light tracking-wide [text-shadow:0_0_12px_#fff,0_0_32px_#f48fb1]"
+                  style={{ animation: 'hello 8s ease-in-out 1.2s both' }}
+                >
+                  Welcome
+                </p>
+              )}
+            </div>
           </div>
 
-          {/* front camera, and the live time beside it */}
+          {/* front camera, and on the home screen the live time beside it */}
           <span className="pointer-events-none absolute left-[49.4%] top-[9.9%] aspect-square w-[4.2%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#10131f] ring-1 ring-white/20" />
-          {(stage === 'lock' || stage === 'home') && (
-            <span className="pointer-events-none absolute left-[21%] top-[10.4%] -translate-y-1/2 text-[3.2cqw] font-medium text-white">
-              {time}
-            </span>
-          )}
+          <span
+            aria-hidden={stage !== 'home'}
+            className={`pointer-events-none absolute left-[21%] top-[10.4%] -translate-y-1/2 text-[3.2cqw] font-medium text-white ${
+              stage === 'home' ? 'opacity-100 transition-opacity delay-500 duration-300' : 'opacity-0'
+            }`}
+          >
+            {time}
+          </span>
 
           {/* side button: switches the phone on, and only on */}
           <button
