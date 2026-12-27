@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Volume2 } from 'lucide-react';
 import sakura from './sakura.webp';
 import { createGateAudio, type GateAudio } from './gateAudio';
+import Journey from './Journey';
 
 // ✏️ Change your PIN here (digits only, any length)
 const PIN = '1234';
@@ -383,6 +384,10 @@ export default function PinGate({
   const [state, setState] = useState<'idle' | 'wrong' | 'open'>('idle');
   const gustRef = useRef(0);
   const [sound] = useState(createGateAudio);
+  // lookout and binoculars first, then the tree and the PIN
+  const [phase, setPhase] = useState<'journey' | 'reveal' | 'arrived'>('journey');
+  const reveal = useCallback(() => setPhase('reveal'), []);
+  const arrive = useCallback(() => setPhase('arrived'), []);
 
   // the first tap or key press anywhere starts the breeze and birds
   useEffect(() => {
@@ -403,7 +408,7 @@ export default function PinGate({
 
   const press = useCallback(
     (digit: string) => {
-      if (state !== 'idle' || entry.length >= PIN.length) return;
+      if (phase !== 'arrived' || state !== 'idle' || entry.length >= PIN.length) return;
       const next = entry + digit;
       setEntry(next);
       sound.wake();
@@ -411,7 +416,7 @@ export default function PinGate({
       // start the music right on this tap, because browsers only allow it then
       if (next === PIN) onCorrect();
     },
-    [state, entry, onCorrect, sound],
+    [phase, state, entry, onCorrect, sound],
   );
   const erase = useCallback(() => {
     if (state === 'idle') setEntry((e) => e.slice(0, -1));
@@ -470,21 +475,32 @@ export default function PinGate({
       }}
     >
       {/* the painting keeps its tree in view on every screen shape */}
-      <img
-        ref={imgRef}
-        src={sakura}
-        alt=""
-        onLoad={() => setPainted(true)}
-        onError={() => setPainted(true)}
-        style={{ opacity: painted ? 1 : 0 }}
-        className="transition-opacity duration-500 absolute bottom-0 left-0 h-full w-full object-cover object-left-bottom [@media(min-aspect-ratio:9/16)]:h-[125%] [@media(min-aspect-ratio:9/16)]:w-auto [@media(min-aspect-ratio:9/16)]:max-w-full [@media(min-aspect-ratio:9/16)]:object-contain [@media(min-aspect-ratio:9/16)]:[mask-image:linear-gradient(to_right,black_78%,transparent)]"
-      />
-      {painted && <Blossoms gustRef={gustRef} sound={sound} />}
-      <p className="pointer-events-none absolute left-1/2 top-[max(1.25rem,env(safe-area-inset-top))] z-10 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-white/70 bg-white/40 px-4 py-2 text-sm text-[#8a3f5c] shadow-[0_4px_14px_rgba(190,80,120,0.18)] backdrop-blur">
+      <div
+        className={`absolute inset-0 transition-transform duration-[1600ms] ease-out ${
+          phase === 'journey' ? 'scale-[1.18]' : 'scale-100'
+        }`}
+      >
+        <img
+          ref={imgRef}
+          src={sakura}
+          alt=""
+          onLoad={() => setPainted(true)}
+          onError={() => setPainted(true)}
+          style={{ opacity: painted ? 1 : 0 }}
+          className="transition-opacity duration-500 absolute bottom-0 left-0 h-full w-full object-cover object-left-bottom [@media(min-aspect-ratio:9/16)]:h-[125%] [@media(min-aspect-ratio:9/16)]:w-auto [@media(min-aspect-ratio:9/16)]:max-w-full [@media(min-aspect-ratio:9/16)]:object-contain [@media(min-aspect-ratio:9/16)]:[mask-image:linear-gradient(to_right,black_78%,transparent)]"
+        />
+      </div>
+      {painted && phase !== 'journey' && <Blossoms gustRef={gustRef} sound={sound} />}
+      {phase !== 'arrived' && <Journey sound={sound} onReveal={reveal} onDone={arrive} />}
+      <p className="pointer-events-none absolute left-1/2 top-[max(1.25rem,env(safe-area-inset-top))] z-30 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-white/70 bg-white/40 px-4 py-2 text-sm text-[#8a3f5c] shadow-[0_4px_14px_rgba(190,80,120,0.18)] backdrop-blur">
         <Volume2 size={16} aria-hidden="true" />
         आवाज़ बढ़ाकर सुनिए
       </p>
-      <div className="absolute inset-0 flex items-center justify-center p-6">
+      <div
+        className={`absolute inset-0 flex items-center justify-center p-6 transition-opacity duration-700 ${
+          phase === 'arrived' ? 'opacity-100' : 'pointer-events-none opacity-0'
+        }`}
+      >
         <div
           className="relative w-full max-w-[16.5rem] rounded-[2.5rem] border border-white/70 px-5 py-7 text-center backdrop-blur-[3px] shadow-[0_20px_60px_rgba(190,80,120,0.25)]"
           style={{
