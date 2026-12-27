@@ -219,7 +219,9 @@ function drawGust(ctx: CanvasRenderingContext2D, g: Gust, w: number, h: number, 
 function Blossoms({
   gustRef,
   sound,
+  active,
 }: {
+  active: React.MutableRefObject<boolean>;
   gustRef: React.MutableRefObject<number>;
   sound: GateAudio;
 }) {
@@ -295,6 +297,11 @@ function Blossoms({
     const frame = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
+      // hidden behind the binocular views: draw nothing
+      if (!active.current) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
       const t = now / 1000;
       const gust = gustRef.current;
       gustRef.current = Math.max(0, gust - dt * 0.8);
@@ -372,7 +379,7 @@ function Blossoms({
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
     };
-  }, [gustRef, sound]);
+  }, [gustRef, sound, active]);
 
   return <canvas ref={ref} className="absolute inset-0 w-full h-full" aria-hidden="true" />;
 }
@@ -394,6 +401,12 @@ export default function PinGate({
   const [showPin, setShowPin] = useState(false);
   const [opened, setOpened] = useState(false); // slider stays once shown
 
+  const underTree = useRef(false);
+  useEffect(() => {
+    underTree.current = level === 4;
+    sound.wind(level === 4);
+  }, [level, sound]);
+
   // birds sing from 2x onwards and stop at 1x
   useEffect(() => sound.birds(level > 1), [level, sound]);
 
@@ -401,6 +414,7 @@ export default function PinGate({
     (next: number) => {
       if (!ready || state !== 'idle' || Math.abs(next - level) !== 1) return;
       sound.wake();
+      sound.lens(next > level, TRAVEL / 1000);
       setReady(false);
       setShowPin(false);
       setEntry('');
@@ -522,8 +536,8 @@ export default function PinGate({
           className="transition-opacity duration-500 absolute bottom-0 left-0 h-full w-full object-cover object-left-bottom [@media(min-aspect-ratio:9/16)]:h-[125%] [@media(min-aspect-ratio:9/16)]:w-auto [@media(min-aspect-ratio:9/16)]:max-w-full [@media(min-aspect-ratio:9/16)]:object-contain [@media(min-aspect-ratio:9/16)]:[mask-image:linear-gradient(to_right,black_78%,transparent)]"
         />
       </div>
-      {painted && visited && <Blossoms gustRef={gustRef} sound={sound} />}
-      <Journey sound={sound} level={level} onLook={() => go(2)} />
+      {painted && visited && <Blossoms gustRef={gustRef} sound={sound} active={underTree} />}
+      <Journey level={level} onLook={() => go(2)} />
       {opened && state !== 'open' && (
         <ZoomSlider level={level} ready={ready} onStep={go} />
       )}
