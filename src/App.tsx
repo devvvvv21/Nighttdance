@@ -59,8 +59,8 @@ function VolumeControl({
 }
 
 export default function App() {
-  const audio = useAmbientAudio();
   const [locked, setLocked] = useState(true);
+  const audio = useAmbientAudio(!locked);
   const siteRef = useRef<HTMLDivElement>(null);
   const unlockSite = useCallback(() => setLocked(false), []);
 
@@ -81,7 +81,7 @@ export default function App() {
 
   return (
     <>
-      {locked && <PinGate onUnlock={unlockSite} />}
+      {locked && <PinGate onCorrect={audio.start} onUnlock={unlockSite} />}
       <div ref={siteRef} className="bg-[#0a1128]">
         <SkyCanvas audio={audio} />
         <ScrollHint />
