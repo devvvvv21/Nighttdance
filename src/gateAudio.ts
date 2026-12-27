@@ -1,6 +1,7 @@
 // Sounds for the entry screen: recorded breezes and a koel, plus keypad chimes,
 // the wrong-PIN whoosh and the right-PIN shimmer made in the browser.
 import koelCall from './birds/koel.mp3';
+import chirping from './birds/chirping.mp3';
 import softWind from './wind/storegraphic-soft-wind-477404.mp3';
 import windGust from './wind/dragon-studio-wind-gust-386158.mp3';
 import cemeteryWind from './wind/dragon-studio-cemetery-wind-467488.mp3';
@@ -27,6 +28,8 @@ const KOEL_PHRASES = [
 ];
 const KOEL_VOLUME = 0.3; // kept low, so it sounds far away
 const KOEL_VISITS = 3; // then it stays quiet
+const BIRD_VOLUME = 0.35;
+const BIRD_GAP = 3.5; // seconds of quiet before the chirping plays again
 
 // how loud a recording is at each moment (0 to 1), so petals can follow it
 function shapeOf(buf: AudioBuffer) {
@@ -61,6 +64,13 @@ export function createGateAudio() {
   let koelGain: GainNode | null = null;
   let koelBuffer: AudioBuffer | undefined;
   let lastKey = -10;
+  let birdsOn = false;
+  let birdBuffer: AudioBuffer | undefined;
+  let birdNow: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
+  let birdTimer = 0;
+  const birdFile = fetch(chirping)
+    .then((r) => r.arrayBuffer())
+    .catch(() => null);
   const koelFile = fetch(koelCall)
     .then((r) => r.arrayBuffer())
     .catch(() => null);
@@ -179,6 +189,40 @@ export function createGateAudio() {
     koelAt = now + 35 + Math.random() * 25;
   };
 
+  const playBirds = () => {
+    if (!birdsOn) return;
+    // not loaded yet: look again shortly
+    if (!ctx || !birdBuffer) {
+      birdTimer = window.setTimeout(playBirds, 200);
+      return;
+    }
+    const src = ctx.createBufferSource();
+    const gain = ctx.createGain();
+    src.buffer = birdBuffer;
+    gain.gain.setValueAtTime(0, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(BIRD_VOLUME, ctx.currentTime + 0.6);
+    src.connect(gain).connect(out);
+    src.onended = () => {
+      if (birdsOn) birdTimer = window.setTimeout(playBirds, BIRD_GAP * 1000);
+    };
+    src.start();
+    birdNow = { src, gain };
+  };
+
+  const setBirds = (on: boolean) => {
+    if (on === birdsOn) return;
+    birdsOn = on;
+    window.clearTimeout(birdTimer);
+    if (on) return playBirds();
+    if (ctx && birdNow) {
+      birdNow.src.onended = null;
+      birdNow.gain.gain.cancelScheduledValues(ctx.currentTime);
+      birdNow.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.2);
+      birdNow.src.stop(ctx.currentTime + 1);
+    }
+    birdNow = null;
+  };
+
   const build = () => {
     const AC =
       window.AudioContext ||
@@ -210,6 +254,11 @@ export function createGateAudio() {
         })
         .catch(() => undefined);
     });
+    birdFile
+      .then((bytes) => {
+        if (bytes) c.decodeAudioData(bytes.slice(0), (buffer) => (birdBuffer = buffer));
+      })
+      .catch(() => undefined);
     koelFile
       .then((bytes) => {
         if (bytes) c.decodeAudioData(bytes.slice(0), (buffer) => (koelBuffer = buffer));
@@ -218,6 +267,7 @@ export function createGateAudio() {
   };
 
   return {
+    birds: setBirds,
     // browsers allow sound only after a tap or key press
     wake() {
       if (!ctx) build();
@@ -310,6 +360,7 @@ export function createGateAudio() {
       out.gain.setTargetAtTime(0, t + 1.2, 0.5);
     },
     close() {
+      setBirds(false);
       const old = ctx;
       ctx = null;
       if (old) window.setTimeout(() => old.close(), 2500);
