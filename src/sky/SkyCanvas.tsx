@@ -8,7 +8,6 @@ import {
   daytimeMoon,
   nightMoon,
   windAmount,
-  cloudTint,
 } from './skyPalette';
 import { daytimeMoonPos, nightMoonPos } from './moonPath';
 import {
@@ -24,7 +23,7 @@ import {
   type Leaf,
 } from './particles';
 import { CONSTELLATIONS } from './constellations';
-import { useAmbientAudio, type AmbientAudio } from './useAmbientAudio';
+import type { AmbientAudio } from './useAmbientAudio';
 
 function clamp01(v: number) {
   return Math.min(1, Math.max(0, v));
@@ -301,22 +300,14 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
 
     const lerpN = (a: number, b: number, t: number) => a + (b - a) * t;
 
-    const mixToward = (
-      c: [number, number, number],
-      target: [number, number, number],
-      t: number,
-    ): [number, number, number] => [
-      Math.round(lerpN(c[0], target[0], t)),
-      Math.round(lerpN(c[1], target[1], t)),
-      Math.round(lerpN(c[2], target[2], t)),
-    ];
-
-    // --- parallax clouds: soft gradient lobes, shadowed base, luminous crest ---
+    // --- parallax clouds: soft neutral-white puffs with environment-driven shade ---
     const drawClouds = (t: number, p: number, visible: number) => {
       if (visible <= 0.02) return;
-      const tint = cloudTint(p);
-      const shadow = mixToward(tint, [40, 52, 84], 0.45);
-      const lit = mixToward(tint, [255, 253, 246], 0.55);
+      // Keep the cloud hue neutral. Only the light/shadow range changes with
+      // the environment: bright in day, deeper and cooler in twilight/night.
+      const environment = clamp01((p - 0.18) / 0.72);
+      const shadowValue = Math.round(214 - environment * 78);
+      const midValue = Math.round(247 - environment * 12);
 
       for (const c of clouds) {
         const drift = (c.x + t * c.speed) % 1.3;
@@ -324,47 +315,44 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
         const cx = drift * (w + 400) - 200 + parallaxShift;
         const cy = c.y * h + p * h * c.parallax * 0.5;
         const s = c.scale * (w * 0.09);
-        const alpha = c.alpha * 2.1 * visible;
+        const alpha = Math.min(0.82, c.alpha * 1.65) * visible;
 
-        // 1. shadow pass: soft dark pool under the whole body
+        // Broad base gives the cloud the low, soft silhouette in the reference.
+        const base = ctx.createLinearGradient(cx, cy - s * 0.45, cx, cy + s * 0.52);
+        base.addColorStop(0, `rgba(255, 255, 252, ${alpha * 0.84})`);
+        base.addColorStop(0.58, `rgba(${midValue}, ${midValue}, ${midValue}, ${alpha * 0.88})`);
+        base.addColorStop(1, `rgba(${shadowValue}, ${shadowValue}, ${shadowValue + 4}, ${alpha * 0.92})`);
+        ctx.fillStyle = base;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + s * 0.14, s * 1.62, s * 0.47, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Rounded top puffs create the fluffy silhouette without sharp overlaps.
         for (const puff of c.puffs) {
           const px = cx + puff.dx * s;
-          const py = cy + puff.dy * s + puff.ry * s * 0.55;
-          const g = ctx.createRadialGradient(px, py, 0, px, py, puff.rx * s * 1.15);
-          g.addColorStop(0, `rgba(${shadow[0]}, ${shadow[1]}, ${shadow[2]}, ${alpha * 0.55})`);
-          g.addColorStop(1, `rgba(${shadow[0]}, ${shadow[1]}, ${shadow[2]}, 0)`);
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.ellipse(px, py, puff.rx * s * 1.15, puff.ry * s * 1.05, 0, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        // 2. body pass: each lobe is a soft gradient, bright top fading out
-        for (const puff of c.puffs) {
-          const px = cx + puff.dx * s;
-          const py = cy + puff.dy * s;
+          const py = cy + puff.dy * s - s * 0.06;
           const rx = puff.rx * s;
           const ry = puff.ry * s;
-          const g = ctx.createRadialGradient(px, py - ry * 0.5, rx * 0.1, px, py + ry * 0.2, rx * 1.25);
-          g.addColorStop(0, `rgba(${lit[0]}, ${lit[1]}, ${lit[2]}, ${alpha})`);
-          g.addColorStop(0.55, `rgba(${tint[0]}, ${tint[1]}, ${tint[2]}, ${alpha * 0.85})`);
-          g.addColorStop(1, `rgba(${tint[0]}, ${tint[1]}, ${tint[2]}, 0)`);
-          ctx.fillStyle = g;
+          const puffGradient = ctx.createRadialGradient(
+            px - rx * 0.28, py - ry * 0.38, rx * 0.08,
+            px, py + ry * 0.36, rx * 1.2,
+          );
+          puffGradient.addColorStop(0, `rgba(255, 255, 253, ${alpha})`);
+          puffGradient.addColorStop(0.48, `rgba(${midValue}, ${midValue}, ${midValue}, ${alpha * 0.94})`);
+          puffGradient.addColorStop(1, `rgba(${shadowValue}, ${shadowValue}, ${shadowValue + 4}, ${alpha * 0.55})`);
+          ctx.fillStyle = puffGradient;
           ctx.beginPath();
-          ctx.ellipse(px, py, rx * 1.25, ry * 1.35, 0, 0, Math.PI * 2);
+          ctx.ellipse(px, py, rx * 1.08, ry * 1.12, 0, 0, Math.PI * 2);
           ctx.fill();
         }
 
-        // 3. crest light: a luminous kiss along the top edge
-        const crest = ctx.createRadialGradient(
-          cx, cy - s * 0.42, 0,
-          cx, cy - s * 0.42, s * 1.35,
-        );
-        crest.addColorStop(0, `rgba(255, 254, 250, ${alpha * 0.5})`);
-        crest.addColorStop(1, 'rgba(255, 254, 250, 0)');
-        ctx.fillStyle = crest;
+        // A restrained white rim keeps the upper edge airy rather than flat.
+        const rim = ctx.createRadialGradient(cx, cy - s * 0.42, 0, cx, cy - s * 0.32, s * 1.3);
+        rim.addColorStop(0, `rgba(255, 255, 255, ${alpha * 0.28})`);
+        rim.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = rim;
         ctx.beginPath();
-        ctx.ellipse(cx, cy - s * 0.35, s * 1.5, s * 0.65, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx, cy - s * 0.34, s * 1.35, s * 0.5, 0, 0, Math.PI * 2);
         ctx.fill();
       }
     };

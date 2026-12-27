@@ -14,16 +14,16 @@
 - One full-viewport canvas scene driven by a single smoothed (lerped) scroll value — no scroll-jacked sections, no abrupt transitions.
 - Scenes/keyframes:
   - Day: soft sky-blue gradient; large pale sun/moon partially off the left edge; parallax clouds drifting (multiple depths, shifting with scroll).
-  - Sunset: moon/sun arcs along a curved left→right trajectory while sky blends blue → golden → amber → twilight; clouds persist through twilight.
+  - Sunset: moon/sun arcs along a curved left→right trajectory while sky blends blue → golden → amber → twilight.
   - Twilight → night: deep/midnight blues, twinkling stars, large luminous crater-detailed moon with breathing glow rising along a soft arc, frequent shooting stars, faint glowing constellations fading in with scroll depth.
-  - Fireflies: warm, gently blinking glow points drifting and hovering across the lower sky from twilight onward, fading out as the storm takes over.
+  - Fireflies: warm, gently blinking glow points drifting across the lower sky from twilight onward, fading out as the storm takes over.
   - Rain → storm: depth-layered raindrops intensifying, ground mist, jagged lightning with bright sky flashes (occasional double flicker) once rain is heavy.
-- Clouds rendered with depth/texture: multiple rounded lobes, warm sunlit tops, darker shaded undersides, soft crest highlights.
+- Clouds: soft, fluffy neutral-white forms per user's reference image — broad base with rounded upper puffs; hue stays neutral, only the underside shadow depth slowly deepens from day → twilight → night (shade change, not color change). Fixed double-scaling bug that distorted puff clusters.
 - Important sequencing rule: the night moon must not appear mid-screen — it waits until the daytime sun/moon has fully exited, then slides in from beyond the left edge and rises along a soft arc to rest in the upper sky.
 - Sun and moon are intentionally larger than default so they read as centerpieces.
 - Atmosphere via gradients, subtle glows, layered particles rather than flat colors.
 - Fully responsive; smooth requestAnimationFrame rendering.
-- Audio: small mute button in bottom corner; soundscape follows the chapter (day wind, night crickets fading into rain, rolling thunder with lightning). All sounds synthesized in-browser (no audio files); playback starts on first scroll/tap per browser autoplay rules.
+- Audio: tries to start on site open; if browser autoplay policy blocks it, first tap/click unlocks playback (fallback, not the primary trigger). Mute button in bottom corner. Soundscape follows the chapter (day wind, night crickets fading into rain, rolling thunder with lightning). All sounds synthesized in-browser (no audio files).
 - All written copy centralized in a dedicated content file named `dev21` (user-specified name); edit text there without touching animation code.
 
 ## Decisions, constraints & rationale
@@ -34,9 +34,10 @@
 - Sticks to template defaults (Tailwind, lucide-react, JSX, `@/` alias); no extra UI/icon packages — animation and audio are custom code.
 - Moon handoff logic: daytime sun/moon exits right before night moon enters from left, avoiding two moons on screen.
 - Fireflies tied to twilight/night range and suppressed during storm so they don't clash with rain/lightning.
+- Cloud shading deliberately shade-only (shadow depth), not hue-shifting — user explicitly requested shade changes over color changes.
 
 ## Open questions & assumptions
 
 - Exact story copy per chapter is placeholder — awaiting user-provided wording in `dev21`.
 - Assumed single continuous scroll page (no nav/other routes); no other pages requested yet.
-- Tuning by feel, may need user feedback after preview: firefly count/drift behavior, rain/lightning intensity curve, star density, constellation placement, audio mix balance, cloud parallax depth, and new sun/moon sizing.
+- Tuning by feel, may need user feedback after preview: cloud fluffiness match to reference image, shadow-darkening curve, firefly count/drift behavior, rain/lightning intensity curve, star density, constellation placement, audio mix balance, cloud parallax depth, and sun/moon sizing.

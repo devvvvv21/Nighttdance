@@ -17,6 +17,7 @@ export interface AmbientAudio {
   setLevels: (night: number, rain: number) => void;
   thunder: (intensity: number) => void;
   muted: boolean;
+  unlocked: boolean;
   toggleMute: () => void;
 }
 
@@ -28,8 +29,10 @@ export function useAmbientAudio(): AmbientAudio {
   const cricketGainRef = useRef<GainNode | null>(null);
   const levelsRef = useRef({ night: 0, rain: 0 });
   const cricketTimerRef = useRef<number | null>(null);
-  const [muted, setMuted] = useState(true);
-  const mutedRef = useRef(true);
+  const [muted, setMuted] = useState(false);
+  const [unlocked, setUnlocked] = useState(false);
+  const mutedRef = useRef(false);
+  const unlockedRef = useRef(false);
   const builtRef = useRef(false);
 
   const buildGraph = useCallback(() => {
@@ -128,13 +131,28 @@ export function useAmbientAudio(): AmbientAudio {
   const unlock = useCallback(() => {
     buildGraph();
     const ctx = ctxRef.current;
-    if (ctx && ctx.state === 'suspended') ctx.resume();
+    if (!ctx) return;
+    const markReady = () => {
+      if (ctx.state === 'running') {
+        unlockedRef.current = true;
+        setUnlocked(true);
+        mutedRef.current = false;
+        setMuted(false);
+      }
+    };
+    if (ctx.state === 'running') {
+      markReady();
+    } else {
+      ctx.resume().then(markReady).catch(() => undefined);
+    }
   }, [buildGraph]);
 
   useEffect(() => {
-    // Build lazily on the first real gesture (click/tap/key). Scroll alone
-    // is NOT accepted as a gesture by most browsers, so audio started this
-    // way stays suspended — which is why it was silent in production.
+    // Try immediately on page load. If the browser permits autoplay, sound
+    // starts now; otherwise the first click/tap/keypress unlocks the same graph.
+    buildGraph();
+    unlock();
+
     const begin = () => {
       unlock();
       window.removeEventListener('pointerdown', begin);
@@ -148,7 +166,7 @@ export function useAmbientAudio(): AmbientAudio {
       if (cricketTimerRef.current) window.clearTimeout(cricketTimerRef.current);
       ctxRef.current?.close();
     };
-  }, [unlock]);
+  }, [buildGraph, unlock]);
 
   const setLevels = useCallback((night: number, rain: number) => {
     levelsRef.current = { night, rain };
@@ -194,25 +212,20 @@ export function useAmbientAudio(): AmbientAudio {
   }, []);
 
   const toggleMute = useCallback(() => {
-    // Toggling is itself a click — make sure the context is running first,
-    // then fade the master gain. Never tear down the graph here; rebuilding
-    // it was killing all sound permanently.
-    buildGraph();
+    if (!unlockedRef.current) {
+      unlock();
+      return;
+    }
     const ctx = ctxRef.current;
-    if (ctx && ctx.state === 'suspended') ctx.resume();
     setMuted((m) => {
       const next = !m;
       mutedRef.current = next;
-      if (masterRef.current && ctxRef.current) {
-        masterRef.current.gain.setTargetAtTime(
-          next ? 0 : 0.9,
-          ctxRef.current.currentTime,
-          0.2,
-        );
+      if (masterRef.current && ctx) {
+        masterRef.current.gain.setTargetAtTime(next ? 0 : 0.9, ctx.currentTime, 0.2);
       }
       return next;
     });
-  }, [buildGraph]);
+  }, [unlock]);
 
-  return { setLevels, thunder, muted, toggleMute };
+  return { setLevels, thunder, muted, unlocked, toggleMute };
 }

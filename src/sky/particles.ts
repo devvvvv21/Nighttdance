@@ -87,7 +87,7 @@ export function makeClouds(count: number): Cloud[] {
       depth,
       // foreground clouds shift more with scroll for a parallax feel
       parallax: 0.08 + depth * 0.3,
-      puffs: puffsFor(scale * 0.09),
+      puffs: puffsFor(1),
     });
   }
   return clouds;

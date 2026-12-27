@@ -41,7 +41,8 @@ export default function App() {
       <button
         onClick={audio.toggleMute}
         className="fixed bottom-6 right-6 z-30 p-3 rounded-full bg-white/10 backdrop-blur-sm border border-white/20 text-white/80 hover:bg-white/20 hover:text-white transition-colors"
-        aria-label={audio.muted ? 'Unmute ambient sound' : 'Mute ambient sound'}
+        aria-label={audio.unlocked ? (audio.muted ? 'Unmute ambient sound' : 'Mute ambient sound') : 'Start ambient sound'}
+        title={audio.unlocked ? (audio.muted ? 'Unmute ambient sound' : 'Mute ambient sound') : 'Start ambient sound'}
       >
         {audio.muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
       </button>
