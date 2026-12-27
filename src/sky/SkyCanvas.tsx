@@ -8,6 +8,7 @@ import {
   daytimeMoon,
   nightMoon,
   windAmount,
+  sunColor,
 } from './skyPalette';
 import { daytimeMoonPos, nightMoonPos } from './moonPath';
 import {
@@ -305,6 +306,77 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
 
     const lerpN = (a: number, b: number, t: number) => a + (b - a) * t;
 
+    // --- sun: core, halo and slowly turning rays ---
+    const drawSun = (x: number, y: number, r: number, rgb: string, alpha: number, t: number) => {
+      const pulse = 1 + Math.sin(t * 0.9) * 0.04;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      // wide warm halo
+      const haloR = r * 7 * pulse;
+      const halo = ctx.createRadialGradient(x, y, r * 0.8, x, y, haloR);
+      halo.addColorStop(0, `rgba(${rgb}, 0.75)`);
+      halo.addColorStop(0.18, `rgba(${rgb}, 0.35)`);
+      halo.addColorStop(0.5, `rgba(${rgb}, 0.12)`);
+      halo.addColorStop(1, `rgba(${rgb}, 0)`);
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(x, y, haloR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // soft rays
+      ctx.translate(x, y);
+      ctx.rotate(t * 0.04);
+      for (let i = 0; i < 14; i++) {
+        ctx.rotate((Math.PI * 2) / 14);
+        const len = r * (i % 2 ? 4.2 : 5.8) * pulse;
+        const ray = ctx.createLinearGradient(0, 0, len, 0);
+        ray.addColorStop(0, `rgba(${rgb}, 0.24)`);
+        ray.addColorStop(1, `rgba(${rgb}, 0)`);
+        ctx.fillStyle = ray;
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.22);
+        ctx.lineTo(len, 0);
+        ctx.lineTo(0, r * 0.22);
+        ctx.fill();
+      }
+      ctx.rotate(-t * 0.04);
+
+      // hot core with a coloured rim
+      const core = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 1.12);
+      core.addColorStop(0, 'rgba(255, 253, 225, 1)');
+      core.addColorStop(0.5, `rgba(${rgb}, 1)`);
+      core.addColorStop(0.86, `rgba(${rgb}, 1)`);
+      core.addColorStop(1, `rgba(${rgb}, 0)`);
+      ctx.fillStyle = core;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+
+    // --- sunlight spilling over the sky, clouds and horizon ---
+    const drawSunlight = (x: number, y: number, rgb: string, alpha: number) => {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+
+      const reach = Math.max(w, h) * 0.8;
+      const light = ctx.createRadialGradient(x, y, 0, x, y, reach);
+      light.addColorStop(0, `rgba(${rgb}, ${0.42 * alpha})`);
+      light.addColorStop(0.35, `rgba(${rgb}, ${0.18 * alpha})`);
+      light.addColorStop(1, `rgba(${rgb}, 0)`);
+      ctx.fillStyle = light;
+      ctx.fillRect(0, 0, w, h);
+
+      // glow on the horizon, right below the sun
+      const low = ctx.createRadialGradient(x, h, 0, x, h, h * 0.55);
+      low.addColorStop(0, `rgba(${rgb}, ${0.35 * alpha})`);
+      low.addColorStop(1, `rgba(${rgb}, 0)`);
+      ctx.fillStyle = low;
+      ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+    };
+
     // --- parallax clouds: soft neutral-white puffs with environment-driven shade ---
     const drawClouds = (t: number, p: number, visible: number) => {
       if (visible <= 0.02) return;
@@ -510,28 +582,31 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
         drawConstellations(t, nightAmt, constAlpha(p));
       }
 
+      // --- sun (arcs across and sets on the right), behind the clouds ---
+      const sunA = daytimeMoon(p);
+      const sunPos = daytimeMoonPos(p, w, h);
+      const sunRgb = sunColor(p);
+      if (sunA > 0.004) {
+        const r = Math.min(w, h) * 0.095 * sunPos.scale;
+        drawSun(sunPos.x, sunPos.y, r, sunRgb, sunA, t);
+      }
+
       // --- clouds (parallax; fade out as heavy rain/storm takes over) ---
       const cloudVisible = clamp01(1 - rainAmt * 1.1);
       drawClouds(t, p, cloudVisible);
 
+      // --- sunlight over the clouds and sky ---
+      if (sunA > 0.004) drawSunlight(sunPos.x, sunPos.y, sunRgb, sunA);
+
       // --- wind-blown leaves & dust ---
       drawLeaves(dt, t, windAmount(p) * clamp01(1 - rainAmt));
-
-      // --- daytime moon (arcs across, exits right) ---
-      const dayA = daytimeMoon(p);
-      if (dayA > 0.004) {
-        const mp = daytimeMoonPos(p, w, h);
-        const r = Math.min(w, h) * 0.075 * mp.scale;
-        const visibility = clamp01((p - 0.02) / 0.2) * 0.55 + 0.35;
-        drawMoon(mp.x, mp.y, r, sky.moonTint, dayA * Math.min(1, visibility), false, t);
-      }
 
       // --- night moon (slides in from the left, after the day moon is gone) ---
       const nightA = nightMoon(p);
       if (nightA > 0.004) {
         const mp = nightMoonPos(p, w, h);
         const breathe = 1 + Math.sin(t * 0.5) * 0.015;
-        const r = Math.min(w, h) * 0.082 * mp.scale * breathe;
+        const r = Math.min(w, h) * 0.102 * mp.scale * breathe;
         drawMoon(mp.x, mp.y, r, '#f4f7ff', nightA, true, t);
       }
 
