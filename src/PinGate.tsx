@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Volume2 } from 'lucide-react';
 import sakura from './sakura.webp';
+import { createGateAudio, type GateAudio } from './gateAudio';
 
 // ✏️ Change your PIN here (digits only, any length)
 const PIN = '1234';
@@ -101,7 +102,13 @@ function petalShape(ctx: CanvasRenderingContext2D, s: number, color: string) {
   ctx.stroke();
 }
 
-function Blossoms({ gustRef }: { gustRef: React.MutableRefObject<number> }) {
+function Blossoms({
+  gustRef,
+  sound,
+}: {
+  gustRef: React.MutableRefObject<number>;
+  sound: GateAudio;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -162,6 +169,13 @@ function Blossoms({ gustRef }: { gustRef: React.MutableRefObject<number> }) {
       return p;
     });
 
+    // a slow breeze that comes and goes; petals and sound share its strength
+    const COUNT = petals.length;
+    let gustStart = performance.now() / 1000 + 1.5;
+    let gustLength = 4;
+    let gustPeak = 0.8;
+    let toRelease = 14;
+
     let raf = 0;
     let last = performance.now();
     const frame = (now: number) => {
@@ -170,6 +184,21 @@ function Blossoms({ gustRef }: { gustRef: React.MutableRefObject<number> }) {
       const t = now / 1000;
       const gust = gustRef.current;
       gustRef.current = Math.max(0, gust - dt * 0.8);
+      if (t > gustStart + gustLength) {
+        // calm for 3 to 6 seconds before the next one
+        gustStart = t + 3 + Math.random() * 3;
+        gustLength = 3.5 + Math.random() * 2;
+        gustPeak = 0.6 + Math.random() * 0.4;
+        toRelease = 14;
+      }
+      const phase = (t - gustStart) / gustLength;
+      const breeze = phase > 0 && phase < 1 ? gustPeak * Math.sin(phase * Math.PI) ** 2 : 0;
+      sound.setWind(breeze);
+      // a few extra petals let go while the breeze rises
+      if (toRelease > 0 && breeze > 0.2 && Math.random() < dt * 9) {
+        petals.push(newPetal());
+        toRelease--;
+      }
       ctx.clearRect(0, 0, w, h);
       ctx.drawImage(pile, 0, 0, w, h);
 
@@ -177,8 +206,8 @@ function Blossoms({ gustRef }: { gustRef: React.MutableRefObject<number> }) {
         const p = petals[i];
         p.age += dt;
         // the breeze swells and drops, differently for each petal
-        p.x += (p.drift + Math.sin(t * 0.6 + p.phase) * 0.02 + gust * 0.4) * dt;
-        p.y += p.fall * dt * (1 + gust * 2);
+        p.x += (p.drift + Math.sin(t * 0.6 + p.phase) * 0.02 + breeze * (0.07 + p.fall * 0.5) + gust * 0.4) * dt;
+        p.y += p.fall * dt * (1 - breeze * 0.35 + gust * 2);
         const turn = t * p.spin + p.phase;
         const u = p.x + Math.cos(turn) * p.swirl;
         const v = p.y + Math.sin(turn) * p.swirl * 0.6;
@@ -193,12 +222,14 @@ function Blossoms({ gustRef }: { gustRef: React.MutableRefObject<number> }) {
           } else {
             paintResting(resting[resting.length - 1]);
           }
-          petals[i] = newPetal();
+          if (petals.length > COUNT) petals.splice(i--, 1);
+          else petals[i] = newPetal();
           continue;
         }
         const x = u * iw;
         if (x > w + 12 || x < -12) {
-          petals[i] = newPetal();
+          if (petals.length > COUNT) petals.splice(i--, 1);
+          else petals[i] = newPetal();
           continue;
         }
         ctx.save();
@@ -217,7 +248,7 @@ function Blossoms({ gustRef }: { gustRef: React.MutableRefObject<number> }) {
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
     };
-  }, [gustRef]);
+  }, [gustRef, sound]);
 
   return <canvas ref={ref} className="absolute inset-0 w-full h-full" aria-hidden="true" />;
 }
@@ -232,6 +263,18 @@ export default function PinGate({
   const [entry, setEntry] = useState('');
   const [state, setState] = useState<'idle' | 'wrong' | 'open'>('idle');
   const gustRef = useRef(0);
+  const [sound] = useState(createGateAudio);
+
+  // the first tap or key press anywhere starts the breeze and birds
+  useEffect(() => {
+    const events = ['pointerup', 'touchend', 'click', 'keydown'];
+    const wake = () => sound.wake();
+    events.forEach((e) => window.addEventListener(e, wake, true));
+    return () => {
+      events.forEach((e) => window.removeEventListener(e, wake, true));
+      sound.close();
+    };
+  }, [sound]);
   // petals wait for the painting, so they never fall from an empty sky
   const [painted, setPainted] = useState(false);
   const imgRef = useRef<HTMLImageElement>(null);
@@ -244,10 +287,12 @@ export default function PinGate({
       if (state !== 'idle' || entry.length >= PIN.length) return;
       const next = entry + digit;
       setEntry(next);
+      sound.wake();
+      sound.key(Number(digit));
       // start the music right on this tap, because browsers only allow it then
       if (next === PIN) onCorrect();
     },
-    [state, entry, onCorrect],
+    [state, entry, onCorrect, sound],
   );
   const erase = useCallback(() => {
     if (state === 'idle') setEntry((e) => e.slice(0, -1));
@@ -259,9 +304,11 @@ export default function PinGate({
       // wrong PIN: a gust of petals carries the entry away
       gustRef.current = 1;
       setState(entry === PIN ? 'open' : 'wrong');
+      if (entry === PIN) sound.right();
+      else sound.wrong();
     }, 250);
     return () => window.clearTimeout(id);
-  }, [entry]);
+  }, [entry, sound]);
 
   useEffect(() => {
     if (state === 'idle') return;
@@ -313,7 +360,7 @@ export default function PinGate({
         style={{ opacity: painted ? 1 : 0 }}
         className="transition-opacity duration-500 absolute bottom-0 left-0 h-full w-full object-cover object-left-bottom [@media(min-aspect-ratio:9/16)]:h-[125%] [@media(min-aspect-ratio:9/16)]:w-auto [@media(min-aspect-ratio:9/16)]:max-w-full [@media(min-aspect-ratio:9/16)]:object-contain [@media(min-aspect-ratio:9/16)]:[mask-image:linear-gradient(to_right,black_78%,transparent)]"
       />
-      {painted && <Blossoms gustRef={gustRef} />}
+      {painted && <Blossoms gustRef={gustRef} sound={sound} />}
       <p className="pointer-events-none absolute left-1/2 top-[max(1.25rem,env(safe-area-inset-top))] z-10 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-white/70 bg-white/40 px-4 py-2 text-sm text-[#8a3f5c] shadow-[0_4px_14px_rgba(190,80,120,0.18)] backdrop-blur">
         <Volume2 size={16} aria-hidden="true" />
         आवाज़ बढ़ाकर सुनिए
