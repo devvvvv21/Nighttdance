@@ -5,6 +5,8 @@ import farView from './view-far.webp';
 import nearView from './view-near.webp';
 import type { GateAudio } from './gateAudio';
 
+export const TRAVEL = 1400; // ms for one zoom step
+
 // Where things sit in the pictures, as fractions [across, down].
 // Change these if you change the pictures.
 const BINOCULARS: [number, number] = [0.236, 0.575];
@@ -33,103 +35,80 @@ const span = (t: number, from: number, to: number) => {
 
 export default function Journey({
   sound,
-  onReveal,
-  onDone,
+  level,
+  onLook,
 }: {
   sound: GateAudio;
-  onReveal: () => void;
-  onDone: () => void;
+  level: number; // 1 lookout, 2 far view, 3 near view, 4 under the tree
+  onLook: () => void;
 }) {
   const [ready, setReady] = useState(false);
-  const [going, setGoing] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
+  const backRef = useRef<HTMLDivElement>(null);
   const lookRef = useRef<HTMLImageElement>(null);
   const farRef = useRef<HTMLImageElement>(null);
   const nearRef = useRef<HTMLImageElement>(null);
   const washRef = useRef<HTMLDivElement>(null);
+  const posRef = useRef(1); // where the zoom is right now, 1 to 4
 
   useEffect(() => {
     if (lookRef.current?.complete) setReady(true);
+    farRef.current?.decode().catch(() => undefined);
+    nearRef.current?.decode().catch(() => undefined);
   }, []);
 
   useEffect(() => {
-    if (!going) return;
-    const root = rootRef.current!;
-    const look = lookRef.current!;
-    const far = farRef.current!;
-    const near = nearRef.current!;
-    const wash = washRef.current!;
-    let raf = 0;
-    let start = 0;
-    let revealed = false;
-    let cancelled = false;
+    // every picture depends only on the position, so going back simply reverses
+    const draw = (p: number) => {
+      const look = lookRef.current!;
+      const far = farRef.current!;
+      const near = nearRef.current!;
 
-    const step = (now: number) => {
-      if (!start) start = now;
-      const t = (now - start) / 1000;
-      sound.breeze(now / 1000); // the wind begins on the way
-
-      // 1. lean in to the binoculars
-      const lean = span(t, 0, 1.3);
-      // the binoculars also drift to the middle, as if we bring our eyes to them
+      const lean = span(p, 1, 1.75);
       const dx = (0.5 - BINOCULARS[0]) * 100 * lean;
       const dy = (0.5 - BINOCULARS[1]) * 100 * lean;
       look.style.transform = `translate(${dx}%, ${dy}%) scale(${Math.pow(4.5, lean)})`;
-      look.style.opacity = String(1 - span(t, 0.8, 1.3));
+      look.style.opacity = String(1 - span(p, 1.45, 1.8));
 
-      // 2. the far view comes into focus, then zooms towards the tree
-      const z = span(t, 2.5, 3.9);
-      const settle = (0.94 + 0.06 * span(t, 1.15, 1.9)) * (1 + 0.04 * span(t, 1.9, 2.5));
-      const farScale = settle * Math.pow(ZOOM / 1.04, z);
+      const farScale = p <= 2 ? 0.94 + 0.06 * span(p, 1.5, 2) : Math.pow(ZOOM, span(p, 2, 3));
+      const blur = 6 * (1 - span(p, 1.55, 2));
       far.style.transform = `scale(${farScale})`;
-      far.style.opacity = String(span(t, 1.15, 1.7) * (1 - span(z, 0.92, 1)));
-      const blur = 6 * (1 - span(t, 1.2, 2.0));
+      far.style.opacity = String(span(p, 1.5, 1.85) * (1 - span(p, 2.85, 3)));
       far.style.filter = blur > 0.1 ? `blur(${blur}px)` : 'none';
 
-      // 3. the near view takes over, then we dive into the blossoms
-      const dive = span(t, 4.6, 6.0);
-      const nearScale =
-        t < 3.9 ? farScale / ZOOM : (1 + 0.04 * span(t, 3.9, 4.6)) * Math.pow(3.4 / 1.04, dive);
-      near.style.transform = `scale(${nearScale})`;
-      near.style.opacity = String(revealed ? 0 : span(z, 0.62, 0.95));
-      // soft edges while it is still arriving, so no rectangle shows
-      const solid = 60 + 90 * span(z, 0.75, 1);
+      const solid = 60 + 90 * span(p, 2.6, 3);
       const mask =
-        z < 1
+        p < 3
           ? `radial-gradient(ellipse 50% 50% at 50% 50%, #000 ${solid}%, transparent ${solid + 30}%)`
           : 'none';
+      near.style.transform = `scale(${p <= 3 ? farScale / ZOOM : Math.pow(3.4, span(p, 3, 4))})`;
+      near.style.opacity = String(span(p, 2.4, 2.85) * (1 - span(p, 3.55, 3.9)));
       near.style.maskImage = mask;
       near.style.webkitMaskImage = mask;
 
-      // 4. a wash of blossom pink, and we are under the tree
-      wash.style.opacity = String(span(t, 5.0, 5.7) * (1 - span(t, 5.9, 6.9)));
-      if (!revealed && t >= 5.7) {
-        revealed = true;
-        near.style.opacity = '0';
-        root.style.background = 'transparent';
-        onReveal();
-      }
-      if (t >= 6.9) onDone();
-      else raf = requestAnimationFrame(step);
+      washRef.current!.style.opacity = String(span(p, 3.35, 3.7) * (1 - span(p, 3.7, 4)));
+      backRef.current!.style.opacity = String(1 - span(p, 3.6, 3.85));
     };
 
-    // wait until the views are ready, so nothing pops in half way
-    Promise.all([far.decode(), near.decode()])
-      .catch(() => undefined)
-      .then(() => {
-        if (!cancelled) raf = requestAnimationFrame(step);
-      });
-
-    return () => {
-      cancelled = true;
-      cancelAnimationFrame(raf);
+    const from = posRef.current;
+    let raf = 0;
+    let start = 0;
+    const step = (now: number) => {
+      if (!start) start = now;
+      const k = Math.min(1, (now - start) / TRAVEL);
+      posRef.current = from + (level - from) * k;
+      draw(posRef.current);
+      if (level > 1 && level < 4) sound.breeze(now / 1000); // wind on the way
+      if (k < 1 || (level > 1 && level < 4)) raf = requestAnimationFrame(step);
     };
-  }, [going, sound, onReveal, onDone]);
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [level, sound]);
 
   const picture = 'h-full w-full select-none will-change-transform';
 
   return (
-    <div ref={rootRef} className="absolute inset-0 z-20 overflow-hidden" style={{ background: '#0b0a0d' }}>
+    <div className={`absolute inset-0 z-20 overflow-hidden ${level === 4 ? 'pointer-events-none' : ''}`}>
+      <div ref={backRef} className="absolute inset-0 bg-[#0b0a0d]" />
       <div style={frame}>
         <img
           ref={lookRef}
@@ -153,15 +132,12 @@ export default function Journey({
         style={{ opacity: 0, background: 'radial-gradient(circle at 50% 48%, #fff0f4 0%, #f9cfdc 60%, #f3bccd 100%)' }}
       />
 
-      {ready && !going && (
+      {ready && level === 1 && (
         <div style={frame} className="pointer-events-none">
           <button
             type="button"
             aria-label="दूरबीन से देखो"
-            onClick={() => {
-              sound.wake(); // browsers allow sound from this tap
-              setGoing(true);
-            }}
+            onClick={onLook}
             className="pointer-events-auto absolute flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white bg-white/70 text-[#8a3f5c] shadow-[0_6px_20px_rgba(80,40,70,0.35)] backdrop-blur active:scale-90"
             style={{ left: `${BUTTON[0] * 100}%`, top: `${BUTTON[1] * 100}%` }}
           >
