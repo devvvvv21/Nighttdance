@@ -306,7 +306,7 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
 
     const lerpN = (a: number, b: number, t: number) => a + (b - a) * t;
 
-    // --- sun: core, halo and slowly turning rays ---
+    // --- sun: core, halo and shimmering corona ---
     const drawSun = (x: number, y: number, r: number, rgb: string, alpha: number, t: number) => {
       const pulse = 1 + Math.sin(t * 0.9) * 0.04;
       ctx.save();
@@ -324,23 +324,32 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
       ctx.arc(x, y, haloR, 0, Math.PI * 2);
       ctx.fill();
 
-      // soft rays
+      // living corona: many fine streaks, each breathing at its own pace
       ctx.translate(x, y);
-      ctx.rotate(t * 0.04);
-      for (let i = 0; i < 14; i++) {
-        ctx.rotate((Math.PI * 2) / 14);
-        const len = r * (i % 2 ? 4.2 : 5.8) * pulse;
-        const ray = ctx.createLinearGradient(0, 0, len, 0);
-        ray.addColorStop(0, `rgba(${rgb}, 0.24)`);
-        ray.addColorStop(1, `rgba(${rgb}, 0)`);
-        ctx.fillStyle = ray;
-        ctx.beginPath();
-        ctx.moveTo(0, -r * 0.22);
-        ctx.lineTo(len, 0);
-        ctx.lineTo(0, r * 0.22);
-        ctx.fill();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+      for (let layer = 0; layer < 2; layer++) {
+        const count = layer ? 46 : 72;
+        const spin = t * (layer ? -0.025 : 0.018);
+        for (let i = 0; i < count; i++) {
+          const seed = Math.abs(Math.sin(i * 12.9898 + layer * 4.1) * 43758.5453) % 1;
+          const angle = (i / count) * Math.PI * 2 + spin + (seed - 0.5) * 0.12;
+          const wave = 0.5 + 0.5 * Math.sin(t * (0.5 + seed * 1.3) + seed * 20);
+          const len = r * (1.5 + seed * (layer ? 2.6 : 1.5) + wave * 0.9);
+          const cos = Math.cos(angle);
+          const sin = Math.sin(angle);
+          const ray = ctx.createLinearGradient(cos * r, sin * r, cos * len, sin * len);
+          ray.addColorStop(0, `rgba(${rgb}, ${0.1 + wave * 0.1})`);
+          ray.addColorStop(1, `rgba(${rgb}, 0)`);
+          ctx.strokeStyle = ray;
+          ctx.lineWidth = r * (layer ? 0.035 : 0.075);
+          ctx.beginPath();
+          ctx.moveTo(cos * r, sin * r);
+          ctx.lineTo(cos * len, sin * len);
+          ctx.stroke();
+        }
       }
-      ctx.rotate(-t * 0.04);
+      ctx.globalCompositeOperation = 'source-over';
 
       // hot core with a coloured rim
       const core = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 1.12);
