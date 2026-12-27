@@ -21,7 +21,9 @@ export function daytimeMoonPos(p: number, w: number, h: number): MoonPos {
 
   const arcY = h * 0.32 + Math.sin(clamp01(xNorm) * Math.PI) * -h * 0.16;
   const exitLift = Math.max(0, xNorm - 1) * h * 0.6;
-  const y = arcY + exitLift + (xNorm < 0 ? xNorm * -h * 0.2 : 0);
+  // sink towards the horizon on the way out, like a sunset
+  const setting = Math.pow(clamp01((xNorm - 0.45) / 0.55), 2) * h * 0.36;
+  const y = arcY + setting + exitLift + (xNorm < 0 ? xNorm * -h * 0.2 : 0);
 
   const scale = 1 + Math.sin(clamp01(xNorm) * Math.PI) * 0.08;
   return { x, y, scale };
