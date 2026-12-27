@@ -19,9 +19,10 @@ export interface AmbientAudio {
   volume: number;
   unlocked: boolean;
   setVolume: (value: number) => void;
+  start: () => void;
 }
 
-export function useAmbientAudio(): AmbientAudio {
+export function useAmbientAudio(enabled: boolean): AmbientAudio {
   const ctxRef = useRef<AudioContext | null>(null);
   const masterRef = useRef<GainNode | null>(null);
   const windGainRef = useRef<GainNode | null>(null);
@@ -146,14 +147,11 @@ export function useAmbientAudio(): AmbientAudio {
     }
   }, [buildGraph]);
 
+  // No sound at all until the site is unlocked.
   useEffect(() => {
-    // Try immediately on page load. If the browser permits autoplay, sound
-    // starts now; otherwise the first click/tap/keypress unlocks the same graph.
-    buildGraph();
-    unlock();
-
-    // On phones, browsers allow sound when the finger lifts (a tap), not when
-    // it first touches. Keep listening until the audio is really running.
+    if (!enabled) return;
+    // Fallback: if the browser still blocks sound, the next tap starts it.
+    // Phones allow sound when the finger lifts, not when it first touches.
     const events = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'];
     const stopListening = () => events.forEach((e) => window.removeEventListener(e, begin, true));
     const begin = () => {
@@ -161,14 +159,17 @@ export function useAmbientAudio(): AmbientAudio {
       if (ctxRef.current?.state === 'running') stopListening();
     };
     events.forEach((e) => window.addEventListener(e, begin, true));
+    return stopListening;
+  }, [enabled, unlock]);
+
+  useEffect(() => {
     return () => {
-      stopListening();
       if (cricketTimerRef.current) window.clearTimeout(cricketTimerRef.current);
       ctxRef.current?.close();
       ctxRef.current = null;
       builtRef.current = false;
     };
-  }, [buildGraph, unlock]);
+  }, []);
 
   const setLevels = useCallback((night: number, rain: number) => {
     levelsRef.current = { night, rain };
@@ -223,5 +224,5 @@ export function useAmbientAudio(): AmbientAudio {
     }
   }, [unlock]);
 
-  return { setLevels, thunder, volume, unlocked, setVolume };
+  return { setLevels, thunder, volume, unlocked, setVolume, start: unlock };
 }
