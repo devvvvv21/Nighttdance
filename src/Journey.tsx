@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { Power, Search } from 'lucide-react';
+import { Search, Smartphone } from 'lucide-react';
 import lookoutPhone from './lookout-phone.webp';
 import lookoutEmpty from './lookout-empty.webp';
 import farView from './view-far.webp';
@@ -156,12 +156,12 @@ export default function Journey({
           </button>
           {!phoneTaken && <button
             type="button"
-            aria-label="Switch on the phone"
+            aria-label="Pick up the phone"
             onClick={onPhone}
-            className="pointer-events-auto absolute flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white bg-white/75 text-[#8a3f5c] shadow-lg active:scale-90"
+            className="pointer-events-auto absolute flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white bg-white/75 text-[#8a3f5c] shadow-lg active:scale-90"
             style={{ left: `${PHONE_BUTTON[0] * 100}%`, top: `${PHONE_BUTTON[1] * 100}%` }}
           >
-            <Power size={15} aria-hidden="true" />
+            <Smartphone size={13} aria-hidden="true" />
           </button>}
         </div>
       )}
