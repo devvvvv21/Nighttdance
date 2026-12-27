@@ -1,5 +1,6 @@
-// Sounds for the entry screen: recorded breezes, plus birds, keypad chimes,
+// Sounds for the entry screen: recorded breezes and a koel, plus keypad chimes,
 // the wrong-PIN whoosh and the right-PIN shimmer made in the browser.
+import koelCall from './birds/koel.mp3';
 import softWind from './wind/storegraphic-soft-wind-477404.mp3';
 import windGust from './wind/dragon-studio-wind-gust-386158.mp3';
 import cemeteryWind from './wind/dragon-studio-cemetery-wind-467488.mp3';
@@ -17,6 +18,15 @@ const BREEZES = [
   { url: harshWind, strength: 0.9, volume: 0.5, seconds: 13.4 },
 ];
 const STEP = 0.1; // seconds between loudness readings
+
+// short pieces of the koel recording: [starts at, lasts], in seconds
+const KOEL_PHRASES = [
+  [3.1, 3.1], // two soft calls
+  [5.1, 3.1], // two more
+  [7.1, 4.5], // three, a little brighter
+];
+const KOEL_VOLUME = 0.3; // kept low, so it sounds far away
+const KOEL_VISITS = 3; // then it stays quiet
 
 // how loud a recording is at each moment (0 to 1), so petals can follow it
 function shapeOf(buf: AudioBuffer) {
@@ -46,7 +56,14 @@ export function createGateAudio() {
   let out: GainNode;
   let echo: GainNode;
   let noise: AudioBuffer;
-  let birdTimer = 0;
+  let koelAt = 0; // when the koel may next call
+  let koelCount = 0;
+  let koelGain: GainNode | null = null;
+  let koelBuffer: AudioBuffer | undefined;
+  let lastKey = -10;
+  const koelFile = fetch(koelCall)
+    .then((r) => r.arrayBuffer())
+    .catch(() => null);
 
   // fetch the recordings straight away, so they are ready by the first tap
   const files = BREEZES.map((b) =>
@@ -128,23 +145,38 @@ export function createGateAudio() {
     tone(freq * 5.4, at, 0.25, level * 0.08, 0.6, pan);
   };
 
-  // a short call of two to four quick whistles, far away
-  const bird = () => {
-    const at = ctx!.currentTime + 0.05;
-    const base = 2400 + Math.random() * 1400;
-    const pan = Math.random() * 1.6 - 0.8;
-    const count = 2 + Math.floor(Math.random() * 3);
-    for (let i = 0; i < count; i++) {
-      const start = base * (0.92 + Math.random() * 0.2);
-      tone(start, at + i * 0.13, 0.09, 0.035, 0.9, pan, start * (Math.random() < 0.6 ? 1.3 : 0.8));
-    }
+  // one short phrase from a distant tree, with echo, to the left or right
+  const koel = () => {
+    const c = ctx!;
+    const [from, length] = KOEL_PHRASES[koelCount % KOEL_PHRASES.length];
+    const t = c.currentTime + 0.05;
+    const src = c.createBufferSource();
+    const gain = c.createGain();
+    const side = c.createStereoPanner();
+    const send = c.createGain();
+    src.buffer = koelBuffer!;
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(KOEL_VOLUME, t + 0.25);
+    gain.gain.setValueAtTime(KOEL_VOLUME, t + length - 0.5);
+    gain.gain.linearRampToValueAtTime(0, t + length);
+    side.pan.value = (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.35);
+    send.gain.value = 0.6;
+    src.connect(gain).connect(side);
+    side.connect(out);
+    side.connect(send).connect(echo);
+    src.start(t, from, length);
+    koelGain = gain;
+    koelCount++;
   };
 
-  const nextBird = (delay: number) => {
-    birdTimer = window.setTimeout(() => {
-      if (ctx?.state === 'running') bird();
-      nextBird(3500 + Math.random() * 5000);
-    }, delay);
+  // only in the calm between breezes, and never while a PIN is being typed
+  const maybeKoel = (now: number, calmLeft: number) => {
+    if (!koelBuffer || koelCount >= KOEL_VISITS) return;
+    const t = ctx!.currentTime;
+    const length = KOEL_PHRASES[koelCount % KOEL_PHRASES.length][1];
+    if (now < koelAt || calmLeft < length + 0.5 || t - lastKey < 4) return;
+    koel();
+    koelAt = now + 35 + Math.random() * 25;
   };
 
   const build = () => {
@@ -178,7 +210,11 @@ export function createGateAudio() {
         })
         .catch(() => undefined);
     });
-    nextBird(900);
+    koelFile
+      .then((bytes) => {
+        if (bytes) c.decodeAudioData(bytes.slice(0), (buffer) => (koelBuffer = buffer));
+      })
+      .catch(() => undefined);
   };
 
   return {
@@ -197,9 +233,13 @@ export function createGateAudio() {
         nextAt = now;
       }
       if (!nextAt) nextAt = now + 1.5;
+      if (live && !koelAt) koelAt = now + 8;
 
       if (!current) {
-        if (now < nextAt) return 0;
+        if (now < nextAt) {
+          if (live) maybeKoel(now, nextAt - now);
+          return 0;
+        }
         let index = draw();
         while (live && !clips[index]) index = draw();
         current = { index, start: live ? ctx!.currentTime : now, live: !!live };
@@ -235,7 +275,12 @@ export function createGateAudio() {
       return swell * BREEZES[index].strength;
     },
     key(digit: number) {
-      if (ctx) bell(NOTES[digit], ctx.currentTime + 0.01, 0.16);
+      if (!ctx) return;
+      lastKey = ctx.currentTime;
+      // the koel falls silent as soon as someone starts typing
+      koelGain?.gain.cancelScheduledValues(lastKey);
+      koelGain?.gain.setTargetAtTime(0, lastKey, 0.15);
+      bell(NOTES[digit], lastKey + 0.01, 0.16);
     },
     wrong() {
       if (!ctx) return;
@@ -265,7 +310,6 @@ export function createGateAudio() {
       out.gain.setTargetAtTime(0, t + 1.2, 0.5);
     },
     close() {
-      window.clearTimeout(birdTimer);
       const old = ctx;
       ctx = null;
       if (old) window.setTimeout(() => old.close(), 2500);
