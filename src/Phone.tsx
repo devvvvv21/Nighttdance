@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { ArrowLeft, ChevronUp, Smartphone } from 'lucide-react';
 import phoneImg from './phone.webp';
+import MusicPlayer from './MusicPlayer';
 
 const BOOT = 9500; // ms from pressing the side button to the lock screen
 
@@ -43,6 +44,7 @@ export default function Phone({
   const [stage, setStage] = useState<'off' | 'boot' | 'lock' | 'home'>('off');
   const [pull, setPull] = useState(0); // how far the lock screen is dragged up, in px
   const from = useRef<number | null>(null);
+  const onHint = useRef(false); // the finger went down on "Swipe up"
   const now = useClock();
   const time = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 
@@ -73,7 +75,8 @@ export default function Phone({
   const release = (e: PointerEvent<HTMLDivElement>) => {
     if (from.current === null) return;
     from.current = null;
-    if (pull > e.currentTarget.clientHeight * 0.15) unlock();
+    // a long swipe unlocks, and so does a plain tap on "Swipe up"
+    if (pull > e.currentTarget.clientHeight * 0.15 || (onHint.current && pull < 6)) unlock();
     else setPull(0);
   };
 
@@ -101,10 +104,12 @@ export default function Phone({
 
           {/* the screen area; the home screen is part of the picture underneath */}
           <div className="absolute left-[16.4%] top-[7.5%] h-[81.2%] w-[67.3%] overflow-hidden rounded-[11%/5.1%] text-white">
+            <MusicPlayer />
             <div
               key={visit}
               onPointerDown={(e) => {
                 from.current = e.clientY;
+                onHint.current = !!(e.target as Element).closest('button');
                 e.currentTarget.setPointerCapture(e.pointerId);
               }}
               onPointerMove={drag}
