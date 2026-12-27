@@ -50,7 +50,13 @@ function makeBolt(w: number, h: number): Bolt {
   return { pts, life: 1, maxLife: 0.35 + Math.random() * 0.3 };
 }
 
-export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
+export default function SkyCanvas({ audio, paused }: { audio: AmbientAudio; paused: boolean }) {
+  // no drawing while the PIN screen covers the sky
+  const pausedRef = useRef(paused);
+  useEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const scrollRef = useScrollProgress();
 
@@ -614,6 +620,10 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
       const t = now / 1000;
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
+      if (pausedRef.current) {
+        raf = requestAnimationFrame(render);
+        return;
+      }
       const p = scrollRef.current.progress;
 
       const sky = skyAt(p);
