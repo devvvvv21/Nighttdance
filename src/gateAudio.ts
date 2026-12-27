@@ -64,6 +64,8 @@ export function createGateAudio() {
   let koelGain: GainNode | null = null;
   let koelBuffer: AudioBuffer | undefined;
   let lastKey = -10;
+  let windOn = false; // only under the tree (4x)
+  let windNow: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
   let birdsOn = false;
   let birdBuffer: AudioBuffer | undefined;
   let birdNow: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
@@ -268,6 +270,53 @@ export function createGateAudio() {
 
   return {
     birds: setBirds,
+    wind(on: boolean) {
+      if (on === windOn) return;
+      windOn = on;
+      if (on) return;
+      if (ctx && windNow) {
+        const t = ctx.currentTime;
+        windNow.gain.gain.cancelScheduledValues(t);
+        windNow.gain.gain.setTargetAtTime(0, t, 0.25);
+        windNow.src.stop(t + 1.2);
+      }
+      windNow = null;
+      current = null;
+      nextAt = 0;
+    },
+    // binocular focus ring: fine ratchet ticks, a soft rub, then it seats
+    lens(forward: boolean, seconds: number) {
+      if (!ctx) return;
+      const c = ctx;
+      const start = c.currentTime + 0.02;
+      const hit = (at: number, length: number, freq: number, q: number, level: number) => {
+        const src = c.createBufferSource();
+        const filter = c.createBiquadFilter();
+        const gain = c.createGain();
+        src.buffer = noise;
+        filter.type = 'bandpass';
+        filter.frequency.value = freq;
+        filter.Q.value = q;
+        gain.gain.setValueAtTime(0, at);
+        gain.gain.linearRampToValueAtTime(level, at + Math.min(0.002 + length * 0.1, length / 2));
+        gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
+        src.connect(filter).connect(gain).connect(c.destination);
+        src.start(at, Math.random());
+        src.stop(at + length + 0.02);
+      };
+      const pitch = forward ? 1 : 0.88;
+      const ticks = 11;
+      for (let i = 0; i < ticks; i++) {
+        const k = i / (ticks - 1);
+        // ticks bunch up in the middle, like a thumb turning the wheel
+        const eased = Math.acos(1 - 2 * k) / Math.PI;
+        const at = start + eased * seconds * 0.85 + Math.random() * 0.012;
+        hit(at, 0.028, (2600 + Math.random() * 600) * pitch, 6, 0.35);
+      }
+      hit(start, seconds * 0.85, 900 * pitch, 1.5, 0.07); // rubbing of the ring
+      hit(start + seconds * 0.9, 0.07, 1300 * pitch, 3, 0.7); // the stop
+      hit(start + seconds * 0.9, 0.09, 320, 2, 0.6); // its low body
+    },
     // browsers allow sound only after a tap or key press
     wake() {
       if (!ctx) build();
@@ -276,6 +325,7 @@ export function createGateAudio() {
     // Call every frame with the time in seconds. Returns how hard the breeze
     // is blowing now (0 to 1) and starts the next recording when it is due.
     breeze(now: number) {
+      if (!windOn) return 0;
       const live = ctx?.state === 'running' && clips.some(Boolean);
       // the first tap came during a silent breeze: start a real one instead
       if (live && current && !current.live) {
@@ -307,6 +357,7 @@ export function createGateAudio() {
           gain.gain.linearRampToValueAtTime(0, t + buffer.duration);
           src.connect(gain).connect(out);
           src.start(t);
+          windNow = { src, gain };
         }
       }
 
