@@ -88,7 +88,7 @@ function settle(x: number, depth: number, size: number, color: string): Resting 
 }
 
 // one long, curved sakura petal with a tiny nick at its tip
-function petalShape(ctx: CanvasRenderingContext2D, s: number, color: string) {
+export function petalShape(ctx: CanvasRenderingContext2D, s: number, color: string) {
   ctx.fillStyle = color;
   ctx.beginPath();
   ctx.moveTo(0, s * 1.25);
@@ -214,8 +214,10 @@ function drawGust(ctx: CanvasRenderingContext2D, g: Gust, w: number, h: number, 
 function Blossoms({
   gustRef,
   sound,
+  heldRef,
 }: {
   gustRef: React.MutableRefObject<number>;
+  heldRef: React.MutableRefObject<boolean>;
   sound: GateAudio;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -331,6 +333,11 @@ function Blossoms({
 
         if (v >= top + p.depth * (0.995 - top)) {
           // touched down: it stays here
+          // nothing piles up while the page is still out of sight
+          if (heldRef.current) {
+            petals[i] = newPetal();
+            continue;
+          }
           resting.push({ ...settle(u, p.depth, p.size, p.color), y: v });
           if (resting.length > MAX_RESTING) {
             resting.shift();
@@ -367,7 +374,7 @@ function Blossoms({
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
     };
-  }, [gustRef, sound]);
+  }, [gustRef, sound, heldRef]);
 
   return <canvas ref={ref} className="absolute inset-0 w-full h-full" aria-hidden="true" />;
 }
@@ -375,10 +382,14 @@ function Blossoms({
 export default function PinGate({
   onCorrect,
   onUnlock,
+  held = false,
 }: {
   onCorrect: () => void;
   onUnlock: () => void;
+  held?: boolean; // true while the lookout scene is still in front
 }) {
+  const heldRef = useRef(held);
+  heldRef.current = held;
   const [entry, setEntry] = useState('');
   const [state, setState] = useState<'idle' | 'wrong' | 'open'>('idle');
   const gustRef = useRef(0);
@@ -403,7 +414,7 @@ export default function PinGate({
 
   const press = useCallback(
     (digit: string) => {
-      if (state !== 'idle' || entry.length >= PIN.length) return;
+      if (held || state !== 'idle' || entry.length >= PIN.length) return;
       const next = entry + digit;
       setEntry(next);
       sound.wake();
@@ -411,7 +422,7 @@ export default function PinGate({
       // start the music right on this tap, because browsers only allow it then
       if (next === PIN) onCorrect();
     },
-    [state, entry, onCorrect, sound],
+    [held, state, entry, onCorrect, sound],
   );
   const erase = useCallback(() => {
     if (state === 'idle') setEntry((e) => e.slice(0, -1));
@@ -479,12 +490,15 @@ export default function PinGate({
         style={{ opacity: painted ? 1 : 0 }}
         className="transition-opacity duration-500 absolute bottom-0 left-0 h-full w-full object-cover object-left-bottom [@media(min-aspect-ratio:9/16)]:h-[125%] [@media(min-aspect-ratio:9/16)]:w-auto [@media(min-aspect-ratio:9/16)]:max-w-full [@media(min-aspect-ratio:9/16)]:object-contain [@media(min-aspect-ratio:9/16)]:[mask-image:linear-gradient(to_right,black_78%,transparent)]"
       />
-      {painted && <Blossoms gustRef={gustRef} sound={sound} />}
+      {painted && <Blossoms gustRef={gustRef} sound={sound} heldRef={heldRef} />}
       <p className="pointer-events-none absolute left-1/2 top-[max(1.25rem,env(safe-area-inset-top))] z-10 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-white/70 bg-white/40 px-4 py-2 text-sm text-[#8a3f5c] shadow-[0_4px_14px_rgba(190,80,120,0.18)] backdrop-blur">
         <Volume2 size={16} aria-hidden="true" />
         आवाज़ बढ़ाकर सुनिए
       </p>
-      <div className="absolute inset-0 flex items-center justify-center p-6">
+      <div
+        className="absolute inset-0 flex items-center justify-center p-6 transition-all duration-1000 delay-700"
+        style={{ opacity: held ? 0 : 1, transform: held ? 'translateY(24px)' : 'none' }}
+      >
         <div
           className="relative w-full max-w-[16.5rem] rounded-[2.5rem] border border-white/70 px-5 py-7 text-center backdrop-blur-[3px] shadow-[0_20px_60px_rgba(190,80,120,0.25)]"
           style={{

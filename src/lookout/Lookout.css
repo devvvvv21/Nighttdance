@@ -1,0 +1,55 @@
+.lookout { position: fixed; inset: 0; z-index: 60; overflow: hidden; touch-action: none; }
+.lookout-back { position: absolute; inset: 0; background: #0b090d; transition: opacity 1s ease; }
+
+/* the pictures share one frame, so the button stays on the binoculars on any screen */
+.lookout-stage {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: max(100vw, 100vh * 941 / 1672); aspect-ratio: 941 / 1672;
+  transition: opacity 0.9s ease;
+}
+@supports (height: 100dvh) { .lookout-stage { width: max(100vw, 100dvh * 941 / 1672); } }
+@media (min-aspect-ratio: 3/4) { .lookout-stage { width: calc(100vh * 941 / 1672); } }
+
+.lookout-img { position: absolute; inset: 0; width: 100%; height: 100%; user-select: none; }
+.lookout-bench { transform-origin: 23.5% 57.5%; transition: transform 1.7s cubic-bezier(0.6, 0, 0.9, 0.5); }
+.lookout-dark { position: absolute; inset: -2px; background: #0b090d; opacity: 0; }
+.lookout-far { transform-origin: 50.8% 49%; opacity: 0; filter: blur(16px); transform: scale(1.08);
+  transition: opacity 0.6s ease, filter 1s ease, transform 1.3s ease-out; }
+.lookout-near { transform-origin: 49.5% 49%; opacity: 0; transition: opacity 0.8s ease, transform 2.6s ease-in; }
+
+.approach .lookout-bench, .look .lookout-bench { transform: scale(7); }
+.approach .lookout-dark { opacity: 1; transition: opacity 0.7s ease 0.95s; }
+.look .lookout-dark, .find .lookout-dark, .cross .lookout-dark { opacity: 1; }
+.look .lookout-far { opacity: 1; filter: blur(0); transform: scale(1); }
+.find .lookout-far { opacity: 1; filter: blur(0); transform: scale(2.35);
+  transition: transform 1.9s cubic-bezier(0.55, 0, 0.35, 1); }
+.find .lookout-near { opacity: 1; transition: opacity 0.7s ease 1.3s; }
+.cross .lookout-near { opacity: 1; transform: scale(1.5); }
+.cross.reveal .lookout-stage, .cross.reveal .lookout-back { opacity: 0; }
+.cross.reveal { pointer-events: none; }
+
+.lookout-petals { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+.lookout-search {
+  position: absolute; left: 25%; top: 50.5%; width: 62px; height: 62px; margin: -31px 0 0 -31px;
+  border-radius: 50%; border: 3px solid #fff; color: #7a3352; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 32% 28%, #fff 0%, #ffe3a8 45%, #f6a9bd 100%);
+  box-shadow: 0 4px 0 #b9667f, 0 8px 22px rgba(70, 25, 60, 0.4);
+  animation: lookout-bob 1.8s ease-in-out infinite;
+}
+.lookout-search::before, .lookout-search::after {
+  content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 2px solid #fff;
+  animation: lookout-ring 1.8s ease-out infinite; pointer-events: none;
+}
+.lookout-search::after { animation-delay: 0.9s; }
+.lookout-search:active { transform: translateY(3px) scale(0.94); box-shadow: 0 1px 0 #b9667f; }
+.lookout:not(.wait) .lookout-search, .lookout:not(.wait) .lookout-note { opacity: 0; pointer-events: none; }
+.lookout-note {
+  position: absolute; left: 50%; top: max(1.25rem, env(safe-area-inset-top)); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 0.5rem; white-space: nowrap; transition: opacity 0.4s;
+  padding: 0.5rem 1rem; border-radius: 999px; font-size: 0.875rem; color: #6d3d63;
+  background: rgba(255, 255, 255, 0.5); border: 1px solid rgba(255, 255, 255, 0.7);
+}
+@keyframes lookout-bob { 50% { translate: 0 -5px; } }
+@keyframes lookout-ring { from { transform: scale(0.9); opacity: 0.9; } to { transform: scale(1.7); opacity: 0; } }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Volume2 } from 'lucide-react';
 import PinGate from '@/PinGate';
+import Lookout from '@/lookout/Lookout';
 import SkyCanvas from '@/sky/SkyCanvas';
 import SkyOverlay from '@/sky/SkyOverlay';
 import { useScrollProgress } from '@/sky/useScrollProgress';
@@ -60,6 +61,8 @@ function VolumeControl({
 
 export default function App() {
   const [locked, setLocked] = useState(true);
+  const [lookout, setLookout] = useState(true);
+  const [arrived, setArrived] = useState(false);
   const audio = useAmbientAudio(!locked);
   const siteRef = useRef<HTMLDivElement>(null);
   const unlockSite = useCallback(() => setLocked(false), []);
@@ -81,7 +84,8 @@ export default function App() {
 
   return (
     <>
-      {locked && <PinGate onCorrect={audio.start} onUnlock={unlockSite} />}
+      {lookout && <Lookout onReveal={() => setArrived(true)} onDone={() => setLookout(false)} />}
+      {locked && <PinGate held={!arrived} onCorrect={audio.start} onUnlock={unlockSite} />}
       <div ref={siteRef} className="bg-[#0a1128]">
         <SkyCanvas audio={audio} />
         <ScrollHint />
