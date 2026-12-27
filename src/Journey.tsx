@@ -3,7 +3,6 @@ import { Search } from 'lucide-react';
 import lookout from './lookout.webp';
 import farView from './view-far.webp';
 import nearView from './view-near.webp';
-import type { GateAudio } from './gateAudio';
 
 export const TRAVEL = 1400; // ms for one zoom step
 
@@ -34,11 +33,9 @@ const span = (t: number, from: number, to: number) => {
 };
 
 export default function Journey({
-  sound,
   level,
   onLook,
 }: {
-  sound: GateAudio;
   level: number; // 1 lookout, 2 far view, 3 near view, 4 under the tree
   onLook: () => void;
 }) {
@@ -94,12 +91,11 @@ export default function Journey({
       const k = Math.min(1, (now - start) / time);
       posRef.current = from + (level - from) * k;
       draw(posRef.current);
-      if (level > 1 && level < 4) sound.breeze(now / 1000); // wind on the way
-      if (k < 1 || (level > 1 && level < 4)) raf = requestAnimationFrame(step);
+      if (k < 1) raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [level, sound]);
+  }, [level]);
 
   const picture = 'h-full w-full select-none will-change-transform';
 
