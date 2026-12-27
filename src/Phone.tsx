@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Smartphone } from 'lucide-react';
+import { ArrowLeft, Smartphone } from 'lucide-react';
 import phoneImg from './phone.webp';
 
 const BOOT = 4800; // ms the welcome stays before the home screen
@@ -39,6 +39,14 @@ export default function Phone({
         }`}
         onClick={onClose}
       >
+        <button
+          type="button"
+          aria-label="Back"
+          onClick={onClose}
+          className="absolute left-4 top-[max(1rem,env(safe-area-inset-top))] z-10 flex h-11 w-11 items-center justify-center rounded-full border border-white/60 bg-white/25 text-white shadow-lg backdrop-blur-xl active:scale-90"
+        >
+          <ArrowLeft size={20} strokeWidth={1.6} />
+        </button>
         <div
           role="dialog"
           aria-label="Phone"
