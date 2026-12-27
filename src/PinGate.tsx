@@ -102,6 +102,69 @@ function petalShape(ctx: CanvasRenderingContext2D, s: number, color: string) {
   ctx.stroke();
 }
 
+// a ribbon of wind: a gentle wave across the screen, sometimes with one curl
+interface Gust {
+  y: number; // height on the screen, 0..1
+  length: number; // how much of the path trails behind, 0..1
+  speed: number;
+  wave: number;
+  curl: number; // radius of the loop as a part of the width, 0 for none
+  at: number; // where along the path the loop sits
+  head: number;
+  strength: number;
+}
+
+function newGust(strength: number): Gust {
+  return {
+    y: 0.12 + Math.random() * 0.68,
+    length: 0.26 + Math.random() * 0.18,
+    speed: 0.2 + Math.random() * 0.1 + strength * 0.15,
+    wave: (Math.random() < 0.5 ? -1 : 1) * (0.015 + Math.random() * 0.025),
+    curl: Math.random() < 0.55 ? 0.035 + Math.random() * 0.03 : 0,
+    at: 0.4 + Math.random() * 0.3,
+    head: 0,
+    strength,
+  };
+}
+
+function gustPoint(g: Gust, u: number, w: number, h: number): [number, number] {
+  let x = (u * 1.3 - 0.15) * w;
+  let y = g.y * h + Math.sin(u * Math.PI * 2.4) * g.wave * h - u * h * 0.04;
+  const turn = (u - g.at) / 0.16;
+  if (g.curl && turn > 0 && turn < 1) {
+    // ease into the loop and out of it, so the line stays smooth
+    const a = (turn * turn * (3 - 2 * turn)) * Math.PI * 2;
+    x += Math.sin(a) * g.curl * w;
+    y -= (1 - Math.cos(a)) * g.curl * w;
+  }
+  return [x, y];
+}
+
+// thin at both ends, with a soft lilac edge so it shows on the pale sky
+function drawGust(ctx: CanvasRenderingContext2D, g: Gust, w: number, h: number) {
+  const STEPS = 48;
+  const fade = Math.min(1, g.head * 4, (1 + g.length - g.head) * 3);
+  ctx.save();
+  ctx.lineCap = 'butt';
+  for (let i = 0; i < STEPS; i++) {
+    const a = g.head - g.length * (1 - i / STEPS);
+    const b = g.head - g.length * (1 - (i + 1) / STEPS);
+    if (b < 0 || a > 1) continue;
+    const taper = Math.sin(((i + 0.5) / STEPS) * Math.PI);
+    const alpha = taper * fade * (0.45 + g.strength * 0.55);
+    ctx.beginPath();
+    ctx.moveTo(...gustPoint(g, Math.max(0, a), w, h));
+    ctx.lineTo(...gustPoint(g, Math.min(1, b), w, h));
+    ctx.strokeStyle = `rgba(168, 126, 186, ${alpha * 0.34})`;
+    ctx.lineWidth = 2 + taper * 5;
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
+    ctx.lineWidth = 0.4 + taper * 2;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function Blossoms({
   gustRef,
   sound,
@@ -169,12 +232,12 @@ function Blossoms({
       return p;
     });
 
-    // a slow breeze that comes and goes; petals and sound share its strength
+    // breezes come and go; petals follow the loudness of the one playing
     const COUNT = petals.length;
-    let gustStart = performance.now() / 1000 + 1.5;
-    let gustLength = 4;
-    let gustPeak = 0.8;
-    let toRelease = 14;
+    let owed = 0; // extra petals waiting to leave the tree
+    const gusts: Gust[] = [];
+    let gustWait = 0;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     let raf = 0;
     let last = performance.now();
@@ -184,23 +247,30 @@ function Blossoms({
       const t = now / 1000;
       const gust = gustRef.current;
       gustRef.current = Math.max(0, gust - dt * 0.8);
-      if (t > gustStart + gustLength) {
-        // calm for 3 to 6 seconds before the next one
-        gustStart = t + 3 + Math.random() * 3;
-        gustLength = 3.5 + Math.random() * 2;
-        gustPeak = 0.6 + Math.random() * 0.4;
-        toRelease = 14;
-      }
-      const phase = (t - gustStart) / gustLength;
-      const breeze = phase > 0 && phase < 1 ? gustPeak * Math.sin(phase * Math.PI) ** 2 : 0;
-      sound.setWind(breeze);
-      // a few extra petals let go while the breeze rises
-      if (toRelease > 0 && breeze > 0.2 && Math.random() < dt * 9) {
+      const breeze = sound.breeze(t);
+      // stronger wind shakes more petals loose
+      owed = breeze > 0.2 ? owed + breeze * 5 * dt : 0;
+      if (owed >= 1 && petals.length < COUNT + 30) {
         petals.push(newPetal());
-        toRelease--;
+        owed -= 1;
       }
+
+      // wipe the last frame, then lay down the petals already on the grass
       ctx.clearRect(0, 0, w, h);
       ctx.drawImage(pile, 0, 0, w, h);
+
+      // wind ribbons, only while a breeze is blowing
+      gustWait -= dt;
+      if (!calm && breeze > 0.15 && gustWait <= 0 && gusts.length < 4) {
+        gusts.push(newGust(breeze));
+        gustWait = 1.5 - breeze + Math.random() * 0.7;
+      }
+      for (let i = gusts.length - 1; i >= 0; i--) {
+        const g = gusts[i];
+        g.head += g.speed * dt;
+        if (g.head > 1 + g.length) gusts.splice(i, 1);
+        else drawGust(ctx, g, w, h);
+      }
 
       for (let i = 0; i < petals.length; i++) {
         const p = petals[i];

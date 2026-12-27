@@ -1,5 +1,42 @@
-// Sounds for the entry screen, all made in the browser: breeze, birds,
-// keypad chimes, the wrong-PIN whoosh and the right-PIN shimmer.
+// Sounds for the entry screen: recorded breezes, plus birds, keypad chimes,
+// the wrong-PIN whoosh and the right-PIN shimmer made in the browser.
+import softWind from './wind/storegraphic-soft-wind-477404.mp3';
+import windGust from './wind/dragon-studio-wind-gust-386158.mp3';
+import cemeteryWind from './wind/dragon-studio-cemetery-wind-467488.mp3';
+import winterWind from './wind/dragon-studio-winter-wind-402331.mp3';
+import harshWind from './wind/dragon-studio-harsh-wind-515272.mp3';
+
+// strength: how hard the petals are pushed (0 to 1)
+// volume: evens out the recordings, which are very different in loudness
+// seconds: length, used for the silent breeze before the first tap
+const BREEZES = [
+  { url: softWind, strength: 0.4, volume: 1.1, seconds: 8 },
+  { url: windGust, strength: 0.55, volume: 2.5, seconds: 5.2 },
+  { url: cemeteryWind, strength: 0.75, volume: 0.5, seconds: 12.6 },
+  { url: winterWind, strength: 0.7, volume: 0.6, seconds: 19 },
+  { url: harshWind, strength: 0.9, volume: 0.5, seconds: 13.4 },
+];
+const STEP = 0.1; // seconds between loudness readings
+
+// how loud a recording is at each moment (0 to 1), so petals can follow it
+function shapeOf(buf: AudioBuffer) {
+  const data = buf.getChannelData(0);
+  const size = Math.floor(buf.sampleRate * STEP);
+  const raw: number[] = [];
+  for (let i = 0; i < data.length; i += size) {
+    let sum = 0;
+    const end = Math.min(data.length, i + size);
+    for (let j = i; j < end; j++) sum += data[j] * data[j];
+    raw.push(Math.sqrt(sum / (end - i)));
+  }
+  // average over about a second, so petals glide instead of jerking
+  const smooth = raw.map((_, i) => {
+    const near = raw.slice(Math.max(0, i - 5), i + 6);
+    return near.reduce((a, b) => a + b, 0) / near.length;
+  });
+  const top = Math.max(...smooth) || 1;
+  return smooth.map((v) => v / top);
+}
 
 // a pentatonic scale, so any PIN sounds like a small tune (keys 0 to 9)
 const NOTES = [1318.5, 523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.5, 1567.98];
@@ -8,37 +45,39 @@ export function createGateAudio() {
   let ctx: AudioContext | null = null;
   let out: GainNode;
   let echo: GainNode;
-  let windGain: GainNode;
-  let windFilter: BiquadFilterNode;
-  let rustleGain: GainNode;
   let noise: AudioBuffer;
   let birdTimer = 0;
-  let lastWind = 0;
 
-  // soft, natural (pink) noise, different in each ear
+  // fetch the recordings straight away, so they are ready by the first tap
+  const files = BREEZES.map((b) =>
+    fetch(b.url)
+      .then((r) => r.arrayBuffer())
+      .catch(() => null),
+  );
+  const clips: Array<{ buffer: AudioBuffer; shape: number[] } | undefined> = [];
+  let bag: number[] = [];
+  let previous = -1;
+  let current: { index: number; start: number; live: boolean } | null = null;
+  let nextAt = 0;
+
+  // every recording plays once, in random order, before any repeats
+  const draw = () => {
+    if (!bag.length) {
+      bag = BREEZES.map((_, i) => i).sort(() => Math.random() - 0.5);
+      if (bag[bag.length - 1] === previous) bag.unshift(bag.pop()!);
+    }
+    previous = bag.pop()!;
+    return previous;
+  };
+
+  // plain noise, for the wrong-PIN whoosh
   const makeNoise = (c: AudioContext) => {
-    const len = c.sampleRate * 8;
-    const fade = c.sampleRate;
-    const buf = c.createBuffer(2, len, c.sampleRate);
-    for (let ch = 0; ch < 2; ch++) {
-      const raw = new Float32Array(len + fade);
-      let a = 0;
-      let b = 0;
-      let d = 0;
-      for (let i = 0; i < raw.length; i++) {
-        const white = Math.random() * 2 - 1;
-        a = 0.99765 * a + white * 0.099046;
-        b = 0.963 * b + white * 0.2965164;
-        d = 0.57 * d + white * 1.0526913;
-        raw[i] = (a + b + d + white * 0.1848) * 0.11;
-      }
-      const data = buf.getChannelData(ch);
-      data.set(raw.subarray(0, len));
-      // blend the tail into the start, so the loop has no click
-      for (let i = 0; i < fade; i++) {
-        const k = i / fade;
-        data[i] = raw[i] * Math.sqrt(k) + raw[len + i] * Math.sqrt(1 - k);
-      }
+    const buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
+    const data = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < data.length; i++) {
+      last = (last + 0.1 * (Math.random() * 2 - 1)) / 1.1;
+      data[i] = last * 2.5;
     }
     return buf;
   };
@@ -51,14 +90,6 @@ export function createGateAudio() {
       for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
     }
     return buf;
-  };
-
-  const loop = (c: AudioContext, filter: BiquadFilterNode, gain: GainNode) => {
-    const src = c.createBufferSource();
-    src.buffer = noise;
-    src.loop = true;
-    src.connect(filter).connect(gain).connect(out);
-    src.start(0, Math.random() * 6);
   };
 
   // one note with a soft start and a long natural fade
@@ -136,20 +167,17 @@ export function createGateAudio() {
     echo.connect(room).connect(roomLevel).connect(out);
 
     noise = makeNoise(c);
-    windFilter = c.createBiquadFilter();
-    windFilter.type = 'lowpass';
-    windFilter.frequency.value = 500;
-    windGain = c.createGain();
-    windGain.gain.value = 0.05;
-    loop(c, windFilter, windGain);
-    // the faint rustle of blossoms, heard only when the breeze picks up
-    const high = c.createBiquadFilter();
-    high.type = 'bandpass';
-    high.frequency.value = 3800;
-    high.Q.value = 0.6;
-    rustleGain = c.createGain();
-    rustleGain.gain.value = 0;
-    loop(c, high, rustleGain);
+    files.forEach((file, i) => {
+      file
+        .then((bytes) => {
+          if (!bytes) return;
+          // the callback form also works on older iPhones
+          c.decodeAudioData(bytes.slice(0), (buffer) => {
+            clips[i] = { buffer, shape: shapeOf(buffer) };
+          });
+        })
+        .catch(() => undefined);
+    });
     nextBird(900);
   };
 
@@ -159,14 +187,52 @@ export function createGateAudio() {
       if (!ctx) build();
       if (ctx!.state !== 'running') ctx!.resume().catch(() => undefined);
     },
-    // 0 = still air, 1 = the strongest breeze; follows the petals
-    setWind(amount: number) {
-      if (!ctx || ctx.currentTime - lastWind < 0.05) return;
-      lastWind = ctx.currentTime;
-      const t = ctx.currentTime;
-      windGain.gain.setTargetAtTime(0.05 + amount * 0.3, t, 0.12);
-      windFilter.frequency.setTargetAtTime(500 + amount * 1300, t, 0.12);
-      rustleGain.gain.setTargetAtTime(amount * amount * 0.09, t, 0.12);
+    // Call every frame with the time in seconds. Returns how hard the breeze
+    // is blowing now (0 to 1) and starts the next recording when it is due.
+    breeze(now: number) {
+      const live = ctx?.state === 'running' && clips.some(Boolean);
+      // the first tap came during a silent breeze: start a real one instead
+      if (live && current && !current.live) {
+        current = null;
+        nextAt = now;
+      }
+      if (!nextAt) nextAt = now + 1.5;
+
+      if (!current) {
+        if (now < nextAt) return 0;
+        let index = draw();
+        while (live && !clips[index]) index = draw();
+        current = { index, start: live ? ctx!.currentTime : now, live: !!live };
+        if (live) {
+          const src = ctx!.createBufferSource();
+          const gain = ctx!.createGain();
+          const { buffer } = clips[index]!;
+          const t = ctx!.currentTime;
+          const level = BREEZES[index].volume;
+          src.buffer = buffer;
+          // ease in and out, so no breeze starts or stops abruptly
+          gain.gain.setValueAtTime(0, t);
+          gain.gain.linearRampToValueAtTime(level, t + 0.8);
+          gain.gain.setValueAtTime(level, t + buffer.duration - 1.2);
+          gain.gain.linearRampToValueAtTime(0, t + buffer.duration);
+          src.connect(gain).connect(out);
+          src.start(t);
+        }
+      }
+
+      const { index, start } = current;
+      const clip = current.live ? clips[index]! : undefined;
+      const age = (current.live ? ctx!.currentTime : now) - start;
+      const length = clip ? clip.buffer.duration : BREEZES[index].seconds;
+      if (age >= length) {
+        current = null;
+        nextAt = now + 6 + Math.random() * 5; // 6 to 11 seconds of calm
+        return 0;
+      }
+      const swell = clip
+        ? (clip.shape[Math.floor(age / STEP)] ?? 0)
+        : Math.sin((age / length) * Math.PI) ** 2;
+      return swell * BREEZES[index].strength;
     },
     key(digit: number) {
       if (ctx) bell(NOTES[digit], ctx.currentTime + 0.01, 0.16);
