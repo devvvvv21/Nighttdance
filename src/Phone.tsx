@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { ArrowLeft, ChevronUp, Smartphone } from 'lucide-react';
 import phoneImg from './phone.webp';
+import sideButton from './side-button.webp';
 import MusicPlayer from './MusicPlayer';
 
 const BOOT = 9500; // ms from pressing the side button to the lock screen
@@ -9,6 +10,7 @@ const BOOT = 9500; // ms from pressing the side button to the lock screen
 const preload = new Image();
 preload.src = phoneImg;
 preload.decode().catch(() => undefined);
+new Image().src = sideButton;
 
 // the real time, updated the moment the minute changes
 function useClock() {
@@ -45,6 +47,14 @@ export default function Phone({
   const [pull, setPull] = useState(0); // how far the lock screen is dragged up, in px
   const from = useRef<number | null>(null);
   const onHint = useRef(false); // the finger went down on "Swipe up"
+  const [pressed, setPressed] = useState(false); // the side button, pushed in
+  const pressSide = () => {
+    setPressed(true);
+    window.setTimeout(() => {
+      setPressed(false);
+      setStage((s) => (s === 'off' ? 'boot' : s));
+    }, 220);
+  };
   const [music, setMusic] = useState(false); // the music app is on screen
   const now = useClock();
   const time = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
@@ -163,17 +173,21 @@ export default function Phone({
             {time}
           </span>
 
-          {/* side button: switches the phone on, and only on */}
+          {/* side button: it sinks in when pressed, and switches the phone on */}
+          <span className="pointer-events-none absolute left-[85.76%] top-[28.61%] h-[7.54%] w-[1.275%] overflow-hidden">
+            <img
+              src={sideButton}
+              alt=""
+              draggable={false}
+              className={`h-full w-full transition-transform duration-100 ${pressed ? '-translate-x-[55%] brightness-75' : ''}`}
+            />
+          </span>
           <button
             type="button"
             aria-label="Switch on"
-            onClick={() => setStage((s) => (s === 'off' ? 'boot' : s))}
+            onClick={pressSide}
             className="absolute left-[81.6%] top-[28%] h-[9%] w-[9%]"
-          >
-            {stage === 'off' && (
-              <span className="absolute left-[45%] top-1/2 h-[5cqw] w-[5cqw] -translate-x-1/2 -translate-y-1/2 animate-ping rounded-full border-2 border-white" />
-            )}
-          </button>
+          />
         </div>
 
         <button
