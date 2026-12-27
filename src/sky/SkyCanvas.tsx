@@ -669,6 +669,15 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
         drawConstellations(t, starAmt, constAlpha(p));
       }
 
+      // --- storm darkness: a soft shade from the top, behind the moon ---
+      if (rainAmt > 0.02) {
+        const storm = ctx.createLinearGradient(0, 0, 0, h * 0.45);
+        storm.addColorStop(0, `rgba(12, 18, 34, ${0.55 * rainAmt})`);
+        storm.addColorStop(1, 'rgba(12, 18, 34, 0)');
+        ctx.fillStyle = storm;
+        ctx.fillRect(0, 0, w, h * 0.45);
+      }
+
       const lights: Light[] = [];
 
       // --- sun (arcs across and sets on the right) ---
@@ -700,15 +709,6 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
 
       // --- wind-blown leaves & dust ---
       drawLeaves(dt, t, windAmount(p) * clamp01(1 - rainAmt));
-
-      // --- storm clouds (dark, only during rain) ---
-      if (rainAmt > 0.02) {
-        ctx.fillStyle = `rgba(30, 38, 58, ${0.35 * rainAmt})`;
-        ctx.beginPath();
-        ctx.ellipse(w * 0.3, h * 0.12, w * 0.34, h * 0.1, 0, 0, Math.PI * 2);
-        ctx.ellipse(w * 0.72, h * 0.08, w * 0.3, h * 0.09, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
 
       // --- rain ---
       drawRain(rainAmt);
