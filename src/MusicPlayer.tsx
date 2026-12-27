@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { setMusicPlaying } from './duck';
 import song1 from './song1.webp';
 import song2 from './song2.webp';
 import song3 from './song3.webp';
@@ -7,12 +8,12 @@ import song4 from './song4.webp';
 // Put song1.mp3 ... song4.mp3 next to this file. They are picked up by themselves.
 const audioFiles = import.meta.glob('./song*.mp3', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 
-// ✏️ Songs play in this order
+// ✏️ Songs play in this order (controls: height of the buttons in that picture)
 const SONGS = [
-  { title: 'Dariya', picture: song1, audio: audioFiles['./song1.mp3'] },
-  { title: 'Tu Hai Kahan', picture: song2, audio: audioFiles['./song2.mp3'] },
-  { title: 'Finding Her', picture: song3, audio: audioFiles['./song3.mp3'] },
-  { title: 'Apa Fer Milaange', picture: song4, audio: audioFiles['./song4.mp3'] },
+  { title: 'Dariya', picture: song1, controls: 1296, audio: audioFiles['./song1.mp3'] },
+  { title: 'Tu Hai Kahan', picture: song2, controls: 1294, audio: audioFiles['./song2.mp3'] },
+  { title: 'Finding Her', picture: song3, controls: 1285, audio: audioFiles['./song3.mp3'] },
+  { title: 'Apa Fer Milaange', picture: song4, controls: 1285, audio: audioFiles['./song4.mp3'] },
 ];
 
 // a spot on the picture, in the picture's own pixels (796 x 1536)
@@ -26,7 +27,7 @@ const spot = (x: number, y: number, w: number, h: number): CSSProperties => ({
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-export default function MusicPlayer() {
+export default function MusicPlayer({ onShown }: { onShown: (shown: boolean) => void }) {
   const [shown, setShown] = useState(false);
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false); // opens paused
@@ -34,6 +35,10 @@ export default function MusicPlayer() {
   const [length, setLength] = useState(0);
   const audio = useRef<HTMLAudioElement>(null);
   const song = SONGS[index];
+
+  useEffect(() => onShown(shown), [shown, onShown]);
+  // the sky page's own sounds stay quiet while a song plays
+  useEffect(() => setMusicPlaying(playing), [playing]);
 
   useEffect(() => {
     const a = audio.current!;
@@ -68,8 +73,16 @@ export default function MusicPlayer() {
       />
 
       {shown && (
-        <div className="absolute inset-0 bg-[#090005] pt-[13%]">
-          <div className="relative aspect-[796/1536] w-full">
+        <div className="absolute inset-0 overflow-hidden">
+          <style>{`
+            .song-seek { -webkit-appearance: none; appearance: none; background: transparent; cursor: pointer; touch-action: none }
+            .song-seek::-webkit-slider-runnable-track { height: 1cqw; border-radius: 1cqw; background: linear-gradient(to right, #ff5fa2 var(--done), rgba(255,255,255,.4) var(--done)) }
+            .song-seek::-webkit-slider-thumb { -webkit-appearance: none; width: 3.4cqw; height: 3.4cqw; margin-top: -1.2cqw; border-radius: 50%; background: #fff; box-shadow: 0 0 1cqw rgba(0,0,0,.35) }
+            .song-seek::-moz-range-track { height: 1cqw; border-radius: 1cqw; background: linear-gradient(to right, #ff5fa2 var(--done), rgba(255,255,255,.4) var(--done)) }
+            .song-seek::-moz-range-thumb { width: 3.4cqw; height: 3.4cqw; border: 0; border-radius: 50%; background: #fff }
+          `}</style>
+          {/* a touch wider than the screen, so the picture fills it without cutting the title */}
+          <div className="absolute left-[-2.5%] top-0 h-full w-[105%]">
             <img src={song.picture} alt={song.title} className="h-full w-full select-none" draggable={false} />
 
             <button type="button" aria-label="Close music" onClick={() => setShown(false)} style={spot(60, 88, 110, 100)} />
@@ -86,29 +99,25 @@ export default function MusicPlayer() {
                 audio.current!.currentTime = Number(e.target.value);
                 setTime(Number(e.target.value));
               }}
-              className="appearance-none rounded-full [&::-webkit-slider-thumb]:h-[3cqw] [&::-webkit-slider-thumb]:w-[3cqw] [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
-              style={{
-                ...spot(398, 1160, 690, 8),
-                margin: 0,
-                background: `linear-gradient(to right, #ff5fa2 ${done}%, rgba(255,255,255,.25) ${done}%)`,
-              }}
+              className="song-seek"
+              style={{ ...spot(398, 1198, 690, 64), margin: 0, '--done': `${done}%` } as CSSProperties}
             />
-            <span className="absolute left-[6.5%] top-[76.7%] text-[2.6cqw] text-white/60">{clock(time)}</span>
-            <span className="absolute right-[6.5%] top-[76.7%] text-[2.6cqw] text-white/60">{length ? clock(length) : '--:--'}</span>
+            <span className="absolute left-[6.5%] top-[79.2%] text-[2.6cqw] text-white/85">{clock(time)}</span>
+            <span className="absolute right-[6.5%] top-[79.2%] text-[2.6cqw] text-white/85">{length ? clock(length) : '--:--'}</span>
 
-            <button type="button" aria-label="Previous song" onClick={() => go(-1)} style={spot(231, 1281, 110, 110)} />
+            <button type="button" aria-label="Previous song" onClick={() => go(-1)} style={spot(231, song.controls, 110, 110)} />
             <button
               type="button"
               aria-label={playing ? 'Pause' : 'Play'}
               onClick={() => setPlaying((p) => !p)}
-              style={spot(398, 1281, 124, 124)}
+              style={spot(398, song.controls, 124, 124)}
               className="flex items-center justify-center rounded-full bg-white active:scale-95"
             >
               <svg viewBox="0 0 24 24" className="h-1/2 w-1/2" fill="#0b0006">
                 <path d={playing ? 'M6 4h4v16H6zM14 4h4v16h-4z' : 'M7 4l13 8-13 8z'} />
               </svg>
             </button>
-            <button type="button" aria-label="Next song" onClick={() => go(1)} style={spot(568, 1281, 110, 110)} />
+            <button type="button" aria-label="Next song" onClick={() => go(1)} style={spot(568, song.controls, 110, 110)} />
           </div>
         </div>
       )}

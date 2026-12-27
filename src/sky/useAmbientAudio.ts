@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
+import { duckable } from '../duck';
 
 /**
  * Procedurally generated ambient audio (no audio files):
- * - wind: filtered noise with a slow breathing gain
  * - crickets: periodic high chirps at night
  * - rain: broadband noise that follows rain intensity
  * - thunder: deep rumble burst, triggered alongside lightning
@@ -25,7 +25,6 @@ export interface AmbientAudio {
 export function useAmbientAudio(enabled: boolean): AmbientAudio {
   const ctxRef = useRef<AudioContext | null>(null);
   const masterRef = useRef<GainNode | null>(null);
-  const windGainRef = useRef<GainNode | null>(null);
   const rainGainRef = useRef<GainNode | null>(null);
   const cricketGainRef = useRef<GainNode | null>(null);
   const levelsRef = useRef({ night: 0, rain: 0 });
@@ -48,7 +47,7 @@ export function useAmbientAudio(enabled: boolean): AmbientAudio {
 
     const master = ctx.createGain();
     master.gain.value = volumeRef.current;
-    master.connect(ctx.destination);
+    master.connect(duckable(ctx, ctx.destination));
     masterRef.current = master;
 
     const len = ctx.sampleRate * 2;
@@ -60,26 +59,6 @@ export function useAmbientAudio(enabled: boolean): AmbientAudio {
       lastV = (lastV + 0.02 * white) / 1.02;
       data[i] = lastV * 3.5;
     }
-
-    // --- wind ---
-    const windSrc = ctx.createBufferSource();
-    windSrc.buffer = noise;
-    windSrc.loop = true;
-    const windFilter = ctx.createBiquadFilter();
-    windFilter.type = 'lowpass';
-    windFilter.frequency.value = 420;
-    const windGain = ctx.createGain();
-    windGain.gain.value = 0;
-    windSrc.connect(windFilter).connect(windGain).connect(master);
-    windSrc.start();
-    windGainRef.current = windGain;
-
-    const lfo = ctx.createOscillator();
-    lfo.frequency.value = 0.07;
-    const lfoGain = ctx.createGain();
-    lfoGain.gain.value = 180;
-    lfo.connect(lfoGain).connect(windFilter.frequency);
-    lfo.start();
 
     // --- rain ---
     const rainSrc = ctx.createBufferSource();
@@ -179,8 +158,6 @@ export function useAmbientAudio(enabled: boolean): AmbientAudio {
     const smooth = (node: GainNode | null, v: number) => {
       if (node) node.gain.setTargetAtTime(v, now, 0.4);
     };
-    const p = 1 - Math.min(1, night + rain);
-    smooth(windGainRef.current, 0.05 + p * 0.16);
     smooth(rainGainRef.current, rain * 0.3);
     smooth(cricketGainRef.current, night * (1 - rain * 0.3));
   }, []);

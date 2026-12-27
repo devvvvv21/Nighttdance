@@ -30,14 +30,14 @@ const KOEL_PHRASES = [
   [5.1, 3.1], // two more
   [7.1, 4.5], // three, a little brighter
 ];
-const KOEL_VOLUME = 0.3; // kept low, so it sounds far away
+const KOEL_VOLUME = 0.12; // very soft, so it sounds far away
 // quiet seconds between wind gusts
 const CALM_MIN = 15;
 const CALM_MAX = 25;
 // quiet seconds after one koel phrase before the next may start
 const KOEL_MIN = 8;
 const KOEL_MAX = 16;
-const BIRD_VOLUME = 0.35;
+const BIRD_VOLUME = 0.12;
 const BIRD_GAP = 3.5; // seconds of quiet before the chirping plays again
 
 // how loud a recording is at each moment (0 to 1), so petals can follow it
@@ -373,7 +373,8 @@ export function createGateAudio() {
           gain.gain.linearRampToValueAtTime(level, t + 0.8);
           gain.gain.setValueAtTime(level, t + buffer.duration - 1.2);
           gain.gain.linearRampToValueAtTime(0, t + buffer.duration);
-          src.connect(gain).connect(out);
+          // not connected to the speakers: the breeze is seen (petals), not heard
+          src.connect(gain);
           src.start(t);
           windNow = { src, gain };
         }

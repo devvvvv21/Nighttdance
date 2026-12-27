@@ -45,6 +45,7 @@ export default function Phone({
   const [pull, setPull] = useState(0); // how far the lock screen is dragged up, in px
   const from = useRef<number | null>(null);
   const onHint = useRef(false); // the finger went down on "Swipe up"
+  const [music, setMusic] = useState(false); // the music app is on screen
   const now = useClock();
   const time = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 
@@ -104,7 +105,7 @@ export default function Phone({
 
           {/* the screen area; the home screen is part of the picture underneath */}
           <div className="absolute left-[16.4%] top-[7.5%] h-[81.2%] w-[67.3%] overflow-hidden rounded-[11%/5.1%] text-white">
-            <MusicPlayer />
+            <MusicPlayer onShown={setMusic} />
             <div
               key={visit}
               onPointerDown={(e) => {
@@ -154,9 +155,9 @@ export default function Phone({
           {/* front camera, and on the home screen the live time beside it */}
           <span className="pointer-events-none absolute left-[49.4%] top-[9.9%] aspect-square w-[4.2%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#10131f] ring-1 ring-white/20" />
           <span
-            aria-hidden={stage !== 'home'}
+            aria-hidden={stage !== 'home' || music}
             className={`pointer-events-none absolute left-[21%] top-[10.4%] -translate-y-1/2 text-[3.2cqw] font-medium text-white ${
-              stage === 'home' ? 'opacity-100 transition-opacity delay-500 duration-300' : 'opacity-0'
+              stage === 'home' && !music ? 'opacity-100 transition-opacity delay-500 duration-300' : 'opacity-0'
             }`}
           >
             {time}
