@@ -11,41 +11,61 @@ export interface SkySection {
 export const SECTIONS: SkySection[] = [
   {
     id: 'day',
-    eyebrow: 'Chapter I · Daybreak',
-    title: 'The Sky Remembers',
-    body: 'Scroll slowly. Let the day drift past you, one soft breath at a time.',
+    eyebrow: 'अध्याय १ · भोर',
+    title: 'ज़रा ठहर के देखो',
+    body: `क्षण भर ज़रा ठहर के देखो—
+मैं सत्य का दर्पण दिखाने जा रहा हूँ।`,
     align: 'center',
     tone: 'day',
   },
   {
     id: 'golden',
-    eyebrow: 'Chapter II · Golden Hour',
-    title: 'The Moon Goes West',
-    body: 'A pale companion slides across the blue, gathering amber light as the afternoon leans low.',
+    eyebrow: 'अध्याय २ · सुनहरी बेला',
+    title: 'इंक़लाब का ज्वार',
+    body: `मिट गई लकीरों को फिर से बनाने,
+सत्ताओं के खेल को सबको बताने,
+आज़ादी की चिंगारियों को फिर से जगाने,
+इंक़लाब के ज्वार को पुनः उठाने जा रहा हूँ,
+
+क्षण भर ज़रा ठहर के देखो—
+मैं सत्य का दर्पण दिखाने जा रहा हूँ।`,
     align: 'right',
     tone: 'warm',
   },
   {
     id: 'twilight',
-    eyebrow: 'Chapter III · Twilight',
-    title: 'Between Light and Dark',
-    body: 'The horizon holds its last warm breath while the first faint stars dare to appear.',
+    eyebrow: 'अध्याय ३ · साँझ',
+    title: 'पाप का अंत',
+    body: `ऋजुता के भाव को सोए से जगाने,
+पापियों के पाप को जड़ से मिटाने,
+भ्रष्टता के रोग को निर्बल बनाने,
+अनाचार के अनुयायियों का तर्पण कराने जा रहा हूँ,
+
+क्षण भर ज़रा ठहर के देखो—
+मैं सत्य का दर्पण दिखाने जा रहा हूँ।`,
     align: 'left',
     tone: 'warm',
   },
   {
     id: 'night',
-    eyebrow: 'Chapter IV · Nightfall',
-    title: 'A Softer Light Rises',
-    body: 'The night unveils its own moon, silver and luminous, above a sky of deepened blue.',
+    eyebrow: 'अध्याय ४ · रात',
+    title: 'एकता का राग',
+    body: `मानवता की राह में दीपक जलाने,
+मानव के बीच पनपे शूलों को नसाने,
+अलगाव की विषैली अग्नि को बुझाने,
+एकता के राग में अब गीत गाने जा रहा हूँ,
+
+क्षण भर ज़रा ठहर के देखो—
+मैं सत्य का दर्पण दिखाने जा रहा हूँ।`,
     align: 'right',
     tone: 'night',
   },
   {
     id: 'rain',
-    eyebrow: 'Chapter V · Rainfall',
-    title: 'The Sky Lets Go',
-    body: 'Gentle rain begins to fall, gathering the whole day into a quiet, shimmering hush.',
+    eyebrow: 'अध्याय ५ · वर्षा',
+    title: 'सत्य का दर्पण',
+    body: `क्षण भर ज़रा ठहर के देखो—
+मैं सत्य का दर्पण दिखाने जा रहा हूँ।`,
     align: 'center',
     tone: 'night',
   },
