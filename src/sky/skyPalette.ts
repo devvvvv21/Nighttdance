@@ -157,6 +157,13 @@ export function starAlpha(p: number) {
   return easeInOut((p - 0.4) / 0.32);
 }
 
+/** Crickets and fireflies: only once it is properly night. */
+export function nightLife(p: number) {
+  if (p < 0.56) return 0;
+  if (p > 0.72) return 1;
+  return easeInOut((p - 0.56) / 0.16);
+}
+
 export function rainAmount(p: number) {
   if (p < 0.82) return 0;
   if (p > 0.98) return 1;
@@ -164,15 +171,15 @@ export function rainAmount(p: number) {
 }
 
 export function daytimeMoon(p: number) {
-  if (p < 0.4) return 1;
-  if (p > 0.54) return 0;
-  return 1 - easeInOut((p - 0.4) / 0.14);
+  if (p < 0.38) return 1;
+  if (p > 0.5) return 0;
+  return 1 - easeInOut((p - 0.38) / 0.12);
 }
 
 export function nightMoon(p: number) {
-  if (p < 0.76) return 0;
-  if (p > 0.88) return 1;
-  return easeInOut((p - 0.76) / 0.12);
+  if (p < 0.6) return 0;
+  if (p > 0.72) return 1;
+  return easeInOut((p - 0.6) / 0.12);
 }
 
 export function windAmount(p: number) {
@@ -189,9 +196,9 @@ export function windAmount(p: number) {
 export function sunColor(p: number): string {
   const table: Array<[number, [number, number, number]]> = [
     [0.0, [255, 228, 120]],
-    [0.18, [255, 210, 85]],
-    [0.32, [255, 180, 65]],
-    [0.45, [255, 152, 55]],
+    [0.14, [255, 210, 85]],
+    [0.26, [255, 180, 65]],
+    [0.36, [255, 152, 55]],
     [1.0, [255, 152, 55]],
   ];
   const x = clamp01(p);
