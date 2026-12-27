@@ -69,7 +69,7 @@ export default function SkyCanvas({ audio }: { audio: AmbientAudio }) {
 
     const stars = makeStars(240);
     const rain = makeRain(420);
-    const clouds = makeClouds(9);
+    const clouds = makeClouds();
     const fireflies = makeFireflies(34);
     const leaves = makeLeaves(30);
 
