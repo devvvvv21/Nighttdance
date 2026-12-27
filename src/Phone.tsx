@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
-import { ArrowLeft, ChevronUp, Music2, Smartphone } from 'lucide-react';
+import { ArrowLeft, ChevronUp, Smartphone } from 'lucide-react';
 import phoneImg from './phone.webp';
 
 const BOOT = 9500; // ms from pressing the side button to the lock screen
-const APP_NAME = 'Sakura'; // the music app's name
 
 // fetch and unpack the picture before anyone asks for the phone
 const preload = new Image();
@@ -90,15 +89,7 @@ export default function Phone({
           <img src={phoneImg} alt="" className="h-full w-full select-none" draggable={false} />
 
           {/* the screen area; the home screen is part of the picture underneath */}
-          <div className="absolute left-[20.2%] top-[13.9%] h-[74.9%] w-[61.9%] overflow-hidden rounded-[7%/3.3%] text-white">
-            {stage === 'home' && (
-              <div className="absolute left-[9%] top-[12%] flex flex-col items-center gap-[1cqw]">
-                <span className="flex h-[10cqw] w-[10cqw] items-center justify-center rounded-[28%] bg-gradient-to-br from-[#f6a5bd] to-[#8e6fc4]">
-                  <Music2 className="h-1/2 w-1/2" />
-                </span>
-                <span className="text-[2.8cqw]">{APP_NAME}</span>
-              </div>
-            )}
+          <div className="absolute left-[16.4%] top-[7.5%] h-[81.2%] w-[67.3%] overflow-hidden rounded-[11%/5.1%] text-white">
             {(stage === 'off' || stage === 'boot') && (
               <div className="absolute inset-0 flex items-center justify-center bg-[#050506]">
                 {stage === 'boot' && (
@@ -144,9 +135,9 @@ export default function Phone({
           </div>
 
           {/* front camera, and the live time beside it */}
-          <span className="pointer-events-none absolute left-[50.8%] top-[15.25%] aspect-square w-[4.2%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#10131f] ring-1 ring-white/20" />
+          <span className="pointer-events-none absolute left-[49.4%] top-[9.9%] aspect-square w-[4.2%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#10131f] ring-1 ring-white/20" />
           {(stage === 'lock' || stage === 'home') && (
-            <span className="pointer-events-none absolute left-[24%] top-[15.8%] -translate-y-1/2 text-[3.2cqw] font-medium text-white">
+            <span className="pointer-events-none absolute left-[21%] top-[10.4%] -translate-y-1/2 text-[3.2cqw] font-medium text-white">
               {time}
             </span>
           )}
@@ -156,7 +147,7 @@ export default function Phone({
             type="button"
             aria-label="Switch on"
             onClick={() => setStage((s) => (s === 'off' ? 'boot' : s))}
-            className="absolute left-[81%] top-[32%] h-[9%] w-[9%]"
+            className="absolute left-[81.6%] top-[28%] h-[9%] w-[9%]"
           >
             {stage === 'off' && (
               <span className="absolute left-[45%] top-1/2 h-[5cqw] w-[5cqw] -translate-x-1/2 -translate-y-1/2 animate-ping rounded-full border-2 border-white" />
