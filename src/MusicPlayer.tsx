@@ -34,8 +34,8 @@ export default function MusicPlayer({ onShown }: { onShown: (shown: boolean) => 
   const [playing, setPlaying] = useState(false); // opens paused
   const [time, setTime] = useState(0);
   const [length, setLength] = useState(0);
-  const [autoplay, setAutoplay] = useState(true); // go on to the next song
-  const [loop, setLoop] = useState(false); // repeat the same song
+  // what happens when a song ends: only one of the two can be on, or neither
+  const [mode, setMode] = useState<'autoplay' | 'loop' | 'off'>('autoplay');
   const audio = useRef<HTMLAudioElement>(null);
   const song = SONGS[index];
 
@@ -54,17 +54,17 @@ export default function MusicPlayer({ onShown }: { onShown: (shown: boolean) => 
     setLength(0);
     setIndex((i) => (i + step + SONGS.length) % SONGS.length);
   };
-  // when a song finishes: loop wins over autoplay
+  // when a song finishes: repeat it, go to the next one, or stop
   const ended = () => {
-    if (loop) {
+    if (mode === 'loop') {
       audio.current!.currentTime = 0;
       audio.current!.play().catch(() => setPlaying(false));
-    } else if (autoplay) go(1);
+    } else if (mode === 'autoplay') go(1);
     else setPlaying(false);
   };
   const toggles = [
-    { name: 'Autoplay', Icon: Shuffle, on: autoplay, set: setAutoplay, x: 79 },
-    { name: 'Loop', Icon: Repeat, on: loop, set: setLoop, x: 719 },
+    { name: 'Autoplay', value: 'autoplay' as const, Icon: Shuffle, x: 79 },
+    { name: 'Loop', value: 'loop' as const, Icon: Repeat, x: 719 },
   ];
   const done = length ? (time / length) * 100 : 0;
 
@@ -120,24 +120,27 @@ export default function MusicPlayer({ onShown }: { onShown: (shown: boolean) => 
             <span className="absolute left-[6.5%] top-[79.2%] text-[2.6cqw] text-white/85">{clock(time)}</span>
             <span className="absolute right-[6.5%] top-[79.2%] text-[2.6cqw] text-white/85">{length ? clock(length) : '--:--'}</span>
 
-            {toggles.map(({ name, Icon, on, set, x }) => (
-              <button
-                key={name}
-                type="button"
-                aria-label={name}
-                aria-pressed={on}
-                onClick={() => set((v) => !v)}
-                style={spot(x, song.controls, 100, 90)}
-                className={`flex items-center justify-center active:scale-90 ${on ? 'text-[#ff5fa2]' : 'text-white'}`}
-              >
-                <Icon className="h-auto w-1/2" strokeWidth={2.2} />
-                <span className="absolute top-[88%] text-center text-[2.3cqw] font-medium leading-tight">
-                  {name}
-                  <br />
-                  {on ? 'On' : 'Off'}
-                </span>
-              </button>
-            ))}
+            {toggles.map(({ name, value, Icon, x }) => {
+              const on = mode === value;
+              return (
+                <button
+                  key={name}
+                  type="button"
+                  aria-label={name}
+                  aria-pressed={on}
+                  onClick={() => setMode(on ? 'off' : value)}
+                  style={spot(x, song.controls, 100, 90)}
+                  className={`flex items-center justify-center active:scale-90 ${on ? 'text-[#ff5fa2]' : 'text-white'}`}
+                >
+                  <Icon className="h-auto w-1/2" strokeWidth={2.2} />
+                  <span className="absolute top-[88%] text-center text-[2.3cqw] font-medium leading-tight">
+                    {name}
+                    <br />
+                    {on ? 'On' : 'Off'}
+                  </span>
+                </button>
+              );
+            })}
 
             <button type="button" aria-label="Previous song" onClick={() => go(-1)} style={spot(231, song.controls, 110, 110)} />
             <button
