@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Camera, Check, ChevronLeft, ChevronUp, Home, Image as ImageIcon, Lock, Wallpaper } from 'lucide-react';
+import { Camera, Check, ChevronLeft, ChevronUp, Home, Image as ImageIcon, Lock, Sparkles, Wallpaper } from 'lucide-react';
 import sakuraLogo from './sakura-logo.webp';
 import {
   WALLPAPERS,
@@ -17,6 +17,7 @@ const MINI_APPS = [
   { id: 'camera', label: 'Camera' },
   { id: 'gallery', label: 'Gallery' },
   { id: 'wallpapers', label: 'Wallpaper' },
+  { id: 'enhance', label: 'Enhance' },
 ] as const;
 
 export default function WallpapersApp({
@@ -152,8 +153,10 @@ export default function WallpapersApp({
                     <Camera className="h-[58%] w-[58%] text-[#ff8fb6]" strokeWidth={1.7} />
                   ) : app.id === 'gallery' ? (
                     <ImageIcon className="h-[58%] w-[58%] text-[#ff8fb6]" strokeWidth={1.7} />
-                  ) : (
+                  ) : app.id === 'wallpapers' ? (
                     <Wallpaper className="h-[58%] w-[58%] text-[#ff8fb6]" strokeWidth={1.7} />
+                  ) : (
+                    <Sparkles className="h-[58%] w-[58%] text-[#ff8fb6]" strokeWidth={1.7} />
                   )}
                 </span>
                 <span

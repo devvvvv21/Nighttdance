@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Sparkles } from 'lucide-react';
 import { usePhotos, type Photo } from './photos';
 
 // pictures taken in the same minute sit together; `photos` is newest first
@@ -20,6 +21,7 @@ export default function GalleryApp({
   home, // goes up each time the phone's back arrow is pressed
   onShown,
   onLight,
+  onEnhance,
 }: {
   open: boolean;
   powerOn: boolean;
@@ -27,6 +29,7 @@ export default function GalleryApp({
   home: number;
   onShown: (shown: boolean) => void;
   onLight: (light: boolean) => void; // the screen is white right now
+  onEnhance?: (src: string) => void;
 }) {
   const [shown, setShown] = useState(false);
   const [big, setBig] = useState(''); // the picture being looked at
@@ -94,6 +97,19 @@ export default function GalleryApp({
                       alt=""
                       className="absolute inset-0 h-full w-full object-cover object-center"
                     />
+                    {p.enhanced && (
+                      <span
+                        className="absolute bottom-[5%] left-[6%] flex items-center rounded-full bg-black/70 font-medium text-[#ff9ec0] backdrop-blur-sm"
+                        style={{
+                          fontSize: 'calc(var(--p, 1cqw) * 1.55)',
+                          padding: 'calc(var(--p, 1cqw) * 0.2) calc(var(--p, 1cqw) * 1)',
+                          gap: 'calc(var(--p, 1cqw) * 0.4)',
+                        }}
+                      >
+                        <Sparkles style={{ width: 'calc(var(--p, 1cqw) * 1.6)', height: 'calc(var(--p, 1cqw) * 1.6)' }} />
+                        {p.scale ? `${p.scale}×` : 'AI'}
+                      </span>
+                    )}
                   </button>
                 ))}
               </div>
@@ -103,14 +119,37 @@ export default function GalleryApp({
       </div>
 
       {big && (
-        <button
-          type="button"
-          aria-label="Close picture"
-          onClick={() => setBig('')}
-          className="absolute inset-0 m-0 flex h-full w-full items-center justify-center overflow-hidden bg-black p-0"
-        >
-          <img src={big} alt="" className="max-h-full max-w-full object-contain" />
-        </button>
+        <div className="absolute inset-0 flex items-center justify-center overflow-hidden bg-black">
+          <button
+            type="button"
+            aria-label="Close picture"
+            onClick={() => setBig('')}
+            className="absolute inset-0 m-0 flex h-full w-full items-center justify-center bg-transparent p-0"
+          >
+            <img src={big} alt="" className="max-h-full max-w-full object-contain" />
+          </button>
+          {onEnhance && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onEnhance(big);
+              }}
+              className="absolute bottom-[10.5%] left-1/2 z-10 flex -translate-x-1/2 items-center rounded-full border border-white/25 bg-black/65 font-medium text-white shadow-xl backdrop-blur-md transition active:scale-95"
+              style={{
+                fontSize: 'calc(var(--p, 1cqw) * 2.6)',
+                padding: 'calc(var(--p, 1cqw) * 1.5) calc(var(--p, 1cqw) * 3.4)',
+                gap: 'calc(var(--p, 1cqw) * 1.2)',
+              }}
+            >
+              <Sparkles
+                className="text-[#ff8fb6]"
+                style={{ width: 'calc(var(--p, 1cqw) * 2.9)', height: 'calc(var(--p, 1cqw) * 2.9)' }}
+              />
+              Enhance with AI
+            </button>
+          )}
+        </div>
       )}
     </div>
   );
