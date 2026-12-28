@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Camera, Check, ChevronLeft, ChevronUp, Home, Image as ImageIcon, Lock, Sparkles, Wallpaper } from 'lucide-react';
-import sakuraLogo from './sakura-logo.webp';
+import { Check, ChevronLeft, ChevronUp, Home, Lock } from 'lucide-react';
+import { ThemedAppIcon, type HomeAppId } from './HomeIcons';
 import {
   WALLPAPERS,
   setWallpaperId,
@@ -12,13 +12,13 @@ const unit = (n: number) => `calc(var(--p, 1cqw) * ${n})`;
 
 type PreviewTab = 'lock' | 'home';
 
-const MINI_APPS = [
+const MINI_APPS: ReadonlyArray<{ id: HomeAppId; label: string }> = [
   { id: 'music', label: 'Sakura' },
   { id: 'camera', label: 'Camera' },
   { id: 'gallery', label: 'Gallery' },
   { id: 'wallpapers', label: 'Wallpaper' },
   { id: 'enhance', label: 'Enhance' },
-] as const;
+];
 
 export default function WallpapersApp({
   open, // the phone is out
@@ -115,16 +115,23 @@ export default function WallpapersApp({
         {tab === 'lock' ? (
           <div className="pointer-events-none absolute inset-0 pt-[21%] text-center text-white">
             <p
-              className="font-serif font-light leading-none [text-shadow:0_2px_18px_rgba(0,0,0,0.45)]"
-              style={{ fontSize: unit(14.5) }}
-            >
-              {time}
-            </p>
-            <p
-              className="[text-shadow:0_1px_8px_rgba(0,0,0,0.5)]"
-              style={{ marginTop: unit(1.5), fontSize: unit(3.1) }}
+              className="font-medium tracking-[0.02em] text-white/92 [text-shadow:0_1px_10px_rgba(0,0,0,0.45)]"
+              style={{
+                fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+                fontSize: unit(2.9),
+                marginBottom: unit(0.8),
+              }}
             >
               {dateLabel}
+            </p>
+            <p
+              className="font-semibold leading-[0.95] tabular-nums tracking-[-0.045em] text-white/95 [text-shadow:0_4px_24px_rgba(0,0,0,0.38)]"
+              style={{
+                fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+                fontSize: unit(14.6),
+              }}
+            >
+              {time}
             </p>
             <div
               className="absolute bottom-[19%] left-0 right-0 flex flex-col items-center opacity-90 [text-shadow:0_1px_8px_rgba(0,0,0,0.55)]"
@@ -141,24 +148,7 @@ export default function WallpapersApp({
           >
             {MINI_APPS.map((app) => (
               <div key={app.id} className="flex flex-col items-center text-center">
-                <span className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-[26%] bg-black shadow-lg">
-                  {app.id === 'music' ? (
-                    <img
-                      src={sakuraLogo}
-                      alt=""
-                      draggable={false}
-                      className="h-full w-full select-none object-cover"
-                    />
-                  ) : app.id === 'camera' ? (
-                    <Camera className="h-[58%] w-[58%] text-[#ff8fb6]" strokeWidth={1.7} />
-                  ) : app.id === 'gallery' ? (
-                    <ImageIcon className="h-[58%] w-[58%] text-[#ff8fb6]" strokeWidth={1.7} />
-                  ) : app.id === 'wallpapers' ? (
-                    <Wallpaper className="h-[58%] w-[58%] text-[#ff8fb6]" strokeWidth={1.7} />
-                  ) : (
-                    <Sparkles className="h-[58%] w-[58%] text-[#ff8fb6]" strokeWidth={1.7} />
-                  )}
-                </span>
+                <ThemedAppIcon appId={app.id} themeId={selected.id} />
                 <span
                   className={`block w-full truncate font-medium leading-tight ${
                     darkInk
@@ -166,9 +156,9 @@ export default function WallpapersApp({
                       : 'text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.65)]'
                   }`}
                   style={{
-                    fontFamily: "'Jost', sans-serif",
-                    marginTop: unit(1.1),
-                    fontSize: unit(2.45),
+                    fontFamily: "'Inter', 'Jost', sans-serif",
+                    marginTop: unit(1.15),
+                    fontSize: unit(2.4),
                   }}
                 >
                   {app.label}

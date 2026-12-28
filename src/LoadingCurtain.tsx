@@ -16,6 +16,7 @@ import song3 from './song3.webp';
 import song4 from './song4.webp';
 import { preloadFlute } from './fluteAudio';
 import { chimeReady } from './phoneSound';
+import { ALL_WALLPAPER_IMAGES } from './wallpapers';
 
 const ALL_IMAGES = [
   sakura,
@@ -32,10 +33,15 @@ const ALL_IMAGES = [
   song2,
   song3,
   song4,
+  ...ALL_WALLPAPER_IMAGES,
 ];
 
+// Retain decoded image elements in memory so browsers never evict or
+// lazily re-decode them when the phone or wallpaper picker is opened.
+const DECODED_IMAGE_CACHE: HTMLImageElement[] = [];
+
 const PER_ITEM_TIMEOUT = 18000;
-const MAX_TOTAL_WAIT = 24000;
+const MAX_TOTAL_WAIT = 30000;
 const MIN_SETTLE_MS = 650;
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | void> {
@@ -57,8 +63,9 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | void> {
 function loadAndDecodeImage(src: string): Promise<void> {
   return new Promise((resolve) => {
     const img = new Image();
-    img.decoding = 'async';
+    img.decoding = 'sync';
     img.src = src;
+    DECODED_IMAGE_CACHE.push(img);
     const finish = () => resolve();
     if (img.complete) {
       if (typeof img.decode === 'function') {

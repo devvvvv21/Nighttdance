@@ -162,13 +162,12 @@ export function getWallpaperById(id: WallpaperId): WallpaperCollection {
   return WALLPAPERS.find((w) => w.id === id) ?? WALLPAPERS[0];
 }
 
-// Preload the active pair right away so the phone opens with crisp wallpapers
-const initial = getWallpaperById(activeId);
-[initial.lock.src, initial.home.src].forEach((src) => {
-  const img = new Image();
-  img.src = src;
-  img.decode().catch(() => undefined);
-});
+// Every lock and home wallpaper image so the initial loading curtain can
+// download and decode all 12 before the user enters the scene.
+export const ALL_WALLPAPER_IMAGES: string[] = WALLPAPERS.flatMap((w) => [
+  w.lock.src,
+  w.home.src,
+]);
 
 export function setWallpaperId(id: WallpaperId) {
   if (!isWallpaperId(id) || id === activeId) return;
