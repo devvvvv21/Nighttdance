@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
-import { ArrowLeft, ChevronUp, Smartphone } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronUp, Smartphone } from 'lucide-react';
 import phoneImg from './phone.webp';
 import sideButton from './side-button.webp';
 import { playPowerOn } from './phoneSound';
@@ -63,6 +63,7 @@ export default function Phone({
   const [music, setMusic] = useState(false); // the music app is on screen
   const [camera, setCamera] = useState(false); // and the camera
   const [gallery, setGallery] = useState(false);
+  const [home, setHome] = useState(0); // presses of the back arrow
   const now = useClock();
   const time = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 
@@ -122,9 +123,9 @@ export default function Phone({
 
           {/* the screen area; the home screen is part of the picture underneath */}
           <div className="absolute left-[16.4%] top-[7.5%] h-[81.2%] w-[67.3%] overflow-hidden rounded-[11%/5.1%] text-white">
-            <MusicPlayer open={open} onShown={setMusic} />
-            <CameraApp open={open} hidden={music || gallery} onShown={setCamera} />
-            <GalleryApp open={open} hidden={music || camera} onShown={setGallery} />
+            <MusicPlayer open={open} home={home} onShown={setMusic} />
+            <CameraApp open={open} home={home} hidden={music || gallery} onShown={setCamera} />
+            <GalleryApp open={open} home={home} hidden={music || camera} onShown={setGallery} />
             <div
               key={visit}
               onPointerDown={(e) => {
@@ -170,6 +171,18 @@ export default function Phone({
               )}
             </div>
           </div>
+
+          {/* in an app, the back arrow from the home screen picture stays on top */}
+          {stage === 'home' && (music || camera || gallery) && (
+            <button
+              type="button"
+              aria-label="Back to home screen"
+              onClick={() => setHome((n) => n + 1)}
+              className="absolute left-[77%] top-[85.75%] flex aspect-square w-[9%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/35 text-white active:scale-90"
+            >
+              <ChevronLeft className="h-3/4 w-3/4" strokeWidth={2.2} />
+            </button>
+          )}
 
           {/* front camera, and on the home screen the live time beside it */}
           <span className="pointer-events-none absolute left-[49.4%] top-[9.9%] aspect-square w-[4.2%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#10131f] ring-1 ring-white/20" />

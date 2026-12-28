@@ -12,10 +12,12 @@ const clamp = (v: number) => Math.min(1, Math.max(0, v));
 
 export default function CameraApp({
   open, // the phone is out
+  home, // goes up each time the phone's back arrow is pressed
   hidden, // another app is on screen
   onShown,
 }: {
   open: boolean;
+  home: number;
   hidden: boolean;
   onShown: (shown: boolean) => void;
 }) {
@@ -28,6 +30,12 @@ export default function CameraApp({
   const last = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => onShown(shown), [shown, onShown]);
+
+  // the back arrow returns to the home screen (a song carries on playing)
+  useEffect(() => {
+    setShown(false);
+    setPhoto('');
+  }, [home]);
 
   // putting the phone away closes the camera
   useEffect(() => {

@@ -16,10 +16,12 @@ function byMinute(photos: Photo[]) {
 
 export default function GalleryApp({
   open, // the phone is out
+  home, // goes up each time the phone's back arrow is pressed
   hidden, // another app is on screen
   onShown,
 }: {
   open: boolean;
+  home: number;
   hidden: boolean;
   onShown: (shown: boolean) => void;
 }) {
@@ -28,6 +30,12 @@ export default function GalleryApp({
   const photos = usePhotos();
 
   useEffect(() => onShown(shown), [shown, onShown]);
+
+  // the back arrow returns to the home screen (a song carries on playing)
+  useEffect(() => {
+    setShown(false);
+    setBig('');
+  }, [home]);
 
   // putting the phone away closes the gallery
   useEffect(() => {

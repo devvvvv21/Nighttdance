@@ -57,9 +57,11 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60))
 
 export default function MusicPlayer({
   open, // the phone is out
+  home, // goes up each time the phone's back arrow is pressed
   onShown,
 }: {
   open: boolean;
+  home: number;
   onShown: (shown: boolean) => void;
 }) {
   const [shown, setShown] = useState(false);
@@ -75,6 +77,12 @@ export default function MusicPlayer({
   const song = SONGS[index];
 
   useEffect(() => onShown(shown), [shown, onShown]);
+
+  // the back arrow returns to the home screen (a song carries on playing)
+  useEffect(() => {
+    setShown(false);
+    setMenu(false);
+  }, [home]);
 
   // putting the phone away leaves the app (the music carries on)
   useEffect(() => {
