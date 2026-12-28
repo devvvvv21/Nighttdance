@@ -12,6 +12,7 @@ export const TRAVEL = 1400; // ms for one zoom step
 const BINOCULARS: [number, number] = [0.244, 0.558];
 const BUTTON: [number, number] = [0.244, 0.51];
 const PHONE_BUTTON: [number, number] = [0.135, 0.728]; // above the phone on the left bench
+const BENCH_BUTTON: [number, number] = [0.79, 0.72]; // above the second bench on the right
 const FAR_TREE: [number, number] = [0.51, 0.491];
 const NEAR_TREE: [number, number] = [0.501, 0.482];
 const ZOOM = 2.4; // how much bigger the tree is in the near view
@@ -27,9 +28,27 @@ const span = (t: number, from: number, to: number) => {
   return x * x * (3 - 2 * x);
 };
 
+// Minimalist wooden bench icon matching the lookout bench silhouette
+function BenchIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M4 9.5h16M4 13h16M5.5 13v5M18.5 13v5M7 9.5V7.5h10v2" />
+    </svg>
+  );
+}
+
 // Measures the actual visible box so "100vh" behind mobile browser toolbars
-// never over-scales the lookout scene or pushes the bench phone off-screen.
-function useBoxSize(ref: RefObject<HTMLDivElement>) {
+// never over-scales the lookout scene or pushes the bench phone/sit buttons off-screen.
+function useBoxSize(ref: RefObject<HTMLDivElement>, focusRight: boolean) {
   const measure = () => {
     const el = ref.current;
     const vw = el?.clientWidth || window.visualViewport?.width || window.innerWidth;
@@ -37,12 +56,19 @@ function useBoxSize(ref: RefObject<HTMLDivElement>) {
     const width = Math.min(Math.max(vw, (vh * SCENE_W) / SCENE_H), vh * 0.75);
     const height = (width * SCENE_H) / SCENE_W;
     // On ultra-tall narrow phones (e.g. 20:9 / 21:9), centered cropping can push
-    // the phone on the left bench off the left edge. Nudge the lookout slightly
-    // right (never past the extra right bleed) so it stays easy to tap.
+    // edge buttons off-screen. Nudge the lookout slightly left or right (never
+    // past the available bleed) so the active bench button stays easy to tap.
     const cropX = Math.max(0, (width - vw) / 2);
-    const minBtnX = 28;
-    const phoneBtnX = PHONE_BUTTON[0] * width - cropX;
-    const shiftX = Math.min(cropX, Math.max(0, minBtnX - phoneBtnX));
+    let shiftX = 0;
+    if (!focusRight) {
+      const minBtnX = 28;
+      const phoneBtnX = PHONE_BUTTON[0] * width - cropX;
+      shiftX = Math.min(cropX, Math.max(0, minBtnX - phoneBtnX));
+    } else {
+      const maxBtnX = vw - 36;
+      const benchBtnX = BENCH_BUTTON[0] * width - cropX;
+      shiftX = -Math.min(cropX, Math.max(0, benchBtnX - maxBtnX));
+    }
     return { width, height, shiftX };
   };
   const [size, setSize] = useState(measure);
@@ -59,7 +85,7 @@ function useBoxSize(ref: RefObject<HTMLDivElement>) {
       window.removeEventListener('resize', update);
       window.visualViewport?.removeEventListener('resize', update);
     };
-  }, [ref]);
+  }, [ref, focusRight]);
   return size;
 }
 
@@ -67,15 +93,19 @@ export default function Journey({
   level,
   onLook,
   onPhone,
+  onSit,
   phoneTaken,
+  sitting = false,
 }: {
   phoneTaken: boolean; // the bench is empty once the phone is picked up
   onPhone: () => void;
+  onSit?: () => void;
+  sitting?: boolean;
   level: number; // 1 lookout, 2 far view, 3 near view, 4 under the tree
   onLook: () => void;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const size = useBoxSize(rootRef);
+  const size = useBoxSize(rootRef, phoneTaken);
   const frame: CSSProperties = {
     position: 'absolute',
     left: '50%',
@@ -187,7 +217,7 @@ export default function Journey({
         style={{ opacity: 0, background: 'radial-gradient(circle at 50% 48%, #fff0f4 0%, #f9cfdc 60%, #f3bccd 100%)' }}
       />
 
-      {ready && level === 1 && (
+      {ready && level === 1 && !sitting && (
         <div style={lookFrame} className="pointer-events-none">
           <button
             type="button"
@@ -199,15 +229,29 @@ export default function Journey({
             <span className="absolute inset-0 animate-ping rounded-full border-2 border-white" />
             <Search size={22} aria-hidden="true" />
           </button>
-          {!phoneTaken && <button
-            type="button"
-            aria-label="Pick up the phone"
-            onClick={onPhone}
-            className="pointer-events-auto absolute flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white bg-white/75 text-[#8a3f5c] shadow-lg active:scale-90"
-            style={{ left: `${PHONE_BUTTON[0] * 100}%`, top: `${PHONE_BUTTON[1] * 100}%` }}
-          >
-            <Smartphone size={13} aria-hidden="true" />
-          </button>}
+          {!phoneTaken && (
+            <button
+              type="button"
+              aria-label="Pick up the phone"
+              onClick={onPhone}
+              className="pointer-events-auto absolute flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white bg-white/75 text-[#8a3f5c] shadow-lg active:scale-90"
+              style={{ left: `${PHONE_BUTTON[0] * 100}%`, top: `${PHONE_BUTTON[1] * 100}%` }}
+            >
+              <Smartphone size={13} aria-hidden="true" />
+            </button>
+          )}
+          {phoneTaken && empty && onSit && (
+            <button
+              type="button"
+              aria-label="Sit on the bench"
+              onClick={onSit}
+              className="pointer-events-auto absolute flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/95 bg-white/75 text-[#8a3f5c] shadow-[0_6px_22px_rgba(80,40,70,0.35)] backdrop-blur transition-transform duration-200 hover:bg-white/90 active:scale-90"
+              style={{ left: `${BENCH_BUTTON[0] * 100}%`, top: `${BENCH_BUTTON[1] * 100}%` }}
+            >
+              <span className="absolute inset-0 animate-ping rounded-full border-2 border-white/90" />
+              <BenchIcon className="h-5 w-5" />
+            </button>
+          )}
         </div>
       )}
     </div>

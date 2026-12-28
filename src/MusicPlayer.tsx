@@ -66,12 +66,16 @@ export default function MusicPlayer({
   active, // Sakura is the open app
   home, // goes up each time the phone's back arrow is pressed
   onShown,
+  pauseSignal = 0, // increments when the bench flute pauses Sakura
+  onPlayingChange,
 }: {
   open: boolean;
   powerOn: boolean;
   active: boolean;
   home: number;
   onShown: (shown: boolean) => void;
+  pauseSignal?: number;
+  onPlayingChange?: (playing: boolean) => void;
 }) {
   const [shown, setShown] = useState(false);
   const [loading, setLoading] = useState(false); // the logo screen
@@ -147,7 +151,19 @@ export default function MusicPlayer({
   }, [shown]);
 
   // the sky page's own sounds stay quiet while a song plays
-  useEffect(() => setMusicPlaying(playing), [playing]);
+  useEffect(() => {
+    setMusicPlaying(playing);
+    onPlayingChange?.(playing);
+  }, [playing, onPlayingChange]);
+
+  // bench flute pauses Sakura when flute starts during playback
+  const lastPauseSignal = useRef(pauseSignal);
+  useEffect(() => {
+    if (pauseSignal === lastPauseSignal.current) return;
+    lastPauseSignal.current = pauseSignal;
+    setPlaying(false);
+    audio.current?.pause();
+  }, [pauseSignal]);
 
   const syncDuration = useCallback((el?: HTMLAudioElement | null) => {
     const a = el ?? audio.current;

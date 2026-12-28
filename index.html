@@ -5,15 +5,16 @@
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="preload" as="image" href="/src/sakura.webp" fetchpriority="high" />
+    <link rel="preload" as="image" href="/src/lookout-phone.webp" fetchpriority="high" />
     <title>Scroll Through the Sky</title>
     <meta property="og:image" content="https://bolt.new/static/og_default.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content="https://bolt.new/static/og_default.png" />
   </head>
-  <body>
+  <body style="background: #000000">
     <div id="root">
-      <!-- same colours as the entry screen, shown until the app loads -->
-      <div style="position: fixed; inset: 0; background: linear-gradient(180deg, #dee0ed 0%, #ecebf0 20%, #f5e6e3 40%, #fbf5e9 60%, #fcf6ea 93%, #e7e0c4 100%)"></div>
+      <!-- velvet black curtain shown immediately until everything loads -->
+      <div style="position: fixed; inset: 0; background: #000000"></div>
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

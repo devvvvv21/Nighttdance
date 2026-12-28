@@ -3,6 +3,7 @@ import { Volume2 } from 'lucide-react';
 import PinGate from '@/PinGate';
 import Phone from '@/Phone';
 import Notices from '@/Notices';
+import LoadingCurtain from '@/LoadingCurtain';
 import SkyCanvas from '@/sky/SkyCanvas';
 import SkyOverlay from '@/sky/SkyOverlay';
 import { useScrollProgress } from '@/sky/useScrollProgress';
@@ -61,20 +62,33 @@ function VolumeControl({
 }
 
 export default function App() {
+  const [entered, setEntered] = useState(false); // user lifted the black curtain
+  const [gateAudioReady, setGateAudioReady] = useState<Promise<void> | null>(null);
   const [locked, setLocked] = useState(true);
   const [revealing, setRevealing] = useState(false); // right PIN entered
   const audio = useAmbientAudio(!locked);
   const [powered, setPowered] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
+  const [sakuraPlaying, setSakuraPlaying] = useState(false);
+  const [sakuraPauseSignal, setSakuraPauseSignal] = useState(0);
   const openPhone = useCallback(() => {
     setPowered(true);
     setPhoneOpen(true);
   }, []);
+  const pauseSakura = useCallback(() => {
+    setSakuraPauseSignal((n) => n + 1);
+  }, []);
+  const handleAudioReady = useCallback((ready: Promise<void>) => {
+    setGateAudioReady(ready);
+  }, []);
+  const handleEnter = useCallback(() => {
+    setEntered(true);
+  }, []);
   const siteRef = useRef<HTMLDivElement>(null);
   const unlockSite = useCallback(() => setLocked(false), []);
 
-  // The site is already loaded behind the PIN screen; it just can't be
-  // scrolled or clicked until the PIN is right.
+  // The site is already loaded behind the curtain & PIN screen; it just can't be
+  // scrolled or clicked until unlocked.
   useEffect(() => {
     if (!locked) return;
     window.history.scrollRestoration = 'manual';
@@ -91,11 +105,30 @@ export default function App() {
   return (
     <>
       <Notices />
-      {locked && <PinGate onCorrect={() => {
-        audio.start();
-        setRevealing(true);
-      }} onUnlock={unlockSite} onPhone={openPhone} phoneTaken={powered} />}
-      <Phone taken={powered} open={phoneOpen} onOpen={openPhone} onClose={() => setPhoneOpen(false)} />
+      <LoadingCurtain gateAudioReady={gateAudioReady} onEnter={handleEnter} />
+      {locked && (
+        <PinGate
+          entered={entered}
+          onAudioReady={handleAudioReady}
+          sakuraPlaying={sakuraPlaying}
+          onPauseSakura={pauseSakura}
+          onCorrect={() => {
+            audio.start();
+            setRevealing(true);
+          }}
+          onUnlock={unlockSite}
+          onPhone={openPhone}
+          phoneTaken={powered}
+        />
+      )}
+      <Phone
+        taken={powered}
+        open={phoneOpen}
+        onOpen={openPhone}
+        onClose={() => setPhoneOpen(false)}
+        sakuraPauseSignal={sakuraPauseSignal}
+        onSakuraPlayingChange={setSakuraPlaying}
+      />
       <div ref={siteRef} className="bg-[#0a1128]">
         <SkyCanvas audio={audio} paused={locked && !revealing} />
         <ScrollHint />

@@ -91,11 +91,15 @@ export default function Phone({
   open,
   onOpen,
   onClose,
+  sakuraPauseSignal = 0,
+  onSakuraPlayingChange,
 }: {
   taken: boolean;
   open: boolean;
   onOpen: () => void;
   onClose: () => void;
+  sakuraPauseSignal?: number;
+  onSakuraPlayingChange?: (playing: boolean) => void;
 }) {
   const [stage, setStage] = useState<PhoneStage>('off');
   const [activeApp, setActiveApp] = useState<AppId | null>(null);
@@ -362,6 +366,8 @@ export default function Phone({
               active={activeApp === 'music'}
               home={home}
               onShown={setMusic}
+              pauseSignal={sakuraPauseSignal}
+              onPlayingChange={onSakuraPlayingChange}
             />
             <CameraApp
               open={open}
