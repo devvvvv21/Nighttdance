@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Volume2 } from 'lucide-react';
 import PinGate from '@/PinGate';
 import Phone from '@/Phone';
+import Notices from '@/Notices';
 import SkyCanvas from '@/sky/SkyCanvas';
 import SkyOverlay from '@/sky/SkyOverlay';
 import { useScrollProgress } from '@/sky/useScrollProgress';
@@ -89,6 +90,7 @@ export default function App() {
 
   return (
     <>
+      <Notices />
       {locked && <PinGate onCorrect={() => {
         audio.start();
         setRevealing(true);
