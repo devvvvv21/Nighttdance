@@ -21,7 +21,7 @@ export function playPowerOn(chimeIn: number) {
     c.decodeAudioData(bytes.slice(0), (buffer) => {
       const src = c.createBufferSource();
       const gain = c.createGain();
-      gain.gain.value = 0.8;
+      gain.gain.value = 0.45;
       src.buffer = buffer;
       src.connect(gain).connect(c.destination);
       src.start(Math.max(at, c.currentTime));
