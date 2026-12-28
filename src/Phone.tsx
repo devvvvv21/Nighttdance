@@ -158,7 +158,11 @@ export default function Phone({
           role="dialog"
           aria-label="Phone"
           onClick={(e) => e.stopPropagation()}
-          style={{ width: fit.width, height: fit.height }}
+          style={{
+            width: fit.width,
+            height: fit.height,
+            ['--p' as string]: `${fit.width / 100}px`,
+          }}
           className={`absolute bottom-0 left-1/2 -translate-x-1/2 transition-transform duration-500 ease-out [container-type:inline-size] ${
             open ? 'translate-y-0' : 'translate-y-full'
           }`}
@@ -204,17 +208,24 @@ export default function Phone({
               } ${stage === 'lock' ? '' : 'pointer-events-none'}`}
               style={{ transform: stage === 'home' ? 'translateY(-102%)' : `translateY(${-pull}px)` }}
             >
-              <p className="font-serif text-[16cqw] font-light leading-none">{time}</p>
-              <p className="mt-[2cqw] text-[3.4cqw]">
+              <p className="font-serif font-light leading-none" style={{ fontSize: 'calc(var(--p) * 16)' }}>{time}</p>
+              <p style={{ marginTop: 'calc(var(--p) * 2)', fontSize: 'calc(var(--p) * 3.4)' }}>
                 {now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}
               </p>
               {stage === 'lock' && (
                 <button
                   type="button"
                   onClick={unlock}
-                  className="absolute inset-x-0 bottom-[5%] flex flex-col items-center text-[3cqw]"
+                  className="absolute bottom-[5%] left-0 right-0 flex w-full flex-col items-center justify-center text-center"
+                  style={{ fontSize: 'calc(var(--p) * 3)' }}
                 >
-                  <ChevronUp className="h-[7cqw] w-[7cqw]" style={{ animation: 'swipe 1.4s ease-in-out infinite' }} />
+                  <ChevronUp
+                    style={{
+                      width: 'calc(var(--p) * 7)',
+                      height: 'calc(var(--p) * 7)',
+                      animation: 'swipe 1.4s ease-in-out infinite',
+                    }}
+                  />
                   Swipe up
                 </button>
               )}
@@ -226,8 +237,8 @@ export default function Phone({
             >
               {stage === 'boot' && (
                 <p
-                  className="font-serif text-[9cqw] font-light tracking-wide [text-shadow:0_0_12px_#fff3d6,0_0_32px_#f0bd55]"
-                  style={{ animation: 'hello 8s ease-in-out 1.2s both' }}
+                  className="font-serif font-light tracking-wide [text-shadow:0_0_12px_#fff3d6,0_0_32px_#f0bd55]"
+                  style={{ fontSize: 'calc(var(--p) * 9)', animation: 'hello 8s ease-in-out 1.2s both' }}
                 >
                   Welcome
                 </p>
@@ -239,7 +250,10 @@ export default function Phone({
           {stage === 'home' && (music || camera || gallery) && (
             <div className={`pointer-events-none absolute inset-0 ${light ? 'text-neutral-800' : 'text-[#f2f2f5] drop-shadow-[0_0_2px_rgba(0,0,0,0.5)]'}`}>
               {/* the dash does nothing yet */}
-              <span className="pointer-events-none absolute left-[50.27%] top-[86.5%] h-[0.75cqw] w-[21.6%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-current" />
+              <span
+                className="pointer-events-none absolute left-[50.27%] top-[86.5%] w-[21.6%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-current"
+                style={{ height: 'calc(var(--p) * 0.75)' }}
+              />
               <button
                 type="button"
                 aria-label="Back to home screen"
@@ -257,9 +271,10 @@ export default function Phone({
           <span className="pointer-events-none absolute left-[49.4%] top-[9.9%] aspect-square w-[4.2%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#10131f] ring-1 ring-white/20" />
           <span
             aria-hidden={stage !== 'home' || music || camera || gallery}
-            className={`pointer-events-none absolute left-[21%] top-[10.4%] -translate-y-1/2 text-[3.2cqw] font-medium text-white ${
+            className={`pointer-events-none absolute left-[21%] top-[10.4%] -translate-y-1/2 font-medium text-white ${
               stage === 'home' && !music && !camera && !gallery ? 'opacity-100 transition-opacity delay-500 duration-300' : 'opacity-0'
             }`}
+            style={{ fontSize: 'calc(var(--p) * 3.2)' }}
           >
             {time}
           </span>

@@ -64,34 +64,47 @@ export default function GalleryApp({
         <span className="flex aspect-square w-full items-center justify-center rounded-[28%] bg-black shadow-lg">
           <ImageIcon className="h-3/5 w-3/5 text-[#ff8fb6]" strokeWidth={1.7} />
         </span>
-        <span className="mt-[1cqw] text-[2.7cqw] text-white">Gallery</span>
+        <span className="text-white" style={{ marginTop: 'calc(var(--p, 1cqw) * 1)', fontSize: 'calc(var(--p, 1cqw) * 2.7)' }}>Gallery</span>
       </button>
     );
   }
 
   return (
     <div className="absolute inset-0 bg-white text-left">
-      <div className="h-full touch-pan-y overflow-y-auto overscroll-contain px-[4%] pb-[8%] pt-[14%]">
-        <h2 className="text-[6cqw] font-semibold text-neutral-900">Gallery</h2>
+      <div className="h-full touch-pan-y overflow-y-auto overscroll-contain px-[4%] pb-[12%] pt-[14%]">
+        <h2 className="font-semibold text-neutral-900" style={{ fontSize: 'calc(var(--p, 1cqw) * 6)' }}>Gallery</h2>
         {!photos.length && (
-          <p className="mt-[30%] text-center text-[3.2cqw] text-neutral-400">No pictures yet. Take one with Camera.</p>
+          <p className="mt-[30%] text-center text-neutral-400" style={{ fontSize: 'calc(var(--p, 1cqw) * 3.2)' }}>
+            No pictures yet. Take one with Camera.
+          </p>
         )}
         {byMinute(photos).map((group) => {
           const when = new Date(group.minute * 60000);
           return (
-            <section key={group.minute} className="mt-[4cqw]">
-              <h3 className="mb-[1.5cqw] flex items-baseline gap-[2cqw]">
-                <span className="text-[4cqw] font-bold text-neutral-900">
+            <section key={group.minute} style={{ marginTop: 'calc(var(--p, 1cqw) * 4)' }}>
+              <h3 className="flex items-baseline" style={{ marginBottom: 'calc(var(--p, 1cqw) * 1.5)', gap: 'calc(var(--p, 1cqw) * 2)' }}>
+                <span className="font-bold text-neutral-900" style={{ fontSize: 'calc(var(--p, 1cqw) * 4)' }}>
                   {when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}
                 </span>
-                <span className="text-[2.6cqw] text-neutral-400">
+                <span className="text-neutral-400" style={{ fontSize: 'calc(var(--p, 1cqw) * 2.6)' }}>
                   {when.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}
                 </span>
               </h3>
-              <div className="grid grid-cols-3 gap-[0.8cqw]">
+              <div className="grid grid-cols-3" style={{ gap: 'calc(var(--p, 1cqw) * 0.8)' }}>
                 {group.photos.map((p, i) => (
-                  <button key={`${p.at}-${i}`} type="button" aria-label="Open picture" onClick={() => setBig(p.src)}>
-                    <img src={p.src} alt="" className="aspect-[3/4] w-full rounded-[1cqw] object-cover" />
+                  <button
+                    key={`${p.at}-${i}`}
+                    type="button"
+                    aria-label="Open picture"
+                    onClick={() => setBig(p.src)}
+                    className="relative block w-full overflow-hidden bg-neutral-100 p-0"
+                    style={{ paddingBottom: '133.33%', borderRadius: 'calc(var(--p, 1cqw) * 1)' }}
+                  >
+                    <img
+                      src={p.src}
+                      alt=""
+                      className="absolute inset-0 h-full w-full object-cover object-center"
+                    />
                   </button>
                 ))}
               </div>
@@ -105,9 +118,9 @@ export default function GalleryApp({
           type="button"
           aria-label="Close picture"
           onClick={() => setBig('')}
-          className="absolute inset-0 flex items-center justify-center bg-black"
+          className="absolute inset-0 m-0 flex h-full w-full items-center justify-center overflow-hidden bg-black p-0"
         >
-          <img src={big} alt="" className="max-h-full w-full object-contain" />
+          <img src={big} alt="" className="max-h-full max-w-full object-contain" />
         </button>
       )}
     </div>

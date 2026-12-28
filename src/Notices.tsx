@@ -4,13 +4,11 @@ import sakura from './sakura.webp';
 
 export type NoticeKind = 'pc' | 'android-not-phone' | 'browser' | null;
 
-// Google app (GSA) and real Google Chrome pass. Chromium forks like Brave,
-// Opera, Edge, Samsung Internet, Miui, Vivo, Oppo, UC, and in-app WebViews
-// are blocked.
+// Google app (GSA) and Google Chrome pass. Known third-party browsers and
+// in-app WebViews are blocked. Avoids userAgentData.brands quirks on older
+// Android Chrome builds.
 function isGoogleOrChrome(): boolean {
   const ua = navigator.userAgent;
-  const brands: { brand: string }[] =
-    (navigator as Navigator & { userAgentData?: { brands?: { brand: string }[] } }).userAgentData?.brands ?? [];
 
   if (/GSA\//.test(ua)) return true;
   if (
@@ -21,36 +19,42 @@ function isGoogleOrChrome(): boolean {
     return false;
   }
   // iOS Chrome uses CriOS/
-  if (/iPhone|iPad|iPod/.test(ua)) return /CriOS\//.test(ua);
-  if (brands.length > 0) return brands.some((b) => b.brand === 'Google Chrome');
+  if (/iPhone|iPad|iPod/i.test(ua)) return /CriOS\//.test(ua);
   return /Chrome\//.test(ua) && !/Version\/\d/.test(ua);
 }
 
 function detectNotice(): NoticeKind {
   const ua = navigator.userAgent;
   const isAndroid = /Android/i.test(ua);
-  const isIOS = /iPhone|iPod/i.test(ua);
+  const isIPhone = /iPhone|iPod/i.test(ua);
   const isIPad = /iPad/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
-  const isDesktopPointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const hasTouch =
+    navigator.maxTouchPoints > 0 ||
+    window.matchMedia('(pointer: coarse)').matches ||
+    'ontouchstart' in window;
 
   const vw = window.visualViewport?.width || window.innerWidth;
   const vh = window.visualViewport?.height || window.innerHeight;
+  // Use shortestSide so rotating a phone into landscape never triggers tablet/PC blocking.
   const shortestSide = Math.min(vw, vh);
 
-  // Anything non-phone sized (tablets, foldables unfolded, laptops, desktops)
-  const isLargeScreen = shortestSide >= 600 || vw >= 768;
-
-  // Android device that is not a phone (Android tablet, big foldable, etc.)
-  if (isAndroid && (isLargeScreen || !/Mobile/i.test(ua))) {
+  // Android tablet / unfolded foldable / large Android screen
+  if (isAndroid && shortestSide >= 600) {
     return 'android-not-phone';
   }
 
   // PC, Mac, iPad, or any other big screen where phone layout cannot fit
-  if (isIPad || (!isAndroid && !isIOS) || (isDesktopPointer && !isAndroid) || isLargeScreen) {
+  if (isIPad || shortestSide >= 600) {
     return 'pc';
   }
 
-  // Supported phone form factor, now verify Google or Chrome
+  // Small non-touch viewport (e.g. narrow PC browser window)
+  if (!isAndroid && !isIPhone && !hasTouch) {
+    return 'pc';
+  }
+
+  // Supported phone form factor (including Android phones even if Desktop Site
+  // hides "Android" in the UA). Now check for Google app or Chrome.
   if (!isGoogleOrChrome()) {
     return 'browser';
   }
