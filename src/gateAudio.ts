@@ -7,6 +7,7 @@ import windGust from './wind/dragon-studio-wind-gust-386158.mp3';
 import cemeteryWind from './wind/dragon-studio-cemetery-wind-467488.mp3';
 import winterWind from './wind/dragon-studio-winter-wind-402331.mp3';
 import harshWind from './wind/dragon-studio-harsh-wind-515272.mp3';
+import { duckable } from './duck';
 
 // strength: how hard the petals are pushed (0 to 1)
 // volume: evens out the recordings, which are very different in loudness
@@ -66,6 +67,7 @@ const NOTES = [1318.5, 523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 131
 export function createGateAudio() {
   let ctx: AudioContext | null = null;
   let out: GainNode;
+  let ambientOut: GainNode;
   let echo: GainNode;
   let noise: AudioBuffer;
   let koelAt = 0; // when the koel may next call
@@ -182,7 +184,7 @@ export function createGateAudio() {
     side.pan.value = (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.35);
     send.gain.value = 0.6;
     src.connect(gain).connect(side);
-    side.connect(out);
+    side.connect(ambientOut);
     side.connect(send).connect(echo);
     src.start(t, from, length);
     koelGain = gain;
@@ -251,6 +253,7 @@ export function createGateAudio() {
     out.gain.setValueAtTime(0, c.currentTime);
     out.gain.linearRampToValueAtTime(1, c.currentTime + 0.4);
     out.connect(limiter);
+    ambientOut = duckable(c, out);
     echo = c.createGain();
     const room = c.createConvolver();
     room.buffer = makeRoom(c);
@@ -259,7 +262,7 @@ export function createGateAudio() {
     const damp = c.createBiquadFilter();
     damp.type = 'lowpass';
     damp.frequency.value = 2800;
-    echo.connect(damp).connect(room).connect(roomLevel).connect(out);
+    echo.connect(damp).connect(room).connect(roomLevel).connect(ambientOut);
 
     noise = makeNoise(c);
     files.forEach((file, i) => {

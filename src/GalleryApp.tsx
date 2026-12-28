@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { Image as ImageIcon } from 'lucide-react';
 import { usePhotos, type Photo } from './photos';
 
 // pictures taken in the same minute sit together; `photos` is newest first
@@ -16,14 +15,16 @@ function byMinute(photos: Photo[]) {
 
 export default function GalleryApp({
   open, // the phone is out
+  powerOn, // false when the phone is switched off
+  active, // Gallery is the open app
   home, // goes up each time the phone's back arrow is pressed
-  hidden, // another app is on screen
   onShown,
   onLight,
 }: {
   open: boolean;
+  powerOn: boolean;
+  active: boolean;
   home: number;
-  hidden: boolean;
   onShown: (shown: boolean) => void;
   onLight: (light: boolean) => void; // the screen is white right now
 }) {
@@ -33,6 +34,11 @@ export default function GalleryApp({
 
   useEffect(() => onShown(shown), [shown, onShown]);
   useEffect(() => onLight(shown && !big), [shown, big, onLight]);
+
+  useEffect(() => {
+    setShown(active && powerOn);
+    if (!active || !powerOn) setBig('');
+  }, [active, powerOn]);
 
   // the back arrow returns to the home screen (a song carries on playing)
   useEffect(() => {
@@ -50,24 +56,7 @@ export default function GalleryApp({
     return () => window.clearTimeout(id);
   }, [open]);
 
-  if (!shown) {
-    if (hidden) return null;
-    // the Gallery icon on the home screen, beside Camera
-    return (
-      <button
-        type="button"
-        aria-label="Open gallery"
-        onClick={() => setShown(true)}
-        className="absolute flex flex-col items-center active:scale-95"
-        style={{ left: '56.5%', top: '10.7%', width: '17.4%' }}
-      >
-        <span className="flex aspect-square w-full items-center justify-center rounded-[28%] bg-black shadow-lg">
-          <ImageIcon className="h-3/5 w-3/5 text-[#ff8fb6]" strokeWidth={1.7} />
-        </span>
-        <span className="text-white" style={{ marginTop: 'calc(var(--p, 1cqw) * 1)', fontSize: 'calc(var(--p, 1cqw) * 2.7)' }}>Gallery</span>
-      </button>
-    );
-  }
+  if (!shown) return null;
 
   return (
     <div className="absolute inset-0 bg-white text-left">

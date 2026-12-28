@@ -4,6 +4,15 @@
 @tailwind components;
 @tailwind utilities;
 
+html,
+body {
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
 html {
   scroll-behavior: auto;
 }
@@ -12,6 +21,26 @@ body {
   font-family: 'Jost', sans-serif;
   overflow-x: hidden;
   background: #0a1128;
+}
+
+*,
+*::before,
+*::after {
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+img,
+svg,
+canvas,
+video,
+a {
+  -webkit-user-drag: none;
+  user-drag: none;
+  -webkit-touch-callout: none;
 }
 
 .volume-range {

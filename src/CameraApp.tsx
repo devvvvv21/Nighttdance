@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
-import { Camera } from 'lucide-react';
 import { addPhoto } from './photos';
 import { drawScene } from './scene';
 
@@ -12,13 +11,15 @@ const clamp = (v: number) => Math.min(1, Math.max(0, v));
 
 export default function CameraApp({
   open, // the phone is out
+  powerOn, // false when the phone is switched off
+  active, // Camera is the open app
   home, // goes up each time the phone's back arrow is pressed
-  hidden, // another app is on screen
   onShown,
 }: {
   open: boolean;
+  powerOn: boolean;
+  active: boolean;
   home: number;
-  hidden: boolean;
   onShown: (shown: boolean) => void;
 }) {
   const [shown, setShown] = useState(false);
@@ -30,6 +31,11 @@ export default function CameraApp({
   const last = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => onShown(shown), [shown, onShown]);
+
+  useEffect(() => {
+    setShown(active && powerOn);
+    if (!active || !powerOn) setPhoto('');
+  }, [active, powerOn]);
 
   // the back arrow returns to the home screen (a song carries on playing)
   useEffect(() => {
@@ -108,24 +114,7 @@ export default function CameraApp({
     setPhoto(shot);
   };
 
-  if (!shown) {
-    if (hidden) return null;
-    // the Camera icon on the home screen, beside Sakura
-    return (
-      <button
-        type="button"
-        aria-label="Open camera"
-        onClick={() => setShown(true)}
-        className="absolute flex flex-col items-center active:scale-95"
-        style={{ left: '32.5%', top: '10.7%', width: '17.4%' }}
-      >
-        <span className="flex aspect-square w-full items-center justify-center rounded-[28%] bg-black shadow-lg">
-          <Camera className="h-3/5 w-3/5 text-[#ff8fb6]" strokeWidth={1.7} />
-        </span>
-        <span className="mt-[1cqw] text-[2.7cqw] text-white">Camera</span>
-      </button>
-    );
-  }
+  if (!shown) return null;
 
   return (
     <div className="absolute inset-0 bg-black">
@@ -171,7 +160,7 @@ export default function CameraApp({
           aria-label="Take photo"
           onClick={capture}
           className="aspect-square rounded-full bg-white active:scale-90"
-          style={{ width: '15%', border: '0 solid', boxShadow: '0 0 0 1.4cqw #2e2e2e' }}
+          style={{ width: '15%', border: '0 solid', boxShadow: '0 0 0 calc(var(--p, 1cqw) * 1.4) #2e2e2e' }}
         />
       </div>
 
@@ -181,8 +170,8 @@ export default function CameraApp({
             <img
               src={photo}
               alt="Captured photo"
-              className="rounded-[2cqw] border-2 border-white shadow-2xl"
-              style={{ width: '70%', animation: 'develop .35s ease-out both' }}
+              className="border-2 border-white shadow-2xl"
+              style={{ width: '70%', borderRadius: 'calc(var(--p, 1cqw) * 2)', animation: 'develop .35s ease-out both' }}
             />
           </div>
           <div key={photo} className="absolute inset-0 bg-white" style={{ animation: 'flash .35s ease-out both' }} />

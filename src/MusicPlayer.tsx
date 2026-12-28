@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { ChevronUp, Repeat, Shuffle } from 'lucide-react';
 import { setMusicPlaying } from './duck';
 import logo from './sakura-logo.webp';
@@ -10,7 +10,7 @@ import song4 from './song4.webp';
 // Put song1.mp3 ... song4.mp3 next to this file. They are picked up by themselves.
 const audioFiles = import.meta.glob('./song*.mp3', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 
-// ✏️ Songs play in this order (controls: height of the buttons in that picture)
+// Songs play in this order (controls: height of the buttons in that picture)
 const SONGS = [
   { title: 'Dariya', picture: song1, controls: 1296, audio: audioFiles['./song1.mp3'] },
   { title: 'Tu Hai Kahan', picture: song2, controls: 1294, audio: audioFiles['./song2.mp3'] },
@@ -39,13 +39,13 @@ function loadSongs() {
     SONGS.map((s, i) => {
       const picture = new Image();
       picture.src = s.picture;
-      const song = new Audio();
-      song.preload = 'auto';
-      song.src = s.audio;
-      // only the first song is waited for; the rest carry on in the background
       const ready = new Promise((done) => {
-        if (i) return done(null);
+        if (i || !s.audio) return done(null);
+        const song = new Audio();
+        song.preload = 'metadata';
+        song.src = s.audio;
         song.addEventListener('canplay', done, { once: true });
+        song.addEventListener('loadedmetadata', done, { once: true });
         song.addEventListener('error', done, { once: true });
       });
       return Promise.all([picture.decode().catch(() => undefined), ready]);
@@ -53,14 +53,23 @@ function loadSongs() {
   ));
 }
 
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const clock = (s: number) => {
+  const safe = Number.isFinite(s) && s > 0 ? s : 0;
+  return `${Math.floor(safe / 60)}:${String(Math.floor(safe % 60)).padStart(2, '0')}`;
+};
+
+const unit = (n: number) => `calc(var(--p, 1cqw) * ${n})`;
 
 export default function MusicPlayer({
   open, // the phone is out
+  powerOn, // false when the phone is switched off
+  active, // Sakura is the open app
   home, // goes up each time the phone's back arrow is pressed
   onShown,
 }: {
   open: boolean;
+  powerOn: boolean;
+  active: boolean;
   home: number;
   onShown: (shown: boolean) => void;
 }) {
@@ -71,12 +80,42 @@ export default function MusicPlayer({
   const [playing, setPlaying] = useState(false); // opens paused
   const [time, setTime] = useState(0);
   const [length, setLength] = useState(0);
+  const [seeking, setSeeking] = useState(false);
   // what happens when a song ends: only one of the two can be on, or neither
   const [mode, setMode] = useState<'autoplay' | 'loop' | 'off'>('autoplay');
   const audio = useRef<HTMLAudioElement>(null);
+  const seekBarRef = useRef<HTMLDivElement>(null);
+  const draggingSeek = useRef(false);
   const song = SONGS[index];
 
   useEffect(() => onShown(shown), [shown, onShown]);
+
+  // open or close when controlled by the Phone launcher
+  useEffect(() => {
+    if (!powerOn) {
+      setPlaying(false);
+      setShown(false);
+      setMenu(false);
+      setLoading(false);
+      setTime(0);
+      if (audio.current) {
+        audio.current.pause();
+        try {
+          audio.current.currentTime = 0;
+        } catch {
+          // ignore if media isn't seekable yet
+        }
+      }
+      return;
+    }
+    if (active) {
+      setLoading(true);
+      setShown(true);
+    } else {
+      setShown(false);
+      setMenu(false);
+    }
+  }, [active, powerOn]);
 
   // the back arrow returns to the home screen (a song carries on playing)
   useEffect(() => {
@@ -106,44 +145,112 @@ export default function MusicPlayer({
       gone = true;
     };
   }, [shown]);
+
   // the sky page's own sounds stay quiet while a song plays
   useEffect(() => setMusicPlaying(playing), [playing]);
 
+  const syncDuration = useCallback((el?: HTMLAudioElement | null) => {
+    const a = el ?? audio.current;
+    if (!a) return;
+    if (Number.isFinite(a.duration) && a.duration > 0) {
+      setLength(a.duration);
+    }
+  }, []);
+
   useEffect(() => {
-    const a = audio.current!;
-    if (playing && song.audio) a.play().catch(() => setPlaying(false));
-    else a.pause();
-  }, [playing, song]);
+    const a = audio.current;
+    if (!a) return;
+    if (a.readyState >= 1) syncDuration(a);
+    if (playing && powerOn && song.audio) {
+      a.play().catch(() => setPlaying(false));
+    } else {
+      a.pause();
+    }
+  }, [playing, powerOn, song, syncDuration]);
+
+  // Keep the progress bar moving smoothly even on browsers that throttle timeupdate
+  useEffect(() => {
+    if (!playing || seeking) return;
+    const id = window.setInterval(() => {
+      const a = audio.current;
+      if (!a) return;
+      syncDuration(a);
+      setTime(a.currentTime);
+    }, 100);
+    return () => window.clearInterval(id);
+  }, [playing, seeking, syncDuration]);
 
   const go = (step: number) => {
     setTime(0);
     setLength(0);
     setIndex((i) => (i + step + SONGS.length) % SONGS.length);
   };
+
   // when a song finishes: repeat it, go to the next one, or stop
   const ended = () => {
     if (mode === 'loop') {
-      audio.current!.currentTime = 0;
-      audio.current!.play().catch(() => setPlaying(false));
+      const a = audio.current;
+      if (!a) return;
+      a.currentTime = 0;
+      a.play().catch(() => setPlaying(false));
     } else if (mode === 'autoplay') go(1);
     else setPlaying(false);
   };
+
   const toggles = [
     { name: 'Autoplay', value: 'autoplay' as const, Icon: Shuffle, x: 79 },
     { name: 'Loop', value: 'loop' as const, Icon: Repeat, x: 719 },
   ];
+
   // one tap starts the song again; a second tap within 3 seconds goes back a song
   const lastPrevious = useRef(0);
   const previous = () => {
     const now = Date.now();
     if (now - lastPrevious.current <= 3000) go(-1);
     else {
-      audio.current!.currentTime = 0;
+      if (audio.current) audio.current.currentTime = 0;
       setTime(0);
     }
     lastPrevious.current = now;
   };
-  const done = length ? (time / length) * 100 : 0;
+
+  const seekToClientX = (clientX: number) => {
+    const bar = seekBarRef.current;
+    const a = audio.current;
+    if (!bar || !a) return;
+    const total = Number.isFinite(a.duration) && a.duration > 0 ? a.duration : length;
+    if (!total) return;
+    const rect = bar.getBoundingClientRect();
+    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    const next = ratio * total;
+    a.currentTime = next;
+    setLength(total);
+    setTime(next);
+  };
+
+  const handleSeekDown = (e: PointerEvent<HTMLDivElement>) => {
+    draggingSeek.current = true;
+    setSeeking(true);
+    e.currentTarget.setPointerCapture(e.pointerId);
+    seekToClientX(e.clientX);
+  };
+
+  const handleSeekMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (!draggingSeek.current) return;
+    seekToClientX(e.clientX);
+  };
+
+  const handleSeekUp = (e: PointerEvent<HTMLDivElement>) => {
+    if (!draggingSeek.current) return;
+    seekToClientX(e.clientX);
+    draggingSeek.current = false;
+    setSeeking(false);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+  };
+
+  const done = length > 0 ? Math.min(100, Math.max(0, (time / length) * 100)) : 0;
 
   return (
     <>
@@ -151,54 +258,94 @@ export default function MusicPlayer({
         ref={audio}
         src={song.audio}
         preload="metadata"
-        onLoadedMetadata={(e) => setLength(e.currentTarget.duration)}
-        onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
-        onEnded={ended}
-      />
-
-      {/* the Sakura icon on the home screen */}
-      <button
-        type="button"
-        aria-label="Open Sakura music"
-        onClick={() => {
-          setLoading(true);
-          setShown(true);
+        onLoadedMetadata={(e) => syncDuration(e.currentTarget)}
+        onDurationChange={(e) => syncDuration(e.currentTarget)}
+        onCanPlay={(e) => syncDuration(e.currentTarget)}
+        onPlay={(e) => syncDuration(e.currentTarget)}
+        onTimeUpdate={(e) => {
+          syncDuration(e.currentTarget);
+          if (!draggingSeek.current) setTime(e.currentTarget.currentTime);
         }}
-        className="absolute left-[5%] top-[9.5%] h-[12%] w-[23%]"
+        onEnded={ended}
       />
 
       {shown && (
         <div className="absolute inset-0 overflow-hidden">
-          <style>{`
-            .song-seek { -webkit-appearance: none; appearance: none; background: transparent; cursor: pointer; touch-action: none }
-            .song-seek::-webkit-slider-runnable-track { height: 1cqw; border-radius: 1cqw; background: linear-gradient(to right, #ff5fa2 var(--done), rgba(255,255,255,.4) var(--done)) }
-            .song-seek::-webkit-slider-thumb { -webkit-appearance: none; width: 3.4cqw; height: 3.4cqw; margin-top: -1.2cqw; border-radius: 50%; background: #fff; box-shadow: 0 0 1cqw rgba(0,0,0,.35) }
-            .song-seek::-moz-range-track { height: 1cqw; border-radius: 1cqw; background: linear-gradient(to right, #ff5fa2 var(--done), rgba(255,255,255,.4) var(--done)) }
-            .song-seek::-moz-range-thumb { width: 3.4cqw; height: 3.4cqw; border: 0; border-radius: 50%; background: #fff }
-          `}</style>
           {/* a touch wider than the screen, so the picture fills it without cutting the title */}
           <div className="absolute left-[-2.5%] top-0 h-full w-[105%]">
             <img src={song.picture} alt={song.title} className="h-full w-full select-none" draggable={false} />
 
             <button type="button" aria-label="Song list" onClick={() => setMenu(true)} style={spot(66, 86, 110, 100)} />
 
-            <input
-              type="range"
+            {/* Custom seek bar built with standard divs + var(--p) so it renders and scrubs reliably on all devices */}
+            <div
+              ref={seekBarRef}
+              role="slider"
+              tabIndex={0}
               aria-label="Song position"
-              min={0}
-              max={length || 1}
-              step="any"
-              value={time}
-              onChange={(e) => {
-                if (!length) return;
-                audio.current!.currentTime = Number(e.target.value);
-                setTime(Number(e.target.value));
+              aria-valuemin={0}
+              aria-valuemax={Math.round(length || 0)}
+              aria-valuenow={Math.round(time)}
+              onPointerDown={handleSeekDown}
+              onPointerMove={handleSeekMove}
+              onPointerUp={handleSeekUp}
+              onPointerCancel={handleSeekUp}
+              onKeyDown={(e) => {
+                const a = audio.current;
+                if (!a || !length) return;
+                if (e.key === 'ArrowRight') {
+                  const next = Math.min(length, time + 5);
+                  a.currentTime = next;
+                  setTime(next);
+                } else if (e.key === 'ArrowLeft') {
+                  const next = Math.max(0, time - 5);
+                  a.currentTime = next;
+                  setTime(next);
+                }
               }}
-              className="song-seek"
-              style={{ ...spot(398, 1198, 690, 64), margin: 0, '--done': `${done}%` } as CSSProperties}
-            />
-            <span className="absolute left-[6.5%] top-[79.2%] text-[2.6cqw] text-white/85">{clock(time)}</span>
-            <span className="absolute right-[6.5%] top-[79.2%] text-[2.6cqw] text-white/85">{length ? clock(length) : '--:--'}</span>
+              className="flex cursor-pointer touch-none items-center"
+              style={spot(398, 1198, 690, 64)}
+            >
+              <div
+                className="relative w-full"
+                style={{
+                  height: unit(1.05),
+                  borderRadius: unit(1.05),
+                  backgroundColor: 'rgba(255, 255, 255, 0.4)',
+                }}
+              >
+                <div
+                  className="absolute inset-y-0 left-0"
+                  style={{
+                    width: `${done}%`,
+                    borderRadius: unit(1.05),
+                    backgroundColor: '#ff5fa2',
+                  }}
+                />
+                <div
+                  className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white"
+                  style={{
+                    left: `${done}%`,
+                    width: unit(3.4),
+                    height: unit(3.4),
+                    boxShadow: `0 0 ${unit(1.1)} rgba(0, 0, 0, 0.35)`,
+                  }}
+                />
+              </div>
+            </div>
+
+            <span
+              className="pointer-events-none absolute left-[6.5%] top-[79.2%] text-white/85"
+              style={{ fontSize: unit(2.6) }}
+            >
+              {clock(time)}
+            </span>
+            <span
+              className="pointer-events-none absolute right-[6.5%] top-[79.2%] text-white/85"
+              style={{ fontSize: unit(2.6) }}
+            >
+              {length > 0 ? clock(length) : '--:--'}
+            </span>
 
             {toggles.map(({ name, value, Icon, x }) => {
               const on = mode === value;
@@ -213,7 +360,10 @@ export default function MusicPlayer({
                   className={`flex items-center justify-center active:scale-90 ${on ? 'text-[#ff5fa2]' : 'text-white'}`}
                 >
                   <Icon className="h-auto w-1/2" strokeWidth={2.2} />
-                  <span className="absolute top-[88%] text-center text-[2.3cqw] font-medium leading-tight">
+                  <span
+                    className="absolute top-[88%] text-center font-medium leading-tight"
+                    style={{ fontSize: unit(2.3) }}
+                  >
                     {name}
                     <br />
                     {on ? 'On' : 'Off'}
@@ -239,13 +389,14 @@ export default function MusicPlayer({
 
           {menu && (
             <div className="absolute inset-0 overflow-hidden bg-[#2b2350]">
-              <img src={song.picture} alt="" className="absolute inset-0 h-full w-full scale-125 object-cover blur-2xl brightness-[.45]" />
+              <img src={song.picture} alt="" className="absolute inset-0 h-full w-full scale-125 object-cover blur-2xl brightness-[.45]" draggable={false} />
               <ul className="absolute inset-x-[9%] top-[17%]">
                 {SONGS.map((s, i) => (
                   <li
                     key={s.title}
                     aria-current={i === index}
-                    className={`border-b border-white/15 py-[4.5cqw] text-[4.4cqw] font-semibold ${i === index ? 'text-[#ff5fa2]' : 'text-white'}`}
+                    className={`border-b border-white/15 font-semibold ${i === index ? 'text-[#ff5fa2]' : 'text-white'}`}
+                    style={{ paddingBlock: unit(4.5), fontSize: unit(4.4) }}
                   >
                     {s.title}
                   </li>
@@ -260,7 +411,7 @@ export default function MusicPlayer({
                   style={spot(66, 86, 110, 100)}
                   className="flex items-center justify-center text-white"
                 >
-                  <ChevronUp className="h-[7cqw] w-[7cqw]" />
+                  <ChevronUp style={{ width: unit(7), height: unit(7) }} />
                 </button>
               </div>
             </div>

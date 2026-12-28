@@ -411,8 +411,8 @@ export default function PinGate({
     sound.wind(level === 4);
   }, [level, sound]);
 
-  // birds sing from 2x onwards and stop at 1x
-  useEffect(() => sound.birds(level > 1), [level, sound]);
+  // birds sing once the user interacts with the looking glass or the phone
+  useEffect(() => sound.birds(level > 1 || phoneTaken), [level, phoneTaken, sound]);
 
   const go = useCallback(
     (next: number) => {
@@ -543,7 +543,16 @@ export default function PinGate({
         />
       </div>
       {painted && visited && <Blossoms gustRef={gustRef} sound={sound} active={underTree} />}
-      <Journey level={level} onLook={() => go(2)} onPhone={onPhone} phoneTaken={phoneTaken} />
+      <Journey
+        level={level}
+        onLook={() => go(2)}
+        onPhone={() => {
+          sound.wake();
+          sound.birds(true);
+          onPhone();
+        }}
+        phoneTaken={phoneTaken}
+      />
       {opened && state !== 'open' && (
         <ZoomSlider level={level} ready={ready} onStep={go} />
       )}
