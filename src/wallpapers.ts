@@ -141,7 +141,7 @@ export const WALLPAPERS: WallpaperCollection[] = [
   },
 ];
 
-const KEY = 'sakura-wallpaper';
+const KEY = 'sakura-wallpaper-v2';
 
 const isWallpaperId = (value: unknown): value is WallpaperId =>
   WALLPAPERS.some((w) => w.id === value);

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { Eye, PersonStanding, User } from 'lucide-react';
-import benchPov from './bench-pov.png';
-import benchBack from './bench-back.png';
+import benchPov from './bench-pov.webp';
+import benchBack from './bench-back.webp';
 
 const SCENE_W = 941;
 const SCENE_H = 1672;
@@ -175,13 +175,14 @@ export default function BenchView({
         }
       `}</style>
 
-      {/* Lossless original PNGs framed seamlessly with zero re-encoding */}
+      {/* Optimized WebP scenes framed seamlessly for instant decode on all phones */}
       <div style={frame} className="overflow-hidden">
         <img
           src={benchPov}
           data-shot={!backView ? '' : undefined}
           alt="Looking out over the valley from the bench at sunset"
           draggable={false}
+          decoding="sync"
           className={`absolute inset-0 h-full w-full select-none object-cover transition-opacity duration-1000 ease-in-out ${
             backView ? 'opacity-0' : 'opacity-100'
           }`}
@@ -191,6 +192,7 @@ export default function BenchView({
           data-shot={backView ? '' : undefined}
           alt="Back view sitting on the bench facing the sunset"
           draggable={false}
+          decoding="sync"
           className={`absolute inset-0 h-full w-full select-none object-cover transition-opacity duration-1000 ease-in-out ${
             backView ? 'opacity-100' : 'opacity-0'
           }`}

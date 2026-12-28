@@ -5,8 +5,8 @@ import lookoutPhone from './lookout-phone.webp';
 import lookoutEmpty from './lookout-empty.webp';
 import viewFar from './view-far.webp';
 import viewNear from './view-near.webp';
-import benchPov from './bench-pov.png';
-import benchBack from './bench-back.png';
+import benchPov from './bench-pov.webp';
+import benchBack from './bench-back.webp';
 import phoneImg from './phone.webp';
 import sideButton from './side-button.webp';
 import sakuraLogo from './sakura-logo.webp';
@@ -217,10 +217,11 @@ export default function LoadingCurtain({
   if (gone) return null;
 
   const pct = Math.round(progress * 100);
+  const easedDragY = dragY > 0 ? Math.pow(dragY, 0.94) * 1.25 : 0;
   const transform = lifting
     ? 'translate3d(0, -104%, 0)'
-    : dragY > 0
-      ? `translate3d(0, ${-dragY}px, 0)`
+    : easedDragY > 0
+      ? `translate3d(0, ${-easedDragY}px, 0)`
       : 'translate3d(0, 0, 0)';
 
   return (
@@ -235,7 +236,11 @@ export default function LoadingCurtain({
       className="fixed inset-0 z-[90] flex touch-none select-none flex-col items-center justify-center overflow-hidden bg-black text-[#fff3f6]"
       style={{
         transform,
-        transition: dragging ? 'none' : 'transform 1550ms cubic-bezier(0.22, 1, 0.36, 1)',
+        transition: dragging
+          ? 'none'
+          : lifting
+            ? 'transform 1450ms cubic-bezier(0.55, 0.02, 0.14, 1)'
+            : 'transform 520ms cubic-bezier(0.22, 1, 0.36, 1)',
         willChange: 'transform',
       }}
     >
