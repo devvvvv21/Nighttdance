@@ -19,17 +19,20 @@ export default function GalleryApp({
   home, // goes up each time the phone's back arrow is pressed
   hidden, // another app is on screen
   onShown,
+  onLight,
 }: {
   open: boolean;
   home: number;
   hidden: boolean;
   onShown: (shown: boolean) => void;
+  onLight: (light: boolean) => void; // the screen is white right now
 }) {
   const [shown, setShown] = useState(false);
   const [big, setBig] = useState(''); // the picture being looked at
   const photos = usePhotos();
 
   useEffect(() => onShown(shown), [shown, onShown]);
+  useEffect(() => onLight(shown && !big), [shown, big, onLight]);
 
   // the back arrow returns to the home screen (a song carries on playing)
   useEffect(() => {
@@ -58,8 +61,8 @@ export default function GalleryApp({
         className="absolute flex flex-col items-center active:scale-95"
         style={{ left: '56.5%', top: '10.7%', width: '17.4%' }}
       >
-        <span className="flex aspect-square w-full items-center justify-center rounded-[28%] bg-white shadow-lg">
-          <ImageIcon className="h-3/5 w-3/5 text-[#ec6a9b]" strokeWidth={1.7} />
+        <span className="flex aspect-square w-full items-center justify-center rounded-[28%] bg-black shadow-lg">
+          <ImageIcon className="h-3/5 w-3/5 text-[#ff8fb6]" strokeWidth={1.7} />
         </span>
         <span className="mt-[1cqw] text-[2.7cqw] text-white">Gallery</span>
       </button>
