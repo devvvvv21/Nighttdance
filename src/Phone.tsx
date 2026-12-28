@@ -535,13 +535,21 @@ export default function Phone({
               onPointerUp={release}
               onPointerCancel={release}
               className={`absolute inset-0 overflow-hidden bg-black pt-[13%] text-center ${
-                from.current === null && (stage === 'lock' || stage === 'home')
-                  ? 'transition-transform duration-700 ease-out'
-                  : ''
-              } ${stage === 'lock' ? '' : 'pointer-events-none'}`}
+                stage === 'lock' ? '' : 'pointer-events-none'
+              }`}
               style={{
-                transform: stage === 'home' ? 'translateY(-102%)' : `translateY(${-pull}px)`,
+                transform:
+                  stage === 'home'
+                    ? 'translate3d(0, -102%, 0)'
+                    : `translate3d(0, ${-Math.pow(pull, 0.96) * 1.12}px, 0)`,
                 opacity: stage === 'lock' || stage === 'home' ? 1 : 0,
+                transition:
+                  from.current === null && (stage === 'lock' || stage === 'home')
+                    ? stage === 'home'
+                      ? 'transform 680ms cubic-bezier(0.32, 0.72, 0, 1)'
+                      : 'transform 460ms cubic-bezier(0.22, 1, 0.36, 1)'
+                    : 'none',
+                willChange: 'transform',
               }}
             >
               <img
@@ -685,15 +693,15 @@ export default function Phone({
                       />
                     </span>
                     <p
-                      className="font-light tracking-[0.18em] text-white/95"
+                      className="whitespace-nowrap font-light tracking-[0.14em] text-white/95"
                       style={{
                         fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
-                        fontSize: 'calc(var(--p) * 4.4)',
+                        fontSize: 'calc(var(--p) * 3.7)',
                         textShadow: '0 0 16px rgba(255, 255, 255, 0.32)',
                         animation: 'goodbyeFade 1.3s ease-in-out both',
                       }}
                     >
-                      Goodbye
+                      Shutting Down
                     </p>
                   </div>
                   <span
