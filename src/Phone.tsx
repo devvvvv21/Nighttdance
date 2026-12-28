@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
-import { Camera, ChevronUp, Image as ImageIcon, Smartphone, Sparkles, Wallpaper } from 'lucide-react';
+import { ChevronUp, Smartphone, Sparkles } from 'lucide-react';
 import phoneImg from './phone.webp';
 import sideButton from './side-button.webp';
 import sakuraLogo from './sakura-logo.webp';
@@ -9,6 +9,7 @@ import CameraApp from './CameraApp';
 import GalleryApp from './GalleryApp';
 import WallpapersApp from './WallpapersApp';
 import EnhanceApp from './EnhanceApp';
+import { ThemedAppIcon, type HomeAppId } from './HomeIcons';
 import { cancelEnhance, etaText, useEnhanceJob } from './upscaler/job';
 import { useWallpaper } from './wallpapers';
 
@@ -16,7 +17,7 @@ const BOOT = 9500; // ms from pressing the side button to the lock screen
 const SHUTDOWN = 1600; // ms for the screen-off animation
 
 type PhoneStage = 'off' | 'boot' | 'lock' | 'home' | 'shutdown';
-type AppId = 'music' | 'camera' | 'gallery' | 'wallpapers' | 'enhance';
+type AppId = HomeAppId;
 
 // fetch and unpack the pictures before anyone asks for the phone
 const preload = new Image();
@@ -114,6 +115,7 @@ export default function Phone({
   const onHint = useRef(false); // the finger went down on "Swipe up"
   const [pressed, setPressed] = useState(false); // the side button, pushed in
   const pressTimer = useRef<number | null>(null);
+  const pressBusy = useRef(false);
 
   // bottom home-bar drag state (click or drag to put the phone down)
   const [barDrag, setBarDrag] = useState(0);
@@ -148,7 +150,10 @@ export default function Phone({
   const homeLight = stage === 'home' && !anyApp && wallpaper.home.light;
 
   const pressSide = () => {
-    if (stage === 'shutdown') return;
+    // Ignore presses while the button is already animating or while booting / shutting down
+    // so rapid double-clicks can never trigger "Goodbye" before the phone finishes turning on.
+    if (pressBusy.current || stage === 'boot' || stage === 'shutdown') return;
+    pressBusy.current = true;
     if (pressTimer.current) window.clearTimeout(pressTimer.current);
     setPressed(true);
     playSideClick();
@@ -158,17 +163,19 @@ export default function Phone({
       playPowerOn(0.22 + 2.2);
       pressTimer.current = window.setTimeout(() => {
         setPressed(false);
+        pressBusy.current = false;
         setStage('boot');
       }, 220);
       return;
     }
 
-    // switching off from boot, lock, or home
+    // switching off only when fully on (lock or home)
     if (jobRunning) cancelEnhance();
     cancelPowerOn();
     playPowerOff();
     pressTimer.current = window.setTimeout(() => {
       setPressed(false);
+      pressBusy.current = false;
       setActiveApp(null);
       setPull(0);
       setStage('shutdown');
@@ -279,17 +286,95 @@ export default function Phone({
   return (
     <>
       <style>{`
-        @keyframes hello { 0% { opacity: 0; transform: scale(.94) } 30%, 78% { opacity: 1; transform: none } 100% { opacity: 0 } }
-        @keyframes goodbye { 0% { opacity: 0; transform: scale(.98) } 25%, 65% { opacity: 1; transform: none } 100% { opacity: 0; transform: scale(.92) } }
+        @keyframes helloWhite {
+          0% {
+            opacity: 0;
+            transform: scale(0.95);
+            text-shadow: 0 0 8px rgba(255, 255, 255, 0.35), 0 0 20px rgba(255, 255, 255, 0.12);
+          }
+          24% {
+            opacity: 1;
+            transform: scale(0.99);
+            text-shadow: 0 0 12px rgba(255, 255, 255, 0.72), 0 0 30px rgba(255, 255, 255, 0.35);
+          }
+          55% {
+            opacity: 1;
+            transform: scale(1.015);
+            text-shadow: 0 0 18px rgba(255, 255, 255, 0.92), 0 0 44px rgba(255, 255, 255, 0.52), 0 0 78px rgba(255, 255, 255, 0.24);
+          }
+          78% {
+            opacity: 1;
+            transform: scale(1.03);
+            text-shadow: 0 0 22px rgba(255, 255, 255, 1), 0 0 54px rgba(255, 255, 255, 0.62), 0 0 96px rgba(255, 255, 255, 0.3);
+          }
+          100% {
+            opacity: 0;
+            transform: scale(1.05);
+            text-shadow: 0 0 26px rgba(255, 255, 255, 0.8), 0 0 64px rgba(255, 255, 255, 0.35);
+          }
+        }
+        @keyframes welcomeAura {
+          0% {
+            opacity: 0;
+            transform: scale(0.55);
+          }
+          28% {
+            opacity: 0.42;
+            transform: scale(0.88);
+          }
+          62% {
+            opacity: 0.72;
+            transform: scale(1.22);
+          }
+          82% {
+            opacity: 0.85;
+            transform: scale(1.42);
+          }
+          100% {
+            opacity: 0;
+            transform: scale(1.62);
+          }
+        }
+        @keyframes goodbyeFade {
+          0% {
+            opacity: 0;
+            transform: translateY(6px) scale(0.97);
+            filter: blur(2px);
+          }
+          24%, 64% {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+            filter: blur(0);
+          }
+          100% {
+            opacity: 0;
+            transform: translateY(-4px) scale(0.96);
+            filter: blur(3px);
+          }
+        }
+        @keyframes goodbyeRing {
+          0% {
+            opacity: 0;
+            transform: scale(0.82);
+          }
+          30%, 60% {
+            opacity: 0.55;
+            transform: scale(1);
+          }
+          100% {
+            opacity: 0;
+            transform: scale(1.18);
+          }
+        }
         @keyframes screenOffLine {
-          0% { opacity: 0; transform: scaleX(1) scaleY(1); }
-          25% { opacity: 0.9; transform: scaleX(0.92) scaleY(1); }
-          70% { opacity: 0.85; transform: scaleX(0.18) scaleY(0.8); }
-          100% { opacity: 0; transform: scaleX(0) scaleY(0.4); }
+          0% { opacity: 0; transform: translate(-50%, -50%) scaleX(1) scaleY(1); }
+          25% { opacity: 0.92; transform: translate(-50%, -50%) scaleX(0.9) scaleY(1); }
+          70% { opacity: 0.85; transform: translate(-50%, -50%) scaleX(0.14) scaleY(0.85); }
+          100% { opacity: 0; transform: translate(-50%, -50%) scaleX(0) scaleY(0.35); }
         }
         @keyframes screenOffCollapse {
           0% { opacity: 0; }
-          22% { opacity: 1; }
+          20% { opacity: 1; }
           100% { opacity: 1; }
         }
         @keyframes swipe { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-35%) } }
@@ -371,34 +456,17 @@ export default function Phone({
                     onClick={() => setActiveApp(app.id)}
                     className="flex flex-col items-center text-center transition-transform duration-150 active:scale-95"
                   >
-                    <span className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-[26%] bg-black shadow-lg">
-                      {app.id === 'music' ? (
-                        <img
-                          src={sakuraLogo}
-                          alt=""
-                          draggable={false}
-                          className="h-full w-full select-none object-cover"
-                        />
-                      ) : app.id === 'camera' ? (
-                        <Camera className="h-[58%] w-[58%] text-[#ff8fb6]" strokeWidth={1.7} />
-                      ) : app.id === 'gallery' ? (
-                        <ImageIcon className="h-[58%] w-[58%] text-[#ff8fb6]" strokeWidth={1.7} />
-                      ) : app.id === 'wallpapers' ? (
-                        <Wallpaper className="h-[58%] w-[58%] text-[#ff8fb6]" strokeWidth={1.7} />
-                      ) : (
-                        <Sparkles className="h-[58%] w-[58%] text-[#ff8fb6]" strokeWidth={1.7} />
-                      )}
-                    </span>
+                    <ThemedAppIcon appId={app.id} themeId={wallpaper.id} />
                     <span
                       className={`block w-full truncate font-medium leading-tight ${
                         homeLight
                           ? 'text-neutral-900 [text-shadow:0_0_6px_rgba(255,255,255,0.92),0_1px_2px_rgba(255,255,255,0.9)]'
-                          : 'text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.6)]'
+                          : 'text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.65)]'
                       }`}
                       style={{
-                        fontFamily: "'Jost', sans-serif",
-                        marginTop: 'calc(var(--p, 1cqw) * 1.1)',
-                        fontSize: 'calc(var(--p, 1cqw) * 2.55)',
+                        fontFamily: "'Inter', 'Jost', sans-serif",
+                        marginTop: 'calc(var(--p, 1cqw) * 1.15)',
+                        fontSize: 'calc(var(--p, 1cqw) * 2.45)',
                       }}
                     >
                       {app.label}
@@ -491,16 +559,23 @@ export default function Phone({
               )}
               <div className="relative z-10 text-white">
                 <p
-                  className="font-serif font-light leading-none [text-shadow:0_2px_18px_rgba(0,0,0,0.42)]"
-                  style={{ fontSize: 'calc(var(--p) * 16)' }}
-                >
-                  {time}
-                </p>
-                <p
-                  className="[text-shadow:0_1px_8px_rgba(0,0,0,0.48)]"
-                  style={{ marginTop: 'calc(var(--p) * 1.8)', fontSize: 'calc(var(--p) * 3.4)' }}
+                  className="font-medium tracking-[0.02em] text-white/92 [text-shadow:0_1px_10px_rgba(0,0,0,0.45)]"
+                  style={{
+                    fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+                    fontSize: 'calc(var(--p) * 3.15)',
+                    marginBottom: 'calc(var(--p) * 0.9)',
+                  }}
                 >
                   {dateLabel}
+                </p>
+                <p
+                  className="font-semibold leading-[0.95] tabular-nums tracking-[-0.045em] text-white/95 [text-shadow:0_4px_24px_rgba(0,0,0,0.38)]"
+                  style={{
+                    fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+                    fontSize: 'calc(var(--p) * 15.8)',
+                  }}
+                >
+                  {time}
                 </p>
               </div>
               {stage === 'lock' && (
@@ -545,7 +620,7 @@ export default function Phone({
 
             {/* Power off / boot / shutdown overlay */}
             <div
-              className={`absolute inset-0 flex items-center justify-center bg-[#050506] transition-opacity ${
+              className={`absolute inset-0 flex items-center justify-center overflow-hidden bg-[#040406] transition-opacity ${
                 stage === 'shutdown'
                   ? 'duration-500 opacity-100'
                   : stage === 'off' || stage === 'boot'
@@ -555,26 +630,77 @@ export default function Phone({
               style={stage === 'shutdown' ? { animation: 'screenOffCollapse 1.6s ease-out both' } : undefined}
             >
               {stage === 'boot' && (
-                <p
-                  className="font-serif font-light tracking-wide [text-shadow:0_0_12px_#fff3d6,0_0_32px_#f0bd55]"
-                  style={{ fontSize: 'calc(var(--p) * 9)', animation: 'hello 8s ease-in-out 1.2s both' }}
-                >
-                  Welcome
-                </p>
+                <>
+                  {/* Expanding luminous white aura spreading slowly behind Welcome */}
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-1/2 top-1/2 h-[70%] w-[115%] -translate-x-1/2 -translate-y-1/2 rounded-full"
+                    style={{
+                      background:
+                        'radial-gradient(circle, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0.14) 30%, rgba(255,255,255,0.04) 54%, rgba(255,255,255,0) 74%)',
+                      filter: 'blur(18px)',
+                      animation: 'welcomeAura 8s ease-out 1.2s both',
+                    }}
+                  />
+                  <p
+                    className="relative font-serif font-light tracking-[0.06em] text-white"
+                    style={{
+                      fontSize: 'calc(var(--p) * 9.2)',
+                      animation: 'helloWhite 8s ease-in-out 1.2s both',
+                    }}
+                  >
+                    Welcome
+                  </p>
+                </>
               )}
               {stage === 'shutdown' && (
                 <>
-                  <p
-                    className="font-serif font-light tracking-wide [text-shadow:0_0_12px_#fff3d6,0_0_28px_#f0bd55]"
-                    style={{ fontSize: 'calc(var(--p) * 8.2)', animation: 'goodbye 1.35s ease-in-out both' }}
-                  >
-                    Goodbye
-                  </p>
+                  {/* Soft cool-white obsidian ambient vignette */}
                   <span
-                    className="pointer-events-none absolute left-1/2 top-1/2 w-[92%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-r from-transparent via-[#fff6e0] to-transparent"
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0"
                     style={{
-                      height: 'calc(var(--p) * 0.55)',
-                      boxShadow: '0 0 14px rgba(255, 240, 200, 0.85)',
+                      background:
+                        'radial-gradient(circle at 50% 48%, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.02) 38%, rgba(0,0,0,0) 70%)',
+                    }}
+                  />
+                  <div className="relative flex flex-col items-center">
+                    <span
+                      aria-hidden="true"
+                      className="mb-3 flex items-center justify-center rounded-full border border-white/35"
+                      style={{
+                        width: 'calc(var(--p) * 6.8)',
+                        height: 'calc(var(--p) * 6.8)',
+                        boxShadow: '0 0 18px rgba(255, 255, 255, 0.18)',
+                        animation: 'goodbyeRing 1.3s ease-in-out both',
+                      }}
+                    >
+                      <span
+                        className="rounded-full bg-white/85"
+                        style={{
+                          width: 'calc(var(--p) * 1.4)',
+                          height: 'calc(var(--p) * 1.4)',
+                          boxShadow: '0 0 10px rgba(255, 255, 255, 0.8)',
+                        }}
+                      />
+                    </span>
+                    <p
+                      className="font-light tracking-[0.18em] text-white/95"
+                      style={{
+                        fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+                        fontSize: 'calc(var(--p) * 4.4)',
+                        textShadow: '0 0 16px rgba(255, 255, 255, 0.32)',
+                        animation: 'goodbyeFade 1.3s ease-in-out both',
+                      }}
+                    >
+                      Goodbye
+                    </p>
+                  </div>
+                  <span
+                    className="pointer-events-none absolute left-1/2 top-1/2 w-[90%] rounded-full bg-gradient-to-r from-transparent via-white to-transparent"
+                    style={{
+                      height: 'calc(var(--p) * 0.42)',
+                      boxShadow: '0 0 14px rgba(255, 255, 255, 0.78)',
                       animation: 'screenOffLine 0.7s ease-in 0.88s both',
                     }}
                   />
@@ -682,7 +808,16 @@ export default function Phone({
           </span>
           <button
             type="button"
-            aria-label={stage === 'off' ? 'Switch on' : 'Switch off'}
+            aria-label={
+              stage === 'off'
+                ? 'Switch on'
+                : stage === 'boot'
+                  ? 'Starting up'
+                  : stage === 'shutdown'
+                    ? 'Switching off'
+                    : 'Switch off'
+            }
+            disabled={stage === 'boot' || stage === 'shutdown'}
             onClick={pressSide}
             className="absolute left-[81.6%] top-[28%] h-[9%] w-[9%]"
           />
