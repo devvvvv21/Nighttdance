@@ -4,6 +4,7 @@ import chimeFile from './sounds/power-on.mp3';
 const chimeBytes = fetch(chimeFile)
   .then((r) => r.arrayBuffer())
   .catch(() => null);
+export const chimeReady: Promise<void> = chimeBytes.then(() => undefined);
 let ctx: AudioContext | null = null;
 let noiseBuf: AudioBuffer | null = null;
 let pendingPowerOn: { cancelled: boolean; source: AudioBufferSourceNode | null } | null = null;

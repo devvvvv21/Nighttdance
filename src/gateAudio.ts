@@ -288,7 +288,10 @@ export function createGateAudio() {
       .catch(() => undefined);
   };
 
+  const ready = Promise.all([birdFile, koelFile, ...files]).then(() => undefined);
+
   return {
+    ready,
     birds: setBirds,
     wind(on: boolean) {
       if (on === windOn) return;

@@ -4,6 +4,8 @@ import sakura from './sakura.webp';
 import { createGateAudio, type GateAudio } from './gateAudio';
 import Journey, { TRAVEL } from './Journey';
 import ZoomSlider from './ZoomSlider';
+import BenchView from './BenchView';
+import { startFlute, stopFlute, warmFlute } from './fluteAudio';
 
 const HOLD = 1200; // ms you must stay on a zoom step before the next one
 const PIN_DELAY = 2000; // ms of quiet under the tree before the PIN appears
@@ -389,11 +391,19 @@ export default function PinGate({
   onUnlock,
   onPhone,
   phoneTaken,
+  entered = true,
+  onAudioReady,
+  sakuraPlaying = false,
+  onPauseSakura,
 }: {
   phoneTaken: boolean;
   onPhone: () => void;
   onCorrect: () => void;
   onUnlock: () => void;
+  entered?: boolean;
+  onAudioReady?: (ready: Promise<void>) => void;
+  sakuraPlaying?: boolean;
+  onPauseSakura?: () => void;
 }) {
   const [entry, setEntry] = useState('');
   const [state, setState] = useState<'idle' | 'wrong' | 'open'>('idle');
@@ -404,6 +414,58 @@ export default function PinGate({
   const [visited, setVisited] = useState(false); // has reached 4x once
   const [showPin, setShowPin] = useState(false);
   const [opened, setOpened] = useState(false); // slider stays once shown
+  const [sitting, setSitting] = useState(false);
+  const [flutePlaying, setFlutePlaying] = useState(false);
+  const [sakuraNotice, setSakuraNotice] = useState(0);
+  const prevSakuraRef = useRef(sakuraPlaying);
+
+  useEffect(() => {
+    onAudioReady?.(sound.ready);
+  }, [onAudioReady, sound]);
+
+  // Wake audio & decode the flute buffer as soon as the user lifts the curtain
+  useEffect(() => {
+    if (!entered) return;
+    sound.wake();
+    warmFlute();
+  }, [entered, sound]);
+
+  // If the user starts Sakura while the flute is playing, softly fade out the flute
+  useEffect(() => {
+    const wasPlaying = prevSakuraRef.current;
+    prevSakuraRef.current = sakuraPlaying;
+    if (!wasPlaying && sakuraPlaying && flutePlaying) {
+      stopFlute();
+      setFlutePlaying(false);
+    }
+  }, [sakuraPlaying, flutePlaying]);
+
+  useEffect(() => () => stopFlute(true), []);
+
+  const handleToggleFlute = useCallback(() => {
+    sound.wake();
+    if (flutePlaying) {
+      stopFlute();
+      setFlutePlaying(false);
+      return;
+    }
+    if (sakuraPlaying) {
+      onPauseSakura?.();
+      setSakuraNotice((n) => n + 1);
+    }
+    setFlutePlaying(true);
+    startFlute().then((ok) => {
+      if (!ok) setFlutePlaying(false);
+    });
+  }, [flutePlaying, sakuraPlaying, onPauseSakura, sound]);
+
+  const handleStand = useCallback(() => {
+    setSitting(false);
+    if (flutePlaying) {
+      stopFlute();
+      setFlutePlaying(false);
+    }
+  }, [flutePlaying]);
 
   const underTree = useRef(false);
   useEffect(() => {
@@ -411,8 +473,8 @@ export default function PinGate({
     sound.wind(level === 4);
   }, [level, sound]);
 
-  // birds sing once the user interacts with the looking glass or the phone
-  useEffect(() => sound.birds(level > 1 || phoneTaken), [level, phoneTaken, sound]);
+  // birds sing once the user interacts with the looking glass, phone, or bench
+  useEffect(() => sound.birds(level > 1 || phoneTaken || sitting), [level, phoneTaken, sitting, sound]);
 
   const go = useCallback(
     (next: number) => {
@@ -551,15 +613,30 @@ export default function PinGate({
           sound.birds(true);
           onPhone();
         }}
+        onSit={() => {
+          sound.wake();
+          sound.birds(true);
+          setSitting(true);
+        }}
+        sitting={sitting}
         phoneTaken={phoneTaken}
       />
-      {opened && state !== 'open' && (
+      <BenchView
+        open={sitting}
+        flutePlaying={flutePlaying}
+        sakuraNotice={sakuraNotice}
+        onStand={handleStand}
+        onToggleFlute={handleToggleFlute}
+      />
+      {opened && state !== 'open' && !sitting && (
         <ZoomSlider level={level} ready={ready} onStep={go} />
       )}
-      <p className="pointer-events-none absolute left-1/2 top-[max(1.25rem,env(safe-area-inset-top))] z-30 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-white/70 bg-white/40 px-4 py-2 text-sm text-[#8a3f5c] shadow-[0_4px_14px_rgba(190,80,120,0.18)] backdrop-blur">
-        <Volume2 size={16} aria-hidden="true" />
-        आवाज़ बढ़ाकर सुनिए
-      </p>
+      {entered && !sitting && (
+        <p className="pointer-events-none absolute left-1/2 top-[max(1.25rem,env(safe-area-inset-top))] z-30 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-white/70 bg-white/40 px-4 py-2 text-sm text-[#8a3f5c] shadow-[0_4px_14px_rgba(190,80,120,0.18)] backdrop-blur">
+          <Volume2 size={16} aria-hidden="true" />
+          आवाज़ बढ़ाकर सुनिए
+        </p>
+      )}
       <div
         className={`absolute inset-0 z-20 flex items-center justify-center p-6 [@media(max-height:600px)]:pt-16 transition-all ease-out ${
           showPin
