@@ -118,10 +118,11 @@ export default function Journey({
 
   return (
     <div className={`absolute inset-0 z-20 overflow-hidden ${level === 4 ? 'pointer-events-none' : ''}`}>
-      <div ref={backRef} className="absolute inset-0 bg-[#0b0a0d]" />
+      <div ref={backRef} data-shot className="absolute inset-0 bg-[#0b0a0d]" />
       <div style={frame}>
         <img
           ref={lookRef}
+          data-shot
           src={empty ? lookoutEmpty : lookoutPhone}
           alt="A lookout with binoculars facing a blossom tree on a distant hill"
           onLoad={() => setReady(true)}
@@ -131,13 +132,14 @@ export default function Journey({
         />
       </div>
       <div style={frame} className="pointer-events-none">
-        <img ref={farRef} src={farView} alt="" className={picture} style={{ transformOrigin: at(FAR_TREE), opacity: 0 }} />
+        <img ref={farRef} data-shot src={farView} alt="" className={picture} style={{ transformOrigin: at(FAR_TREE), opacity: 0 }} />
       </div>
       <div style={frame} className="pointer-events-none">
-        <img ref={nearRef} src={nearView} alt="" className={picture} style={{ transformOrigin: at(NEAR_TREE), opacity: 0 }} />
+        <img ref={nearRef} data-shot src={nearView} alt="" className={picture} style={{ transformOrigin: at(NEAR_TREE), opacity: 0 }} />
       </div>
       <div
         ref={washRef}
+        data-shot="wash"
         className="pointer-events-none absolute inset-0"
         style={{ opacity: 0, background: 'radial-gradient(circle at 50% 48%, #fff0f4 0%, #f9cfdc 60%, #f3bccd 100%)' }}
       />

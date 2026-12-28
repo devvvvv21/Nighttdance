@@ -381,7 +381,7 @@ function Blossoms({
     };
   }, [gustRef, sound, active]);
 
-  return <canvas ref={ref} className="absolute inset-0 w-full h-full" aria-hidden="true" />;
+  return <canvas ref={ref} data-shot className="absolute inset-0 w-full h-full" aria-hidden="true" />;
 }
 
 export default function PinGate({
@@ -516,6 +516,7 @@ export default function PinGate({
     <div
       role="dialog"
       aria-label="Enter PIN"
+      data-shot="gate"
       className={`fixed inset-0 z-50 overflow-hidden touch-none transition-all duration-[1400ms] ease-in ${
         state === 'open' ? 'opacity-0 scale-110 pointer-events-none' : 'opacity-100'
       }`}
@@ -532,6 +533,7 @@ export default function PinGate({
       >
         <img
           ref={imgRef}
+          data-shot
           src={sakura}
           alt=""
           onLoad={() => setPainted(true)}

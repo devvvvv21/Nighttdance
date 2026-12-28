@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Camera } from 'lucide-react';
 import { addPhoto } from './photos';
-// what the camera looks at: the world around the phone
-import scene from './lookout-empty.webp';
+import { drawScene } from './scene';
 
 // the frame, as parts of the viewfinder's width and height
 const FRAME_W = 0.56;
@@ -24,9 +23,8 @@ export default function CameraApp({
   // where the frame sits: 0 is left/top, 1 is right/bottom
   const [at, setAt] = useState({ x: 0.5, y: 0.45 });
   const [photo, setPhoto] = useState('');
-  const view = useRef<HTMLDivElement>(null);
+  const view = useRef<HTMLCanvasElement>(null);
   const frame = useRef<HTMLDivElement>(null);
-  const picture = useRef<HTMLImageElement>(null);
   const last = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => onShown(shown), [shown, onShown]);
@@ -48,6 +46,28 @@ export default function CameraApp({
     return () => window.clearTimeout(id);
   }, [photo]);
 
+  // a live view of whatever the page is showing behind the phone
+  useEffect(() => {
+    if (!shown) return;
+    let raf = 0;
+    const show = () => {
+      const canvas = view.current;
+      if (canvas) {
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const w = Math.round(canvas.clientWidth * dpr);
+        const h = Math.round(canvas.clientHeight * dpr);
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+        drawScene(canvas);
+      }
+      raf = requestAnimationFrame(show);
+    };
+    show();
+    return () => cancelAnimationFrame(raf);
+  }, [shown]);
+
   // a finger anywhere on the view drags the frame along
   const drag = (e: PointerEvent<HTMLDivElement>) => {
     if (!last.current) return;
@@ -65,21 +85,16 @@ export default function CameraApp({
   const capture = () => {
     const v = view.current!;
     const f = frame.current!;
-    const img = picture.current!;
-    if (!img.naturalWidth) return;
-    // the scene fills the viewfinder, cropped evenly on the overflowing side
-    const scale = Math.max(v.clientWidth / img.naturalWidth, v.clientHeight / img.naturalHeight);
-    const left = (v.clientWidth - img.naturalWidth * scale) / 2;
-    const top = (v.clientHeight - img.naturalHeight * scale) / 2;
-    const w = f.offsetWidth / scale;
-    const h = f.offsetHeight / scale;
+    if (!v.width) return;
+    // from places on the screen to the viewfinder's own pixels
+    const k = v.width / v.clientWidth;
+    const w = f.offsetWidth * k;
+    const h = f.offsetHeight * k;
     const canvas = document.createElement('canvas');
     // small enough that the gallery can keep a good number of them
     canvas.height = Math.round(Math.min(720, h));
     canvas.width = Math.round((canvas.height * w) / h);
-    canvas
-      .getContext('2d')!
-      .drawImage(img, (f.offsetLeft - left) / scale, (f.offsetTop - top) / scale, w, h, 0, 0, canvas.width, canvas.height);
+    canvas.getContext('2d')!.drawImage(v, f.offsetLeft * k, f.offsetTop * k, w, h, 0, 0, canvas.width, canvas.height);
     const shot = canvas.toDataURL('image/jpeg', 0.85);
     addPhoto(shot);
     setPhoto(shot);
@@ -109,7 +124,6 @@ export default function CameraApp({
       <style>{`@keyframes flash { from { opacity: 1 } to { opacity: 0 } }
         @keyframes develop { from { opacity: 0; transform: scale(1.08) } }`}</style>
       <div
-        ref={view}
         onPointerDown={(e) => {
           last.current = { x: e.clientX, y: e.clientY };
           e.currentTarget.setPointerCapture(e.pointerId);
@@ -120,7 +134,7 @@ export default function CameraApp({
         className="absolute inset-x-0 top-0 touch-none overflow-hidden"
         style={{ bottom: BAR }}
       >
-        <img ref={picture} src={scene} alt="" draggable={false} className="h-full w-full select-none object-cover" />
+        <canvas ref={view} className="block h-full w-full" />
         {/* its huge shadow dims everything outside it */}
         <div
           ref={frame}

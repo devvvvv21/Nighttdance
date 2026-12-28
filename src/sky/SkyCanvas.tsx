@@ -759,6 +759,7 @@ export default function SkyCanvas({ audio, paused }: { audio: AmbientAudio; paus
   return (
     <canvas
       ref={canvasRef}
+      data-shot="site"
       className="fixed left-0 top-0 z-0 w-full h-screen pointer-events-none"
       style={{ height: '100lvh' }}
       aria-hidden="true"
