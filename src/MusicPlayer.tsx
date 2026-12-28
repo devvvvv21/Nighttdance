@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { Repeat, Shuffle } from 'lucide-react';
+import { ChevronUp, Repeat, Shuffle } from 'lucide-react';
 import { setMusicPlaying } from './duck';
+import logo from './sakura-logo.webp';
 import song1 from './song1.webp';
 import song2 from './song2.webp';
 import song3 from './song3.webp';
@@ -26,10 +27,44 @@ const spot = (x: number, y: number, w: number, h: number): CSSProperties => ({
   height: `${(h / 1536) * 100}%`,
 });
 
+const SPLASH_MIN = 1800; // ms the logo stays, even if everything is ready
+const SPLASH_MAX = 5000; // never wait longer than this on a slow connection
+
+new Image().src = logo;
+
+// fetch the pictures and songs while the logo is on screen
+let warmed: Promise<unknown> | null = null;
+function loadSongs() {
+  return (warmed ??= Promise.all(
+    SONGS.map((s, i) => {
+      const picture = new Image();
+      picture.src = s.picture;
+      const song = new Audio();
+      song.preload = 'auto';
+      song.src = s.audio;
+      // only the first song is waited for; the rest carry on in the background
+      const ready = new Promise((done) => {
+        if (i) return done(null);
+        song.addEventListener('canplay', done, { once: true });
+        song.addEventListener('error', done, { once: true });
+      });
+      return Promise.all([picture.decode().catch(() => undefined), ready]);
+    }),
+  ));
+}
+
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-export default function MusicPlayer({ onShown }: { onShown: (shown: boolean) => void }) {
+export default function MusicPlayer({
+  open, // the phone is out
+  onShown,
+}: {
+  open: boolean;
+  onShown: (shown: boolean) => void;
+}) {
   const [shown, setShown] = useState(false);
+  const [loading, setLoading] = useState(false); // the logo screen
+  const [menu, setMenu] = useState(false); // the list of songs
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false); // opens paused
   const [time, setTime] = useState(0);
@@ -40,6 +75,29 @@ export default function MusicPlayer({ onShown }: { onShown: (shown: boolean) => 
   const song = SONGS[index];
 
   useEffect(() => onShown(shown), [shown, onShown]);
+
+  // putting the phone away leaves the app (the music carries on)
+  useEffect(() => {
+    if (open) return;
+    const id = window.setTimeout(() => {
+      setShown(false);
+      setMenu(false);
+    }, 500); // after the phone has slid out of sight
+    return () => window.clearTimeout(id);
+  }, [open]);
+
+  useEffect(() => {
+    if (!shown) return;
+    let gone = false;
+    setLoading(true);
+    const wait = (ms: number) => new Promise((done) => window.setTimeout(done, ms));
+    Promise.all([wait(SPLASH_MIN), Promise.race([loadSongs(), wait(SPLASH_MAX)])]).then(() => {
+      if (!gone) setLoading(false);
+    });
+    return () => {
+      gone = true;
+    };
+  }, [shown]);
   // the sky page's own sounds stay quiet while a song plays
   useEffect(() => setMusicPlaying(playing), [playing]);
 
@@ -94,7 +152,10 @@ export default function MusicPlayer({ onShown }: { onShown: (shown: boolean) => 
       <button
         type="button"
         aria-label="Open Sakura music"
-        onClick={() => setShown(true)}
+        onClick={() => {
+          setLoading(true);
+          setShown(true);
+        }}
         className="absolute left-[5%] top-[9.5%] h-[12%] w-[23%]"
       />
 
@@ -111,7 +172,7 @@ export default function MusicPlayer({ onShown }: { onShown: (shown: boolean) => 
           <div className="absolute left-[-2.5%] top-0 h-full w-[105%]">
             <img src={song.picture} alt={song.title} className="h-full w-full select-none" draggable={false} />
 
-            <button type="button" aria-label="Close music" onClick={() => setShown(false)} style={spot(60, 88, 110, 100)} />
+            <button type="button" aria-label="Song list" onClick={() => setMenu(true)} style={spot(66, 86, 110, 100)} />
 
             <input
               type="range"
@@ -167,6 +228,48 @@ export default function MusicPlayer({ onShown }: { onShown: (shown: boolean) => 
             </button>
             <button type="button" aria-label="Next song" onClick={() => go(1)} style={spot(568, song.controls, 110, 110)} />
           </div>
+
+          {menu && (
+            <div className="absolute inset-0 overflow-hidden bg-[#2b2350]">
+              <img src={song.picture} alt="" className="absolute inset-0 h-full w-full scale-125 object-cover blur-2xl brightness-[.45]" />
+              <ul className="absolute inset-x-[9%] top-[17%]">
+                {SONGS.map((s, i) => (
+                  <li
+                    key={s.title}
+                    aria-current={i === index}
+                    className={`border-b border-white/15 py-[4.5cqw] text-[4.4cqw] font-semibold ${i === index ? 'text-[#ff5fa2]' : 'text-white'}`}
+                  >
+                    {s.title}
+                  </li>
+                ))}
+              </ul>
+              {/* the same spot as the arrow on the player, to go back */}
+              <div className="absolute left-[-2.5%] top-0 h-full w-[105%]">
+                <button
+                  type="button"
+                  aria-label="Back to player"
+                  onClick={() => setMenu(false)}
+                  style={spot(66, 86, 110, 100)}
+                  className="flex items-center justify-center text-white"
+                >
+                  <ChevronUp className="h-[7cqw] w-[7cqw]" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {loading && (
+            <div className="absolute inset-0 flex items-center justify-center bg-black">
+              <img
+                src={logo}
+                alt="Sakura"
+                draggable={false}
+                className="w-[72%] select-none"
+                style={{ animation: 'splash .7s ease-out both' }}
+              />
+              <style>{`@keyframes splash { from { opacity: 0; transform: scale(.85) } }`}</style>
+            </div>
+          )}
         </div>
       )}
     </>

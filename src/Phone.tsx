@@ -118,7 +118,7 @@ export default function Phone({
 
           {/* the screen area; the home screen is part of the picture underneath */}
           <div className="absolute left-[16.4%] top-[7.5%] h-[81.2%] w-[67.3%] overflow-hidden rounded-[11%/5.1%] text-white">
-            <MusicPlayer onShown={setMusic} />
+            <MusicPlayer open={open} onShown={setMusic} />
             <div
               key={visit}
               onPointerDown={(e) => {
