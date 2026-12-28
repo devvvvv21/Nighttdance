@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
-import { Camera, ChevronUp, Image as ImageIcon, Smartphone } from 'lucide-react';
+import { Camera, ChevronUp, Image as ImageIcon, Smartphone, Wallpaper } from 'lucide-react';
 import phoneImg from './phone.webp';
 import sideButton from './side-button.webp';
 import sakuraLogo from './sakura-logo.webp';
@@ -7,12 +7,14 @@ import { cancelPowerOn, playPowerOff, playPowerOn, playSideClick } from './phone
 import MusicPlayer from './MusicPlayer';
 import CameraApp from './CameraApp';
 import GalleryApp from './GalleryApp';
+import WallpapersApp from './WallpapersApp';
+import { useWallpaper } from './wallpapers';
 
 const BOOT = 9500; // ms from pressing the side button to the lock screen
 const SHUTDOWN = 1600; // ms for the screen-off animation
 
 type PhoneStage = 'off' | 'boot' | 'lock' | 'home' | 'shutdown';
-type AppId = 'music' | 'camera' | 'gallery';
+type AppId = 'music' | 'camera' | 'gallery' | 'wallpapers';
 
 // fetch and unpack the pictures before anyone asks for the phone
 const preload = new Image();
@@ -84,6 +86,7 @@ const HOME_APPS: Array<{ id: AppId; label: string; ariaLabel: string }> = [
   { id: 'music', label: 'Sakura', ariaLabel: 'Open Sakura music' },
   { id: 'camera', label: 'Camera', ariaLabel: 'Open camera' },
   { id: 'gallery', label: 'Gallery', ariaLabel: 'Open gallery' },
+  { id: 'wallpapers', label: 'Wallpaper', ariaLabel: 'Open wallpapers' },
 ];
 
 export default function Phone({
@@ -117,15 +120,19 @@ export default function Phone({
   const [music, setMusic] = useState(false); // the music app is on screen
   const [camera, setCamera] = useState(false); // and the camera
   const [gallery, setGallery] = useState(false);
+  const [wallpapers, setWallpapers] = useState(false);
   const [light, setLight] = useState(false); // the app on screen is white
   const [home, setHome] = useState(0); // presses of the back arrow
   const now = useClock();
+  const wallpaper = useWallpaper();
   const overlayRef = useRef<HTMLDivElement>(null);
   const fit = useFit(overlayRef);
   const time = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  const dateLabel = now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
 
   const powerOn = stage !== 'off' && stage !== 'shutdown';
-  const anyApp = music || camera || gallery;
+  const anyApp = music || camera || gallery || wallpapers;
+  const homeLight = stage === 'home' && !anyApp && wallpaper.home.light;
 
   const pressSide = () => {
     if (stage === 'shutdown') return;
@@ -249,7 +256,7 @@ export default function Phone({
     : 'translate(-50%, 100%)';
 
   const barTone =
-    stage === 'home' && gallery && light
+    (stage === 'home' && gallery && light) || homeLight
       ? 'bg-neutral-800'
       : stage === 'off' || stage === 'boot' || stage === 'shutdown'
         ? 'bg-white/60'
@@ -315,8 +322,27 @@ export default function Phone({
             draggable={false}
           />
 
-          {/* the screen area; the home screen wallpaper is part of the picture underneath */}
+          {/* the screen area */}
           <div className="absolute left-[16.4%] top-[7.5%] h-[81.2%] w-[67.3%] overflow-hidden rounded-[11%/5.1%] text-white">
+            {/* Active Home Screen wallpaper — sits underneath apps and the lock screen so swiping up reveals it */}
+            {(stage === 'lock' || stage === 'home') && (
+              <>
+                <img
+                  src={wallpaper.home.src}
+                  alt=""
+                  draggable={false}
+                  className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover"
+                  style={{ objectPosition: wallpaper.home.position }}
+                />
+                {wallpaper.home.scrim && (
+                  <div
+                    className="pointer-events-none absolute inset-0"
+                    style={{ background: wallpaper.home.scrim }}
+                  />
+                )}
+              </>
+            )}
+
             {/* Uniform home screen app grid — identical icon size, shape, gap, font, and alignment */}
             {stage === 'home' && !anyApp && (
               <div
@@ -341,12 +367,18 @@ export default function Phone({
                         />
                       ) : app.id === 'camera' ? (
                         <Camera className="h-[58%] w-[58%] text-[#ff8fb6]" strokeWidth={1.7} />
-                      ) : (
+                      ) : app.id === 'gallery' ? (
                         <ImageIcon className="h-[58%] w-[58%] text-[#ff8fb6]" strokeWidth={1.7} />
+                      ) : (
+                        <Wallpaper className="h-[58%] w-[58%] text-[#ff8fb6]" strokeWidth={1.7} />
                       )}
                     </span>
                     <span
-                      className="block w-full truncate font-medium leading-tight text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.45)]"
+                      className={`block w-full truncate font-medium leading-tight ${
+                        homeLight
+                          ? 'text-neutral-900 [text-shadow:0_0_6px_rgba(255,255,255,0.92),0_1px_2px_rgba(255,255,255,0.9)]'
+                          : 'text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.6)]'
+                      }`}
                       style={{
                         fontFamily: "'Jost', sans-serif",
                         marginTop: 'calc(var(--p, 1cqw) * 1.1)',
@@ -384,6 +416,15 @@ export default function Phone({
               onShown={setGallery}
               onLight={setLight}
             />
+            <WallpapersApp
+              open={open}
+              powerOn={powerOn}
+              active={activeApp === 'wallpapers'}
+              home={home}
+              time={time}
+              dateLabel={dateLabel}
+              onShown={setWallpapers}
+            />
 
             <div
               key={visit}
@@ -395,7 +436,7 @@ export default function Phone({
               onPointerMove={drag}
               onPointerUp={release}
               onPointerCancel={release}
-              className={`absolute inset-0 bg-gradient-to-b from-[#6f7fc4] via-[#c98bb0] to-[#e9b99a] pt-[30%] text-center ${
+              className={`absolute inset-0 overflow-hidden bg-black pt-[13%] text-center ${
                 from.current === null && (stage === 'lock' || stage === 'home')
                   ? 'transition-transform duration-700 ease-out'
                   : ''
@@ -405,15 +446,38 @@ export default function Phone({
                 opacity: stage === 'lock' || stage === 'home' ? 1 : 0,
               }}
             >
-              <p className="font-serif font-light leading-none" style={{ fontSize: 'calc(var(--p) * 16)' }}>{time}</p>
-              <p style={{ marginTop: 'calc(var(--p) * 2)', fontSize: 'calc(var(--p) * 3.4)' }}>
-                {now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}
-              </p>
+              <img
+                src={wallpaper.lock.src}
+                alt=""
+                draggable={false}
+                className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover"
+                style={{ objectPosition: wallpaper.lock.position }}
+              />
+              {wallpaper.lock.scrim && (
+                <div
+                  className="pointer-events-none absolute inset-0"
+                  style={{ background: wallpaper.lock.scrim }}
+                />
+              )}
+              <div className="relative z-10 text-white">
+                <p
+                  className="font-serif font-light leading-none [text-shadow:0_2px_18px_rgba(0,0,0,0.42)]"
+                  style={{ fontSize: 'calc(var(--p) * 16)' }}
+                >
+                  {time}
+                </p>
+                <p
+                  className="[text-shadow:0_1px_8px_rgba(0,0,0,0.48)]"
+                  style={{ marginTop: 'calc(var(--p) * 1.8)', fontSize: 'calc(var(--p) * 3.4)' }}
+                >
+                  {dateLabel}
+                </p>
+              </div>
               {stage === 'lock' && (
                 <button
                   type="button"
                   onClick={unlock}
-                  className="absolute bottom-[7.5%] left-0 right-0 flex w-full flex-col items-center justify-center text-center"
+                  className="absolute bottom-[7.5%] left-0 right-0 z-10 flex w-full flex-col items-center justify-center text-center text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.55)]"
                   style={{ fontSize: 'calc(var(--p) * 3)' }}
                 >
                   <ChevronUp
@@ -513,16 +577,47 @@ export default function Phone({
             />
           </button>
 
-          {/* front camera, and on the home screen the live time beside it */}
+          {/* front camera, and on the home screen the live time and status icons beside it */}
           <span className="pointer-events-none absolute left-[49.4%] top-[9.9%] aspect-square w-[4.2%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#10131f] ring-1 ring-white/20" />
           <span
             aria-hidden={stage !== 'home' || anyApp}
-            className={`pointer-events-none absolute left-[21%] top-[10.4%] -translate-y-1/2 font-medium text-white ${
+            className={`pointer-events-none absolute left-[21%] top-[10.4%] -translate-y-1/2 font-medium ${
+              homeLight ? 'text-neutral-900' : 'text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.45)]'
+            } ${
               stage === 'home' && !anyApp ? 'opacity-100 transition-opacity delay-150 duration-200' : 'opacity-0'
             }`}
             style={{ fontSize: 'calc(var(--p) * 3.2)' }}
           >
             {time}
+          </span>
+          <span
+            aria-hidden="true"
+            className={`pointer-events-none absolute right-[21.6%] top-[10.38%] flex -translate-y-1/2 items-center ${
+              homeLight ? 'text-neutral-900' : 'text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]'
+            } ${
+              stage === 'home' && !anyApp ? 'opacity-100 transition-opacity delay-150 duration-200' : 'opacity-0'
+            }`}
+            style={{ gap: 'calc(var(--p) * 1.1)' }}
+          >
+            {/* cellular signal */}
+            <svg viewBox="0 0 18 12" style={{ width: 'calc(var(--p) * 3.4)', height: 'calc(var(--p) * 2.2)' }} fill="currentColor">
+              <rect x="0" y="8" width="2.8" height="4" rx="0.8" />
+              <rect x="4.8" y="5.5" width="2.8" height="6.5" rx="0.8" />
+              <rect x="9.6" y="3" width="2.8" height="9" rx="0.8" />
+              <rect x="14.4" y="0.5" width="2.8" height="11.5" rx="0.8" />
+            </svg>
+            {/* wifi */}
+            <svg viewBox="0 0 16 12" style={{ width: 'calc(var(--p) * 3.1)', height: 'calc(var(--p) * 2.3)' }} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round">
+              <path d="M1.5 4.2a9.6 9.6 0 0 1 13 0" />
+              <path d="M4.2 7a5.8 5.8 0 0 1 7.6 0" />
+              <circle cx="8" cy="10" r="1.1" fill="currentColor" stroke="none" />
+            </svg>
+            {/* battery */}
+            <svg viewBox="0 0 24 12" style={{ width: 'calc(var(--p) * 4.4)', height: 'calc(var(--p) * 2.3)' }} fill="none">
+              <rect x="0.8" y="1" width="19.5" height="10" rx="2.4" stroke="currentColor" strokeWidth="1.5" opacity="0.85" />
+              <rect x="2.8" y="3" width="15.5" height="6" rx="1.2" fill="currentColor" />
+              <path d="M21.8 4.2v3.6a1.4 1.4 0 0 0 0-3.6Z" fill="currentColor" opacity="0.7" />
+            </svg>
           </span>
 
           {/* side button: sinks in when pressed, switches the phone on or off */}
