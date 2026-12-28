@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
-import { Camera, ChevronUp, Image as ImageIcon, Smartphone, Wallpaper } from 'lucide-react';
+import { Camera, ChevronUp, Image as ImageIcon, Smartphone, Sparkles, Wallpaper } from 'lucide-react';
 import phoneImg from './phone.webp';
 import sideButton from './side-button.webp';
 import sakuraLogo from './sakura-logo.webp';
@@ -8,13 +8,14 @@ import MusicPlayer from './MusicPlayer';
 import CameraApp from './CameraApp';
 import GalleryApp from './GalleryApp';
 import WallpapersApp from './WallpapersApp';
+import EnhanceApp from './EnhanceApp';
 import { useWallpaper } from './wallpapers';
 
 const BOOT = 9500; // ms from pressing the side button to the lock screen
 const SHUTDOWN = 1600; // ms for the screen-off animation
 
 type PhoneStage = 'off' | 'boot' | 'lock' | 'home' | 'shutdown';
-type AppId = 'music' | 'camera' | 'gallery' | 'wallpapers';
+type AppId = 'music' | 'camera' | 'gallery' | 'wallpapers' | 'enhance';
 
 // fetch and unpack the pictures before anyone asks for the phone
 const preload = new Image();
@@ -87,6 +88,7 @@ const HOME_APPS: Array<{ id: AppId; label: string; ariaLabel: string }> = [
   { id: 'camera', label: 'Camera', ariaLabel: 'Open camera' },
   { id: 'gallery', label: 'Gallery', ariaLabel: 'Open gallery' },
   { id: 'wallpapers', label: 'Wallpaper', ariaLabel: 'Open wallpapers' },
+  { id: 'enhance', label: 'Enhance', ariaLabel: 'Open AI image enhancer' },
 ];
 
 export default function Phone({
@@ -121,6 +123,8 @@ export default function Phone({
   const [camera, setCamera] = useState(false); // and the camera
   const [gallery, setGallery] = useState(false);
   const [wallpapers, setWallpapers] = useState(false);
+  const [enhance, setEnhance] = useState(false);
+  const [enhanceSrc, setEnhanceSrc] = useState('');
   const [light, setLight] = useState(false); // the app on screen is white
   const [home, setHome] = useState(0); // presses of the back arrow
   const now = useClock();
@@ -131,7 +135,7 @@ export default function Phone({
   const dateLabel = now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
 
   const powerOn = stage !== 'off' && stage !== 'shutdown';
-  const anyApp = music || camera || gallery || wallpapers;
+  const anyApp = music || camera || gallery || wallpapers || enhance;
   const homeLight = stage === 'home' && !anyApp && wallpaper.home.light;
 
   const pressSide = () => {
@@ -369,8 +373,10 @@ export default function Phone({
                         <Camera className="h-[58%] w-[58%] text-[#ff8fb6]" strokeWidth={1.7} />
                       ) : app.id === 'gallery' ? (
                         <ImageIcon className="h-[58%] w-[58%] text-[#ff8fb6]" strokeWidth={1.7} />
-                      ) : (
+                      ) : app.id === 'wallpapers' ? (
                         <Wallpaper className="h-[58%] w-[58%] text-[#ff8fb6]" strokeWidth={1.7} />
+                      ) : (
+                        <Sparkles className="h-[58%] w-[58%] text-[#ff8fb6]" strokeWidth={1.7} />
                       )}
                     </span>
                     <span
@@ -415,6 +421,10 @@ export default function Phone({
               home={home}
               onShown={setGallery}
               onLight={setLight}
+              onEnhance={(src) => {
+                setEnhanceSrc(src);
+                setActiveApp('enhance');
+              }}
             />
             <WallpapersApp
               open={open}
@@ -424,6 +434,16 @@ export default function Phone({
               time={time}
               dateLabel={dateLabel}
               onShown={setWallpapers}
+            />
+            <EnhanceApp
+              open={open}
+              powerOn={powerOn}
+              active={activeApp === 'enhance'}
+              home={home}
+              incomingSrc={enhanceSrc}
+              onClearIncoming={() => setEnhanceSrc('')}
+              onOpenCamera={() => setActiveApp('camera')}
+              onShown={setEnhance}
             />
 
             <div

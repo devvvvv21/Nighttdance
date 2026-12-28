@@ -1,0 +1,4 @@
+project_id = "nighttdance"
+
+[functions.upscale-image]
+verify_jwt = false
