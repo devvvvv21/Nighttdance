@@ -5,6 +5,7 @@ import sideButton from './side-button.webp';
 import { playPowerOn } from './phoneSound';
 import MusicPlayer from './MusicPlayer';
 import CameraApp from './CameraApp';
+import GalleryApp from './GalleryApp';
 
 const BOOT = 9500; // ms from pressing the side button to the lock screen
 
@@ -61,6 +62,7 @@ export default function Phone({
   };
   const [music, setMusic] = useState(false); // the music app is on screen
   const [camera, setCamera] = useState(false); // and the camera
+  const [gallery, setGallery] = useState(false);
   const now = useClock();
   const time = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 
@@ -121,7 +123,8 @@ export default function Phone({
           {/* the screen area; the home screen is part of the picture underneath */}
           <div className="absolute left-[16.4%] top-[7.5%] h-[81.2%] w-[67.3%] overflow-hidden rounded-[11%/5.1%] text-white">
             <MusicPlayer open={open} onShown={setMusic} />
-            <CameraApp open={open} hidden={music} onShown={setCamera} />
+            <CameraApp open={open} hidden={music || gallery} onShown={setCamera} />
+            <GalleryApp open={open} hidden={music || camera} onShown={setGallery} />
             <div
               key={visit}
               onPointerDown={(e) => {
@@ -171,9 +174,9 @@ export default function Phone({
           {/* front camera, and on the home screen the live time beside it */}
           <span className="pointer-events-none absolute left-[49.4%] top-[9.9%] aspect-square w-[4.2%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#10131f] ring-1 ring-white/20" />
           <span
-            aria-hidden={stage !== 'home' || music || camera}
+            aria-hidden={stage !== 'home' || music || camera || gallery}
             className={`pointer-events-none absolute left-[21%] top-[10.4%] -translate-y-1/2 text-[3.2cqw] font-medium text-white ${
-              stage === 'home' && !music && !camera ? 'opacity-100 transition-opacity delay-500 duration-300' : 'opacity-0'
+              stage === 'home' && !music && !camera && !gallery ? 'opacity-100 transition-opacity delay-500 duration-300' : 'opacity-0'
             }`}
           >
             {time}

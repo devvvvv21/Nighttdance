@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Camera } from 'lucide-react';
+import { addPhoto } from './photos';
 // what the camera looks at: the world around the phone
 import scene from './lookout-empty.webp';
 
@@ -70,13 +71,18 @@ export default function CameraApp({
     const scale = Math.max(v.clientWidth / img.naturalWidth, v.clientHeight / img.naturalHeight);
     const left = (v.clientWidth - img.naturalWidth * scale) / 2;
     const top = (v.clientHeight - img.naturalHeight * scale) / 2;
+    const w = f.offsetWidth / scale;
+    const h = f.offsetHeight / scale;
     const canvas = document.createElement('canvas');
-    canvas.width = Math.round(f.offsetWidth / scale);
-    canvas.height = Math.round(f.offsetHeight / scale);
+    // small enough that the gallery can keep a good number of them
+    canvas.height = Math.round(Math.min(720, h));
+    canvas.width = Math.round((canvas.height * w) / h);
     canvas
       .getContext('2d')!
-      .drawImage(img, (f.offsetLeft - left) / scale, (f.offsetTop - top) / scale, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
-    setPhoto(canvas.toDataURL('image/jpeg', 0.92));
+      .drawImage(img, (f.offsetLeft - left) / scale, (f.offsetTop - top) / scale, w, h, 0, 0, canvas.width, canvas.height);
+    const shot = canvas.toDataURL('image/jpeg', 0.85);
+    addPhoto(shot);
+    setPhoto(shot);
   };
 
   if (!shown) {
