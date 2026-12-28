@@ -3,15 +3,10 @@ import {
   Camera,
   Check,
   ChevronLeft,
-  Cloud,
-  Cpu,
   Download,
   ImagePlus,
   RotateCcw,
-  SlidersHorizontal,
   Sparkles,
-  WifiOff,
-  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -20,19 +15,13 @@ import sakuraSample from './sakura.webp';
 import {
   downloadDataUrl,
   formatBytesApprox,
-  isCloudConfigured,
   loadImageElement,
-  loadUpscalerSettings,
   prepareCanvas,
   readFileAsDataUrl,
-  saveUpscalerSettings,
   upscaleImage,
-  type EngineMode,
-  type FaceRestoreMode,
   type UpscaleProgress,
   type UpscaleResult,
   type UpscaleScale,
-  type UpscalerSettings,
 } from './upscaler';
 
 const unit = (n: number) => `calc(var(--p, 1cqw) * ${n})`;
@@ -165,43 +154,23 @@ export default function EnhanceApp({
   const [selectedSrc, setSelectedSrc] = useState('');
   const [sourceDims, setSourceDims] = useState<{ w: number; h: number } | null>(null);
   const [scale, setScale] = useState<UpscaleScale>(2);
-  const [faceRestore, setFaceRestore] = useState<FaceRestoreMode>('none');
-
-  const [settings, setSettings] = useState<UpscalerSettings>(() => loadUpscalerSettings());
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [draftUrl, setDraftUrl] = useState('');
-  const [draftKey, setDraftKey] = useState('');
-
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<UpscaleProgress | null>(null);
   const [result, setResult] = useState<UpscaleResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [zoomed, setZoomed] = useState(false);
-  const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
 
   const jobAbortRef = useRef<AbortController | null>(null);
-  const skipCloudRef = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => onShown(shown), [shown, onShown]);
-
-  useEffect(() => {
-    const sync = () => setOnline(navigator.onLine);
-    window.addEventListener('online', sync);
-    window.addEventListener('offline', sync);
-    return () => {
-      window.removeEventListener('online', sync);
-      window.removeEventListener('offline', sync);
-    };
-  }, []);
 
   useEffect(() => {
     setShown(active && powerOn);
     if (!active || !powerOn) {
       jobAbortRef.current?.abort();
       setBusy(false);
-      setSettingsOpen(false);
     }
   }, [active, powerOn]);
 
@@ -221,7 +190,6 @@ export default function EnhanceApp({
     jobAbortRef.current?.abort();
     setShown(false);
     setBusy(false);
-    setSettingsOpen(false);
     setZoomed(false);
   }, [home]);
 
@@ -232,7 +200,6 @@ export default function EnhanceApp({
       jobAbortRef.current?.abort();
       setShown(false);
       setBusy(false);
-      setSettingsOpen(false);
     }, 500);
     return () => window.clearTimeout(id);
   }, [open]);
@@ -257,8 +224,6 @@ export default function EnhanceApp({
   }, [selectedSrc]);
 
   if (!shown) return null;
-
-  const cloudReady = isCloudConfigured(settings);
 
   const pickPhoto = (src: string) => {
     jobAbortRef.current?.abort();
@@ -293,18 +258,11 @@ export default function EnhanceApp({
     }
   };
 
-  const startEnhance = async (overrideMode?: EngineMode) => {
+  const startEnhance = async () => {
     if (!selectedSrc || busy) return;
     jobAbortRef.current?.abort();
     const jobAbort = new AbortController();
-    const skipCloud = new AbortController();
     jobAbortRef.current = jobAbort;
-    skipCloudRef.current = skipCloud;
-
-    const effectiveSettings: UpscalerSettings = overrideMode
-      ? { ...settings, mode: overrideMode }
-      : settings;
-
     setBusy(true);
     setError(null);
     setSaved(false);
@@ -315,10 +273,7 @@ export default function EnhanceApp({
       const nextResult = await upscaleImage({
         src: selectedSrc,
         scale,
-        faceRestore,
-        settings: effectiveSettings,
         signal: jobAbort.signal,
-        skipCloudSignal: skipCloud.signal,
         onProgress: (p) => setProgress(p),
       });
       if (!jobAbort.signal.aborted) {
@@ -327,14 +282,13 @@ export default function EnhanceApp({
     } catch (err) {
       if (jobAbort.signal.aborted) return;
       setError(
-        err instanceof Error ? err.message : 'Enhancement failed. Try switching to offline AI.',
+        err instanceof Error ? err.message : 'Enhancement failed. Please try again.',
       );
     } finally {
       if (jobAbortRef.current === jobAbort) {
         setBusy(false);
         setProgress(null);
         jobAbortRef.current = null;
-        skipCloudRef.current = null;
       }
     }
   };
@@ -357,49 +311,9 @@ export default function EnhanceApp({
 
   const handleDownload = () => {
     if (!result) return;
-    const tag = result.engine === 'cloud-zerogpu' ? 'realesrgan' : 'esrgan-slim';
+    const tag = result.engine === 'onnx-realesrgan' ? 'realesrgan' : 'esrgan-slim';
     downloadDataUrl(result.dataUrl, `nighttdance-${tag}-${result.scale}x.png`);
   };
-
-  const openSettings = () => {
-    setDraftUrl(settings.cloudUrl);
-    setDraftKey(settings.cloudAnonKey);
-    setSettingsOpen(true);
-  };
-
-  const updateSettings = (patch: Partial<UpscalerSettings>) => {
-    setSettings((prev) => {
-      const next = { ...prev, ...patch };
-      saveUpscalerSettings(next);
-      return next;
-    });
-  };
-
-  const saveCloudEndpoint = () => {
-    updateSettings({
-      cloudUrl: draftUrl.trim(),
-      cloudAnonKey: draftKey.trim(),
-    });
-    setSettingsOpen(false);
-  };
-
-  const statusTone = !online
-    ? 'border-amber-400/30 bg-amber-500/15 text-amber-200'
-    : settings.mode === 'local'
-      ? 'border-emerald-400/30 bg-emerald-500/15 text-emerald-200'
-      : cloudReady
-        ? 'border-sky-400/30 bg-sky-500/15 text-sky-200'
-        : 'border-white/15 bg-white/10 text-white/75';
-
-  const statusText = !online
-    ? 'Offline AI'
-    : settings.mode === 'local'
-      ? 'On-Device AI'
-      : cloudReady
-        ? settings.mode === 'cloud'
-          ? 'Cloud Only'
-          : 'Auto · Cloud+AI'
-        : 'Auto · On-Device';
 
   return (
     <div className="absolute inset-0 flex flex-col overflow-hidden bg-[#0b0d14] text-left text-white">
@@ -464,37 +378,6 @@ export default function EnhanceApp({
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center" style={{ gap: unit(1.3) }}>
-          <button
-            type="button"
-            onClick={openSettings}
-            className={`flex items-center rounded-full border font-medium transition active:scale-95 ${statusTone}`}
-            style={{
-              fontSize: unit(1.9),
-              padding: `${unit(0.85)} ${unit(1.9)}`,
-              gap: unit(0.9),
-            }}
-            aria-label="Engine settings"
-          >
-            {!online ? (
-              <WifiOff style={{ width: unit(2.2), height: unit(2.2) }} />
-            ) : settings.mode === 'local' || !cloudReady ? (
-              <Cpu style={{ width: unit(2.2), height: unit(2.2) }} />
-            ) : (
-              <Cloud style={{ width: unit(2.2), height: unit(2.2) }} />
-            )}
-            {statusText}
-          </button>
-          <button
-            type="button"
-            onClick={openSettings}
-            aria-label="Open upscaler settings"
-            className="flex items-center justify-center rounded-full border border-white/15 bg-white/[0.07] text-white/85 transition active:scale-90"
-            style={{ width: unit(6.4), height: unit(6.4) }}
-          >
-            <SlidersHorizontal style={{ width: unit(3), height: unit(3) }} />
-          </button>
-        </div>
       </div>
 
       {/* Main Content */}
@@ -715,16 +598,6 @@ export default function EnhanceApp({
                     className="flex items-center justify-center"
                     style={{ gap: unit(1.6), marginTop: unit(2.3) }}
                   >
-                    {progress.canSkipToLocal && (
-                      <button
-                        type="button"
-                        onClick={() => skipCloudRef.current?.abort()}
-                        className="rounded-full border border-white/25 bg-white/10 font-medium text-white transition active:scale-95"
-                        style={{ fontSize: unit(2.05), padding: `${unit(0.9)} ${unit(2.2)}` }}
-                      >
-                        Use Offline AI
-                      </button>
-                    )}
                     <button
                       type="button"
                       onClick={() => jobAbortRef.current?.abort()}
@@ -744,40 +617,20 @@ export default function EnhanceApp({
             <div style={{ marginTop: unit(1.8) }}>
               <div className="flex items-center justify-between" style={{ gap: unit(1.5) }}>
                 <span
-                  className={`inline-flex items-center truncate rounded-full border font-medium ${
-                    result.engine === 'cloud-zerogpu'
-                      ? 'border-sky-400/35 bg-sky-500/15 text-sky-200'
-                      : 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200'
-                  }`}
-                  style={{
-                    fontSize: unit(1.9),
-                    padding: `${unit(0.5)} ${unit(1.8)}`,
-                    gap: unit(0.8),
-                  }}
+                  className="inline-flex items-center truncate rounded-full border border-emerald-400/35 bg-emerald-500/15 font-medium text-emerald-200"
+                  style={{ fontSize: unit(1.9), padding: `${unit(0.5)} ${unit(1.8)}`, gap: unit(0.8) }}
                 >
-                  {result.engine === 'cloud-zerogpu' ? (
-                    <Cloud style={{ width: unit(2.1), height: unit(2.1) }} />
-                  ) : (
-                    <Cpu style={{ width: unit(2.1), height: unit(2.1) }} />
-                  )}
+                  <Sparkles style={{ width: unit(2.1), height: unit(2.1) }} />
                   {result.modelLabel}
                 </span>
                 <span className="shrink-0 text-white/55" style={{ fontSize: unit(1.95) }}>
                   {result.inputWidth}×{result.inputHeight} → {result.outputWidth}×{result.outputHeight} · {(result.elapsedMs / 1000).toFixed(1)}s
                 </span>
               </div>
-              {result.fellBackFromCloud && result.fallbackMessage && (
-                <p
-                  className="truncate text-white/50"
-                  style={{ fontSize: unit(1.85), marginTop: unit(0.8) }}
-                >
-                  {result.fallbackMessage}
-                </p>
-              )}
             </div>
           )}
 
-          {/* Error banner (only in Cloud Only mode or decode failures) */}
+          {/* Error banner */}
           {error && !busy && (
             <div
               className="flex items-center justify-between rounded-xl border border-rose-400/30 bg-rose-500/15"
@@ -788,11 +641,11 @@ export default function EnhanceApp({
               </p>
               <button
                 type="button"
-                onClick={() => startEnhance('local')}
+                onClick={() => startEnhance()}
                 className="shrink-0 rounded-full bg-white font-medium text-neutral-950 transition active:scale-95"
                 style={{ fontSize: unit(2), padding: `${unit(0.8)} ${unit(2)}` }}
               >
-                Use Offline AI
+                Try again
               </button>
             </div>
           )}
@@ -804,7 +657,7 @@ export default function EnhanceApp({
           >
             {!result ? (
               <>
-                <div className="flex items-center justify-between" style={{ gap: unit(2) }}>
+                <div className="flex items-center justify-center">
                   {/* Scale selector */}
                   <div
                     className="flex items-center rounded-full bg-black/45 p-[2px]"
@@ -829,34 +682,6 @@ export default function EnhanceApp({
                     ))}
                   </div>
 
-                  {/* Face restoration (used on Cloud ZeroGPU) */}
-                  <div className="flex min-w-0 items-center" style={{ gap: unit(0.8) }}>
-                    {(
-                      [
-                        { id: 'none', label: 'Natural' },
-                        { id: 'gfpgan', label: 'GFPGAN' },
-                        { id: 'codeformer', label: 'Faces' },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        disabled={busy}
-                        onClick={() => setFaceRestore(opt.id)}
-                        className={`rounded-full border font-medium transition ${
-                          faceRestore === opt.id
-                            ? 'border-[#ff8fb6]/70 bg-[#ff8fb6]/20 text-[#ffb4cf]'
-                            : 'border-white/12 bg-white/[0.04] text-white/60'
-                        }`}
-                        style={{
-                          fontSize: unit(1.85),
-                          padding: `${unit(0.8)} ${unit(1.6)}`,
-                        }}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
                 </div>
 
                 <button
@@ -926,115 +751,6 @@ export default function EnhanceApp({
                 </button>
               </div>
             )}
-          </div>
-        </div>
-      )}
-
-      {/* Slide-up Engine Settings Sheet */}
-      {settingsOpen && (
-        <div
-          className="absolute inset-0 z-30 flex items-end bg-black/60 backdrop-blur-[2px]"
-          onClick={() => setSettingsOpen(false)}
-        >
-          <div
-            className="w-full rounded-t-3xl border-t border-white/15 bg-[#121622] px-[5%] pb-[13%] pt-[4%]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between" style={{ marginBottom: unit(2.8) }}>
-              <div>
-                <h3 className="font-semibold text-white" style={{ fontSize: unit(3.6) }}>
-                  Upscaler Engine
-                </h3>
-                <p className="text-white/50" style={{ fontSize: unit(2.05) }}>
-                  Zero-cost Cloud GPU + Offline AI backup
-                </p>
-              </div>
-              <button
-                type="button"
-                aria-label="Close settings"
-                onClick={() => setSettingsOpen(false)}
-                className="flex items-center justify-center rounded-full bg-white/10 text-white/80"
-                style={{ width: unit(6.2), height: unit(6.2) }}
-              >
-                <X style={{ width: unit(3.2), height: unit(3.2) }} />
-              </button>
-            </div>
-
-            {/* Engine Mode */}
-            <p className="uppercase tracking-[0.12em] text-white/45" style={{ fontSize: unit(1.85), marginBottom: unit(1.2) }}>
-              Mode
-            </p>
-            <div className="grid grid-cols-3 rounded-xl bg-black/40 p-1" style={{ gap: unit(0.8), marginBottom: unit(2.6) }}>
-              {(
-                [
-                  { id: 'auto', label: 'Auto' },
-                  { id: 'cloud', label: 'Cloud GPU' },
-                  { id: 'local', label: 'Offline AI' },
-                ] as const
-              ).map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => updateSettings({ mode: m.id })}
-                  className={`rounded-lg font-medium transition ${
-                    settings.mode === m.id ? 'bg-white text-neutral-950' : 'text-white/65'
-                  }`}
-                  style={{ fontSize: unit(2.15), padding: `${unit(1.1)} 0` }}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Timeout */}
-            <p className="uppercase tracking-[0.12em] text-white/45" style={{ fontSize: unit(1.85), marginBottom: unit(1.2) }}>
-              Cloud Timeout Fallback
-            </p>
-            <div className="grid grid-cols-3 rounded-xl bg-black/40 p-1" style={{ gap: unit(0.8), marginBottom: unit(2.6) }}>
-              {[10_000, 20_000, 30_000].map((ms) => (
-                <button
-                  key={ms}
-                  type="button"
-                  onClick={() => updateSettings({ cloudTimeoutMs: ms })}
-                  className={`rounded-lg font-medium transition ${
-                    settings.cloudTimeoutMs === ms ? 'bg-white text-neutral-950' : 'text-white/65'
-                  }`}
-                  style={{ fontSize: unit(2.15), padding: `${unit(1.05)} 0` }}
-                >
-                  {ms / 1000}s
-                </button>
-              ))}
-            </div>
-
-            {/* Optional Supabase Edge Function URL */}
-            <p className="uppercase tracking-[0.12em] text-white/45" style={{ fontSize: unit(1.85), marginBottom: unit(1.1) }}>
-              Supabase Edge Function URL (optional)
-            </p>
-            <input
-              type="url"
-              value={draftUrl}
-              onChange={(e) => setDraftUrl(e.target.value)}
-              placeholder="https://xyz.supabase.co/functions/v1/upscale-image"
-              className="w-full rounded-xl border border-white/15 bg-black/45 text-white placeholder:text-white/30 focus:border-[#ff8fb6]/70 focus:outline-none"
-              style={{ fontSize: unit(2.05), padding: `${unit(1.4)} ${unit(2)}`, marginBottom: unit(1.6) }}
-            />
-            <input
-              type="password"
-              value={draftKey}
-              onChange={(e) => setDraftKey(e.target.value)}
-              placeholder="Anon key (only if verify_jwt is on)"
-              className="w-full rounded-xl border border-white/15 bg-black/45 text-white placeholder:text-white/30 focus:border-[#ff8fb6]/70 focus:outline-none"
-              style={{ fontSize: unit(2.05), padding: `${unit(1.4)} ${unit(2)}`, marginBottom: unit(2.4) }}
-            />
-
-            <button
-              type="button"
-              onClick={saveCloudEndpoint}
-              className="w-full rounded-full bg-white font-semibold text-neutral-950 transition active:scale-[0.98]"
-              style={{ fontSize: unit(2.45), padding: `${unit(1.8)} 0` }}
-            >
-              Save Settings
-            </button>
           </div>
         </div>
       )}

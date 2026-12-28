@@ -53,12 +53,6 @@ export function getLocalMaxEdge(scale: UpscaleScale): number {
   return 420;
 }
 
-export function getCloudMaxEdge(scale: UpscaleScale): number {
-  if (scale === 2) return 1280;
-  if (scale === 3) return 1024;
-  return 960;
-}
-
 export async function createGalleryPersistCopy(
   dataUrl: string,
   maxEdge = 1280,

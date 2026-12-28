@@ -2,9 +2,7 @@ export type UpscaleScale = 2 | 3 | 4;
 
 export type FaceRestoreMode = 'none' | 'gfpgan' | 'codeformer';
 
-export type EngineMode = 'auto' | 'cloud' | 'local';
-
-export type EngineKind = 'cloud-zerogpu' | 'local-upscalerjs';
+export type EngineKind = 'onnx-realesrgan' | 'local-upscalerjs';
 
 export type FallbackReason =
   | 'NOT_CONFIGURED'
@@ -18,18 +16,10 @@ export type FallbackReason =
   | 'UPSTREAM_ERROR'
   | 'NETWORK_ERROR';
 
-export interface UpscalerSettings {
-  mode: EngineMode;
-  cloudTimeoutMs: number;
-  cloudUrl: string;
-  cloudAnonKey: string;
-}
-
 export interface UpscaleRequest {
   src: string;
   scale: UpscaleScale;
   faceRestore: FaceRestoreMode;
-  settings: UpscalerSettings;
   signal?: AbortSignal;
   onProgress?: (progress: UpscaleProgress) => void;
 }
