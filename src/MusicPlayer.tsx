@@ -66,6 +66,17 @@ export default function MusicPlayer({ onShown }: { onShown: (shown: boolean) => 
     { name: 'Autoplay', value: 'autoplay' as const, Icon: Shuffle, x: 79 },
     { name: 'Loop', value: 'loop' as const, Icon: Repeat, x: 719 },
   ];
+  // one tap starts the song again; a second tap within 3 seconds goes back a song
+  const lastPrevious = useRef(0);
+  const previous = () => {
+    const now = Date.now();
+    if (now - lastPrevious.current <= 3000) go(-1);
+    else {
+      audio.current!.currentTime = 0;
+      setTime(0);
+    }
+    lastPrevious.current = now;
+  };
   const done = length ? (time / length) * 100 : 0;
 
   return (
@@ -142,7 +153,7 @@ export default function MusicPlayer({ onShown }: { onShown: (shown: boolean) => 
               );
             })}
 
-            <button type="button" aria-label="Previous song" onClick={() => go(-1)} style={spot(231, song.controls, 110, 110)} />
+            <button type="button" aria-label="Previous song" onClick={previous} style={spot(231, song.controls, 110, 110)} />
             <button
               type="button"
               aria-label={playing ? 'Pause' : 'Play'}

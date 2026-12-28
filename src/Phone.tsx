@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 
 import { ArrowLeft, ChevronUp, Smartphone } from 'lucide-react';
 import phoneImg from './phone.webp';
 import sideButton from './side-button.webp';
+import { playPowerOn } from './phoneSound';
 import MusicPlayer from './MusicPlayer';
 
 const BOOT = 9500; // ms from pressing the side button to the lock screen
@@ -50,6 +51,8 @@ export default function Phone({
   const [pressed, setPressed] = useState(false); // the side button, pushed in
   const pressSide = () => {
     setPressed(true);
+    // chime 2.2s into the boot (after the 0.22s press), as "Welcome" glows in
+    if (stage === 'off') playPowerOn(0.22 + 2.2);
     window.setTimeout(() => {
       setPressed(false);
       setStage((s) => (s === 'off' ? 'boot' : s));
@@ -153,7 +156,7 @@ export default function Phone({
             >
               {stage === 'boot' && (
                 <p
-                  className="font-serif text-[9cqw] font-light tracking-wide [text-shadow:0_0_12px_#fff,0_0_32px_#f48fb1]"
+                  className="font-serif text-[9cqw] font-light tracking-wide [text-shadow:0_0_12px_#fff3d6,0_0_32px_#f0bd55]"
                   style={{ animation: 'hello 8s ease-in-out 1.2s both' }}
                 >
                   Welcome
