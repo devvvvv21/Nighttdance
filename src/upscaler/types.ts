@@ -39,6 +39,7 @@ export interface UpscaleProgress {
   detail?: string;
   percent?: number; // 0..100 when measurable
   elapsedMs?: number;
+  etaSec?: number; // estimated seconds left
   timeoutMs?: number;
   canSkipToLocal?: boolean;
   fallbackReason?: FallbackReason;

@@ -119,7 +119,6 @@ export async function runLocalUpscale({
     detail: upscalerCache.has(scale)
       ? 'Model cached on this device'
       : 'First load downloads ~0.9 MB once, then works offline',
-    percent: 8,
     fallbackReason,
   });
 
@@ -142,7 +141,6 @@ export async function runLocalUpscale({
     phase: 'local-enhancing',
     label: `Enhancing ${scale}× on-device…`,
     detail: `${backendDetail} · ESRGAN Slim`,
-    percent: 12,
     elapsedMs: Math.round(performance.now() - startedAt),
     fallbackReason,
   });
@@ -159,12 +157,14 @@ export async function runLocalUpscale({
     signal,
     progress: (amount: number) => {
       const clamped = Math.max(0, Math.min(1, amount));
-      const pct = Math.min(96, Math.round(12 + clamped * 84));
+      const pct = Math.min(99, Math.floor(clamped * 100));
+      const spent = performance.now() - startedAt;
       onProgress?.({
         phase: 'local-enhancing',
         label: `Enhancing ${scale}× on-device…`,
         detail: `${backendDetail} · ${Math.round(clamped * 100)}% tiles`,
         percent: pct,
+        etaSec: clamped > 0.05 ? Math.ceil((spent / clamped) * (1 - clamped) / 1000) : undefined,
         elapsedMs: Math.round(performance.now() - startedAt),
         fallbackReason,
       });
@@ -177,7 +177,6 @@ export async function runLocalUpscale({
     phase: 'finalizing',
     label: 'Finishing up…',
     detail: backendDetail,
-    percent: 98,
     fallbackReason,
   });
 

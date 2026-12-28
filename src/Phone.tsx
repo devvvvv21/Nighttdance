@@ -9,6 +9,7 @@ import CameraApp from './CameraApp';
 import GalleryApp from './GalleryApp';
 import WallpapersApp from './WallpapersApp';
 import EnhanceApp from './EnhanceApp';
+import { cancelEnhance, etaText, useEnhanceJob } from './upscaler/job';
 import { useWallpaper } from './wallpapers';
 
 const BOOT = 9500; // ms from pressing the side button to the lock screen
@@ -129,6 +130,14 @@ export default function Phone({
   const [home, setHome] = useState(0); // presses of the back arrow
   const now = useClock();
   const wallpaper = useWallpaper();
+  const job = useEnhanceJob();
+  const jobRunning = job.status === 'running';
+  const jobReady = job.status === 'done' && !job.seen;
+  const jobNote = jobRunning
+    ? `${job.percent}% · ${etaText(job.etaSec)}`
+    : jobReady
+      ? 'Photo ready'
+      : '';
   const overlayRef = useRef<HTMLDivElement>(null);
   const fit = useFit(overlayRef);
   const time = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
@@ -155,6 +164,7 @@ export default function Phone({
     }
 
     // switching off from boot, lock, or home
+    if (jobRunning) cancelEnhance();
     cancelPowerOn();
     playPowerOff();
     pressTimer.current = window.setTimeout(() => {
@@ -512,6 +522,27 @@ export default function Phone({
               )}
             </div>
 
+            {/* live progress of a background enhancement; tap on the home screen to open it */}
+            {jobNote && !enhance && (stage === 'home' || stage === 'lock') && (
+              <button
+                type="button"
+                disabled={stage !== 'home'}
+                onClick={() => setActiveApp('enhance')}
+                className="absolute left-1/2 top-[5.4%] z-[15] flex -translate-x-1/2 items-center whitespace-nowrap rounded-full border border-[#ff8fb6]/50 bg-black/80 font-medium text-white"
+                style={{
+                  fontSize: 'calc(var(--p) * 2.2)',
+                  padding: 'calc(var(--p) * 0.8) calc(var(--p) * 2.2)',
+                  gap: 'calc(var(--p) * 1)',
+                }}
+              >
+                <Sparkles
+                  className="text-[#ff8fb6]"
+                  style={{ width: 'calc(var(--p) * 2.6)', height: 'calc(var(--p) * 2.6)' }}
+                />
+                {jobNote}
+              </button>
+            )}
+
             {/* Power off / boot / shutdown overlay */}
             <div
               className={`absolute inset-0 flex items-center justify-center bg-[#050506] transition-opacity ${
@@ -665,6 +696,11 @@ export default function Phone({
           className="fixed bottom-[max(1.5rem,env(safe-area-inset-bottom))] left-4 z-[55] flex h-11 w-11 items-center justify-center rounded-full border border-white/60 bg-white/30 text-[#8a3f5c] shadow-lg backdrop-blur-xl active:scale-90"
         >
           <Smartphone size={19} strokeWidth={1.6} />
+          {(jobRunning || jobReady) && (
+            <span className="absolute -right-2 -top-1 rounded-full bg-[#e8799f] px-1.5 text-[10px] font-semibold leading-4 text-white">
+              {jobRunning ? `${job.percent}%` : '✓'}
+            </span>
+          )}
         </button>
       )}
     </>

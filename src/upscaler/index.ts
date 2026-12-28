@@ -10,14 +10,14 @@ import type { UpscaleRequest, UpscaleResult } from './types';
 export async function upscaleImage(options: UpscaleRequest): Promise<UpscaleResult> {
   const { src, scale, signal, onProgress } = options;
 
-  onProgress?.({ phase: 'preparing', label: 'Preparing photo…', percent: 3 });
+  onProgress?.({ phase: 'preparing', label: 'Preparing photo…', percent: 0 });
 
   try {
     return await runOnnxUpscale({ src, scale, signal, onProgress });
   } catch (err) {
     if (signal?.aborted) throw err;
     console.warn('Real-ESRGAN unavailable, using backup model', err);
-    onProgress?.({ phase: 'fallback-switching', label: 'Using backup model…', percent: 8 });
+    onProgress?.({ phase: 'fallback-switching', label: 'Using backup model…', percent: 0 });
     return runLocalUpscale({ src, scale, faceRestore: 'none', signal, onProgress });
   }
 }

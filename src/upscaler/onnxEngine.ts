@@ -1,38 +1,16 @@
 /**
  * Primary upscaler: Real-ESRGAN general x4v3 (BSD-3), run fully on the visitor's
- * device with onnxruntime-web. WebGPU when available, WASM otherwise.
+ * device in background workers with onnxruntime-web. WebGPU when available, WASM otherwise.
  * The runtime and model are downloaded once; no server processes the photo.
  */
 import { createGalleryPersistCopy, loadImageElement, prepareCanvas } from './imageUtils';
 import type { UpscaleRequest, UpscaleResult, UpscaleScale } from './types';
 
-const ORT_BASE = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';
 const MODEL_BASE =
   'https://huggingface.co/vlad-grig/realesr-general-x4v3-onnx/resolve/main/onnx/';
-const LOAD_TIMEOUT_MS = 45_000;
+const LOAD_TIMEOUT_MS = 60_000;
 const PAD = 8;
-
-/* Minimal typing for the parts of onnxruntime-web we use (loaded from CDN). */
-interface OrtTensor {
-  data: Float32Array;
-}
-interface OrtSession {
-  run(feeds: Record<string, OrtTensor>): Promise<Record<string, OrtTensor>>;
-}
-interface Ort {
-  env: { wasm: { wasmPaths: string; numThreads: number } };
-  Tensor: new (type: 'float32', data: Float32Array, dims: number[]) => OrtTensor;
-  InferenceSession: {
-    create(model: Uint8Array, options: { executionProviders: string[] }): Promise<OrtSession>;
-  };
-}
-interface Engine {
-  ort: Ort;
-  session: OrtSession;
-  gpu: boolean;
-}
-
-let enginePromise: Promise<Engine> | null = null;
+const CORE = 96;
 
 async function fetchModel(file: string): Promise<Uint8Array> {
   const url = MODEL_BASE + file;
@@ -54,52 +32,68 @@ async function fetchModel(file: string): Promise<Uint8Array> {
   return new Uint8Array(await res.arrayBuffer());
 }
 
-async function createEngine(): Promise<Engine> {
-  const ort = (await import(/* @vite-ignore */ `${ORT_BASE}ort.webgpu.min.mjs`)) as Ort;
-  ort.env.wasm.wasmPaths = ORT_BASE;
-  ort.env.wasm.numThreads = 1;
-
-  const gpuApi = (navigator as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu;
-  if (gpuApi) {
-    try {
-      if (await gpuApi.requestAdapter()) {
-        const session = await ort.InferenceSession.create(await fetchModel('model_fp16.onnx'), {
-          executionProviders: ['webgpu'],
-        });
-        return { ort, session, gpu: true };
-      }
-    } catch {
-      // fall through to WASM
-    }
-  }
-  const session = await ort.InferenceSession.create(await fetchModel('model.onnx'), {
-    executionProviders: ['wasm'],
-  });
-  return { ort, session, gpu: false };
-}
-
-/** Rejects on cancel or after `ms`, so a stalled download can't hang the app. */
-function guard<T>(work: Promise<T>, ms: number, signal?: AbortSignal): Promise<T> {
+/** Sends one message to a worker and waits for its answer. Rejects on cancel. */
+function ask<T>(worker: Worker, message: object, signal?: AbortSignal, ms?: number): Promise<T> {
   return new Promise((resolve, reject) => {
-    const stop = () => reject(new DOMException('Aborted', 'AbortError'));
-    if (signal?.aborted) return stop();
-    const timer = window.setTimeout(() => reject(new Error('Model load timed out')), ms);
-    signal?.addEventListener('abort', stop, { once: true });
-    work.then(resolve, reject).finally(() => {
+    let timer = 0;
+    const finish = () => {
       window.clearTimeout(timer);
       signal?.removeEventListener('abort', stop);
-    });
+      worker.onmessage = null;
+      worker.onerror = null;
+    };
+    const fail = (err: Error) => {
+      finish();
+      reject(err);
+    };
+    const stop = () => fail(new DOMException('Aborted', 'AbortError'));
+    if (signal?.aborted) return stop();
+    signal?.addEventListener('abort', stop, { once: true });
+    if (ms) timer = window.setTimeout(() => fail(new Error('Model load timed out')), ms);
+    worker.onmessage = (e) => {
+      if (e.data.type === 'error') return fail(new Error(e.data.message));
+      finish();
+      resolve(e.data as T);
+    };
+    worker.onerror = (e) => fail(new Error(e.message || 'Worker failed'));
+    worker.postMessage(message);
   });
 }
 
-function getEngine(): Promise<Engine> {
-  if (!enginePromise) {
-    enginePromise = createEngine();
-    enginePromise.catch(() => {
-      enginePromise = null;
-    });
+async function startWorkers(count: number, gpu: boolean, signal?: AbortSignal): Promise<Worker[]> {
+  const model = await fetchModel(gpu ? 'model_fp16.onnx' : 'model.onnx');
+  const workers = Array.from(
+    { length: count },
+    () => new Worker(new URL('./tile.worker.ts', import.meta.url), { type: 'module' }),
+  );
+  try {
+    await Promise.all(
+      workers.map((w) => ask(w, { type: 'load', model, gpu }, signal, LOAD_TIMEOUT_MS)),
+    );
+  } catch (err) {
+    workers.forEach((w) => w.terminate());
+    throw err;
   }
-  return enginePromise;
+  return workers;
+}
+
+/** One GPU worker if the phone allows it, otherwise several CPU workers in parallel. */
+async function createPool(signal?: AbortSignal): Promise<{ workers: Worker[]; gpu: boolean }> {
+  const nav = navigator as Navigator & {
+    gpu?: { requestAdapter(): Promise<unknown> };
+    deviceMemory?: number;
+  };
+  try {
+    if (await nav.gpu?.requestAdapter()) {
+      return { workers: await startWorkers(1, true, signal), gpu: true };
+    }
+  } catch (err) {
+    if (signal?.aborted) throw err;
+  }
+  const cores = nav.hardwareConcurrency || 2;
+  const count =
+    (nav.deviceMemory ?? 4) <= 2 ? 1 : Math.min(4, Math.max(1, Math.floor(cores / 2)));
+  return { workers: await startWorkers(count, false, signal), gpu: false };
 }
 
 function maxInputEdge(scale: UpscaleScale, gpu: boolean): number {
@@ -118,119 +112,130 @@ export async function runOnnxUpscale({
   const startedAt = performance.now();
   const elapsed = () => Math.round(performance.now() - startedAt);
 
-  onProgress?.({
-    phase: 'local-loading',
-    label: 'Loading AI model…',
-    detail: 'First time takes a little longer',
-    percent: 6,
-  });
+  onProgress?.({ phase: 'local-loading', label: 'Loading AI model…', percent: 0 });
 
-  const { ort, session, gpu } = await guard(getEngine(), LOAD_TIMEOUT_MS, signal);
+  const { workers, gpu } = await createPool(signal);
+  try {
+    const { img, width: naturalW, height: naturalH } = await loadImageElement(src);
+    const prepared = prepareCanvas(img, naturalW, naturalH, maxInputEdge(scale, gpu));
+    const { width: w, height: h } = prepared;
+    const inputCtx = prepared.canvas.getContext('2d');
+    if (!inputCtx) throw new Error('Canvas 2D context is unavailable.');
+    const pixels = inputCtx.getImageData(0, 0, w, h).data;
 
-  const { img, width: naturalW, height: naturalH } = await loadImageElement(src);
-  const prepared = prepareCanvas(img, naturalW, naturalH, maxInputEdge(scale, gpu));
-  const { width: w, height: h } = prepared;
-  const inputCtx = prepared.canvas.getContext('2d');
-  if (!inputCtx) throw new Error('Canvas 2D context is unavailable.');
-  const pixels = inputCtx.getImageData(0, 0, w, h).data;
+    const out = document.createElement('canvas');
+    out.width = w * scale;
+    out.height = h * scale;
+    const outCtx = out.getContext('2d');
+    const tileCanvas = document.createElement('canvas');
+    const tileCtx = tileCanvas.getContext('2d');
+    if (!outCtx || !tileCtx) throw new Error('Canvas 2D context is unavailable.');
+    outCtx.imageSmoothingEnabled = true;
+    outCtx.imageSmoothingQuality = 'high';
 
-  const out = document.createElement('canvas');
-  out.width = w * scale;
-  out.height = h * scale;
-  const outCtx = out.getContext('2d');
-  const tileCanvas = document.createElement('canvas');
-  const tileCtx = tileCanvas.getContext('2d');
-  if (!outCtx || !tileCtx) throw new Error('Canvas 2D context is unavailable.');
-  outCtx.imageSmoothingEnabled = true;
-  outCtx.imageSmoothingQuality = 'high';
+    // Equal tiles that fit the photo exactly, so no time is spent on empty edges.
+    const coreW = Math.ceil(w / Math.ceil(w / CORE));
+    const coreH = Math.ceil(h / Math.ceil(h / CORE));
+    const sizeW = coreW + PAD * 2;
+    const sizeH = coreH + PAD * 2;
+    const area = sizeW * sizeH;
+    tileCanvas.width = sizeW * 4;
+    tileCanvas.height = sizeH * 4;
 
-  // Fixed-size tiles (edge pixels repeated) keep memory flat and WebGPU shaders reusable.
-  const core = gpu ? 96 : 64;
-  const size = core + PAD * 2;
-  const big = size * 4;
-  tileCanvas.width = big;
-  tileCanvas.height = big;
-  const area = size * size;
-  const total = Math.ceil(w / core) * Math.ceil(h / core);
-  let done = 0;
-
-  for (let ty = 0; ty < h; ty += core) {
-    for (let tx = 0; tx < w; tx += core) {
-      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-
-      const input = new Float32Array(3 * area);
-      for (let y = 0; y < size; y++) {
-        const sy = Math.min(h - 1, Math.max(0, ty - PAD + y));
-        for (let x = 0; x < size; x++) {
-          const sx = Math.min(w - 1, Math.max(0, tx - PAD + x));
-          const p = (sy * w + sx) * 4;
-          const i = y * size + x;
-          input[i] = pixels[p] / 255;
-          input[area + i] = pixels[p + 1] / 255;
-          input[2 * area + i] = pixels[p + 2] / 255;
-        }
-      }
-
-      const { output } = await session.run({
-        input: new ort.Tensor('float32', input, [1, 3, size, size]),
-      });
-      const data = output.data;
-      const bigArea = big * big;
-      const image = tileCtx.createImageData(big, big);
-      for (let i = 0; i < bigArea; i++) {
-        image.data[i * 4] = data[i] * 255; // Uint8ClampedArray clamps for us
-        image.data[i * 4 + 1] = data[bigArea + i] * 255;
-        image.data[i * 4 + 2] = data[2 * bigArea + i] * 255;
-        image.data[i * 4 + 3] = 255;
-      }
-      tileCtx.putImageData(image, 0, 0);
-
-      const cw = Math.min(core, w - tx);
-      const ch = Math.min(core, h - ty);
-      outCtx.drawImage(
-        tileCanvas,
-        PAD * 4,
-        PAD * 4,
-        cw * 4,
-        ch * 4,
-        tx * scale,
-        ty * scale,
-        cw * scale,
-        ch * scale,
-      );
-
-      done++;
-      onProgress?.({
-        phase: 'local-enhancing',
-        label: `Enhancing ${scale}×…`,
-        detail: `${Math.round((done / total) * 100)}% done`,
-        percent: Math.round(12 + (done / total) * 84),
-        elapsedMs: elapsed(),
-      });
-      // let the screen repaint between tiles
-      await new Promise((r) => window.setTimeout(r, 0));
+    const tiles: [number, number][] = [];
+    for (let ty = 0; ty < h; ty += coreH) {
+      for (let tx = 0; tx < w; tx += coreW) tiles.push([tx, ty]);
     }
+
+    let next = 0;
+    let done = 0;
+    const loopStart = performance.now();
+    onProgress?.({ phase: 'local-enhancing', label: `Enhancing ${scale}×…`, percent: 0 });
+
+    const run = async (worker: Worker) => {
+      while (next < tiles.length) {
+        const [tx, ty] = tiles[next++];
+        const input = new Float32Array(3 * area);
+        for (let y = 0; y < sizeH; y++) {
+          const sy = Math.min(h - 1, Math.max(0, ty - PAD + y));
+          for (let x = 0; x < sizeW; x++) {
+            const sx = Math.min(w - 1, Math.max(0, tx - PAD + x));
+            const p = (sy * w + sx) * 4;
+            const i = y * sizeW + x;
+            input[i] = pixels[p] / 255;
+            input[area + i] = pixels[p + 1] / 255;
+            input[2 * area + i] = pixels[p + 2] / 255;
+          }
+        }
+
+        const { data } = await ask<{ data: Float32Array }>(
+          worker,
+          { type: 'tile', input, width: sizeW, height: sizeH },
+          signal,
+        );
+        const bigArea = area * 16;
+        const image = tileCtx.createImageData(sizeW * 4, sizeH * 4);
+        for (let i = 0; i < bigArea; i++) {
+          image.data[i * 4] = data[i] * 255; // Uint8ClampedArray clamps for us
+          image.data[i * 4 + 1] = data[bigArea + i] * 255;
+          image.data[i * 4 + 2] = data[2 * bigArea + i] * 255;
+          image.data[i * 4 + 3] = 255;
+        }
+        tileCtx.putImageData(image, 0, 0);
+
+        const cw = Math.min(coreW, w - tx);
+        const ch = Math.min(coreH, h - ty);
+        outCtx.drawImage(
+          tileCanvas,
+          PAD * 4,
+          PAD * 4,
+          cw * 4,
+          ch * 4,
+          tx * scale,
+          ty * scale,
+          cw * scale,
+          ch * scale,
+        );
+
+        done++;
+        const perTile = (performance.now() - loopStart) / done;
+        onProgress?.({
+          phase: 'local-enhancing',
+          label: `Enhancing ${scale}×…`,
+          // 100% is reported only once the finished picture exists
+          percent: Math.min(99, Math.floor((done / tiles.length) * 100)),
+          // wait for every worker to report once before guessing the time
+          etaSec:
+            done >= Math.min(workers.length, tiles.length - 1)
+              ? Math.ceil((perTile * (tiles.length - done)) / 1000) + 2
+              : undefined,
+          elapsedMs: elapsed(),
+        });
+      }
+    };
+    await Promise.all(workers.map(run));
+
+    const dataUrl = out.toDataURL('image/png');
+    const persistDataUrl = await createGalleryPersistCopy(dataUrl);
+
+    return {
+      dataUrl,
+      persistDataUrl,
+      engine: 'onnx-realesrgan',
+      engineLabel: 'On-Device · Real-ESRGAN',
+      modelLabel: `Real-ESRGAN ${scale}×`,
+      backendDetail: gpu ? 'WebGPU' : `WASM ×${workers.length}`,
+      scale,
+      faceRestore: 'none',
+      inputWidth: w,
+      inputHeight: h,
+      outputWidth: out.width,
+      outputHeight: out.height,
+      elapsedMs: elapsed(),
+      fellBackFromCloud: false,
+      inputResizedNote: prepared.resized ? `Input capped to ${w}×${h}` : undefined,
+    };
+  } finally {
+    workers.forEach((w) => w.terminate()); // frees memory, and stops work on cancel
   }
-
-  onProgress?.({ phase: 'finalizing', label: 'Finishing up…', percent: 98 });
-  const dataUrl = out.toDataURL('image/png');
-  const persistDataUrl = await createGalleryPersistCopy(dataUrl);
-
-  return {
-    dataUrl,
-    persistDataUrl,
-    engine: 'onnx-realesrgan',
-    engineLabel: 'On-Device · Real-ESRGAN',
-    modelLabel: `Real-ESRGAN ${scale}×`,
-    backendDetail: gpu ? 'WebGPU' : 'WASM',
-    scale,
-    faceRestore: 'none',
-    inputWidth: w,
-    inputHeight: h,
-    outputWidth: out.width,
-    outputHeight: out.height,
-    elapsedMs: elapsed(),
-    fellBackFromCloud: false,
-    inputResizedNote: prepared.resized ? `Input capped to ${w}×${h}` : undefined,
-  };
 }

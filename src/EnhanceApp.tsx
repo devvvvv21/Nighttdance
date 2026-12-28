@@ -18,11 +18,15 @@ import {
   loadImageElement,
   prepareCanvas,
   readFileAsDataUrl,
-  upscaleImage,
-  type UpscaleProgress,
-  type UpscaleResult,
   type UpscaleScale,
 } from './upscaler';
+import {
+  cancelEnhance,
+  etaText,
+  markEnhanceSeen,
+  startEnhance,
+  useEnhanceJob,
+} from './upscaler/job';
 
 const unit = (n: number) => `calc(var(--p, 1cqw) * ${n})`;
 
@@ -154,32 +158,44 @@ export default function EnhanceApp({
   const [selectedSrc, setSelectedSrc] = useState('');
   const [sourceDims, setSourceDims] = useState<{ w: number; h: number } | null>(null);
   const [scale, setScale] = useState<UpscaleScale>(2);
-  const [busy, setBusy] = useState(false);
-  const [progress, setProgress] = useState<UpscaleProgress | null>(null);
-  const [result, setResult] = useState<UpscaleResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [zoomed, setZoomed] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
 
-  const jobAbortRef = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const job = useEnhanceJob();
+  const mine = job.status !== 'idle' && job.src === selectedSrc;
+  const busy = mine && job.status === 'running';
+  const result = mine && job.status === 'done' ? job.result! : null;
+  const error = importError ?? (mine && job.status === 'error' ? job.error! : null);
+  const otherRunning = !mine && job.status === 'running';
 
   useEffect(() => onShown(shown), [shown, onShown]);
 
   useEffect(() => {
     setShown(active && powerOn);
-    if (!active || !powerOn) {
-      jobAbortRef.current?.abort();
-      setBusy(false);
-    }
   }, [active, powerOn]);
+
+  // coming back to the app shows the photo being (or just) enhanced
+  useEffect(() => {
+    if (!active || !powerOn || incomingSrc) return;
+    if (job.status === 'idle' || (job.status === 'done' && job.seen)) return;
+    setSelectedSrc(job.src);
+    setScale(job.scale);
+    // only when the app is opened, not on every progress tick
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active]);
+
+  useEffect(() => {
+    if (shown && result) markEnhanceSeen();
+  }, [shown, result]);
 
   // Accept photo handed off directly from GalleryApp's "Enhance" button
   useEffect(() => {
     if (!incomingSrc || !active || !powerOn) return;
     setSelectedSrc(incomingSrc);
-    setResult(null);
-    setError(null);
+    setImportError(null);
     setSaved(false);
     setZoomed(false);
     onClearIncoming?.();
@@ -187,9 +203,7 @@ export default function EnhanceApp({
 
   // Phone back arrow returns to home screen
   useEffect(() => {
-    jobAbortRef.current?.abort();
     setShown(false);
-    setBusy(false);
     setZoomed(false);
   }, [home]);
 
@@ -197,9 +211,7 @@ export default function EnhanceApp({
   useEffect(() => {
     if (open) return;
     const id = window.setTimeout(() => {
-      jobAbortRef.current?.abort();
       setShown(false);
-      setBusy(false);
     }, 500);
     return () => window.clearTimeout(id);
   }, [open]);
@@ -226,10 +238,8 @@ export default function EnhanceApp({
   if (!shown) return null;
 
   const pickPhoto = (src: string) => {
-    jobAbortRef.current?.abort();
     setSelectedSrc(src);
-    setResult(null);
-    setError(null);
+    setImportError(null);
     setSaved(false);
     setZoomed(false);
   };
@@ -242,7 +252,7 @@ export default function EnhanceApp({
       const dataUrl = await readFileAsDataUrl(file);
       pickPhoto(dataUrl);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not open image.');
+      setImportError(err instanceof Error ? err.message : 'Could not open image.');
     }
   };
 
@@ -258,39 +268,12 @@ export default function EnhanceApp({
     }
   };
 
-  const startEnhance = async () => {
-    if (!selectedSrc || busy) return;
-    jobAbortRef.current?.abort();
-    const jobAbort = new AbortController();
-    jobAbortRef.current = jobAbort;
-    setBusy(true);
-    setError(null);
+  const enhance = () => {
+    if (!selectedSrc) return;
+    setImportError(null);
     setSaved(false);
     setZoomed(false);
-    setProgress({ phase: 'preparing', label: 'Preparing photo…', percent: 2 });
-
-    try {
-      const nextResult = await upscaleImage({
-        src: selectedSrc,
-        scale,
-        signal: jobAbort.signal,
-        onProgress: (p) => setProgress(p),
-      });
-      if (!jobAbort.signal.aborted) {
-        setResult(nextResult);
-      }
-    } catch (err) {
-      if (jobAbort.signal.aborted) return;
-      setError(
-        err instanceof Error ? err.message : 'Enhancement failed. Please try again.',
-      );
-    } finally {
-      if (jobAbortRef.current === jobAbort) {
-        setBusy(false);
-        setProgress(null);
-        jobAbortRef.current = null;
-      }
-    }
+    startEnhance(selectedSrc, scale);
   };
 
   const handleSaveToGallery = () => {
@@ -345,11 +328,8 @@ export default function EnhanceApp({
               type="button"
               aria-label="Back to photo picker"
               onClick={() => {
-                jobAbortRef.current?.abort();
-                setBusy(false);
                 setSelectedSrc('');
-                setResult(null);
-                setError(null);
+                setImportError(null);
                 setZoomed(false);
               }}
               className="flex shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white transition active:scale-90"
@@ -384,6 +364,20 @@ export default function EnhanceApp({
       {!selectedSrc ? (
         /* -------- GALLERY PICKER VIEW -------- */
         <div className="no-scrollbar flex-1 touch-pan-y overflow-y-auto overscroll-contain px-[4.2%] pb-[16%]">
+          {job.status === 'running' && (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedSrc(job.src);
+                setScale(job.scale);
+              }}
+              className="flex w-full items-center justify-between rounded-xl border border-[#ff8fb6]/40 bg-[#ff8fb6]/15 text-[#ffb4cf]"
+              style={{ fontSize: unit(2.3), padding: `${unit(1.6)} ${unit(2.4)}`, marginBottom: unit(1.6) }}
+            >
+              <span>Enhancing… {job.percent}%</span>
+              <span>{etaText(job.etaSec)}</span>
+            </button>
+          )}
           <div
             className="flex items-center justify-between"
             style={{ marginBottom: unit(2.6), marginTop: unit(1) }}
@@ -549,7 +543,7 @@ export default function EnhanceApp({
             )}
 
             {/* Live processing overlay with scanning bar & skip-to-local action */}
-            {busy && progress && (
+            {busy && (
               <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/65 backdrop-blur-[3px]">
                 <span
                   className="pointer-events-none absolute inset-x-0 top-0 h-[18%] bg-gradient-to-b from-transparent via-[#ff8fb6]/30 to-transparent"
@@ -559,40 +553,26 @@ export default function EnhanceApp({
                   className="relative z-10 w-[82%] rounded-2xl border border-white/15 bg-[#0e111a]/90 text-center shadow-2xl backdrop-blur-xl"
                   style={{ padding: `${unit(3.2)} ${unit(3)}` }}
                 >
-                  <p className="font-medium text-white" style={{ fontSize: unit(2.85) }}>
-                    {progress.label}
+                  <p className="font-semibold text-white" style={{ fontSize: unit(6) }}>
+                    {job.percent}%
                   </p>
-                  {progress.detail && (
-                    <p
-                      className="text-white/55"
-                      style={{ fontSize: unit(2.05), marginTop: unit(0.7) }}
-                    >
-                      {progress.detail}
-                    </p>
-                  )}
+                  <p className="text-white/60" style={{ fontSize: unit(2.2), marginTop: unit(0.4) }}>
+                    {etaText(job.etaSec)}
+                  </p>
 
                   {/* Progress bar */}
                   <div
                     className="w-full overflow-hidden rounded-full bg-white/15"
-                    style={{ height: unit(1.05), marginTop: unit(2.4) }}
+                    style={{ height: unit(1.05), marginTop: unit(2.2) }}
                   >
                     <div
                       className="h-full rounded-full bg-[#ff8fb6] transition-all duration-200"
-                      style={{ width: `${Math.max(4, progress.percent ?? 8)}%` }}
+                      style={{ width: `${job.percent}%` }}
                     />
                   </div>
-
-                  <div
-                    className="flex items-center justify-between text-white/50"
-                    style={{ fontSize: unit(1.9), marginTop: unit(1.1) }}
-                  >
-                    <span>
-                      {progress.elapsedMs
-                        ? `${(progress.elapsedMs / 1000).toFixed(1)}s${progress.timeoutMs ? ` / ${Math.round(progress.timeoutMs / 1000)}s` : ''}`
-                        : ''}
-                    </span>
-                    <span>{Math.round(progress.percent ?? 0)}%</span>
-                  </div>
+                  <p className="text-white/45" style={{ fontSize: unit(1.9), marginTop: unit(1.6) }}>
+                    You can leave this screen. It keeps going.
+                  </p>
 
                   <div
                     className="flex items-center justify-center"
@@ -600,7 +580,7 @@ export default function EnhanceApp({
                   >
                     <button
                       type="button"
-                      onClick={() => jobAbortRef.current?.abort()}
+                      onClick={cancelEnhance}
                       className="font-medium text-white/55 transition active:opacity-70"
                       style={{ fontSize: unit(2.05), padding: `${unit(0.9)} ${unit(1.6)}` }}
                     >
@@ -641,7 +621,7 @@ export default function EnhanceApp({
               </p>
               <button
                 type="button"
-                onClick={() => startEnhance()}
+                onClick={enhance}
                 className="shrink-0 rounded-full bg-white font-medium text-neutral-950 transition active:scale-95"
                 style={{ fontSize: unit(2), padding: `${unit(0.8)} ${unit(2)}` }}
               >
@@ -686,8 +666,8 @@ export default function EnhanceApp({
 
                 <button
                   type="button"
-                  disabled={busy}
-                  onClick={() => startEnhance()}
+                  disabled={busy || otherRunning}
+                  onClick={enhance}
                   className="flex w-full items-center justify-center rounded-full bg-white font-semibold text-neutral-950 shadow-lg transition active:scale-[0.98] disabled:opacity-50"
                   style={{
                     marginTop: unit(2),
@@ -697,7 +677,7 @@ export default function EnhanceApp({
                   }}
                 >
                   <Sparkles style={{ width: unit(3.1), height: unit(3.1) }} />
-                  Enhance {scale}×
+                  {otherRunning ? `Another photo: ${job.percent}%` : `Enhance ${scale}×`}
                 </button>
               </>
             ) : (
@@ -740,7 +720,7 @@ export default function EnhanceApp({
                   type="button"
                   aria-label="Adjust and re-enhance"
                   onClick={() => {
-                    setResult(null);
+                    cancelEnhance();
                     setSaved(false);
                     setZoomed(false);
                   }}
