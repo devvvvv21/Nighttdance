@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Volume2 } from 'lucide-react';
 import PinGate from '@/PinGate';
 import Phone from '@/Phone';
-import Notices, { useNoticeKind } from '@/Notices';
+import Notices from '@/Notices';
 import SkyCanvas from '@/sky/SkyCanvas';
 import SkyOverlay from '@/sky/SkyOverlay';
 import { useScrollProgress } from '@/sky/useScrollProgress';
@@ -60,7 +60,7 @@ function VolumeControl({
   );
 }
 
-function Experience() {
+export default function App() {
   const [locked, setLocked] = useState(true);
   const [revealing, setRevealing] = useState(false); // right PIN entered
   const audio = useAmbientAudio(!locked);
@@ -90,6 +90,7 @@ function Experience() {
 
   return (
     <>
+      <Notices />
       {locked && <PinGate onCorrect={() => {
         audio.start();
         setRevealing(true);
@@ -108,10 +109,4 @@ function Experience() {
       </div>
     </>
   );
-}
-
-export default function App() {
-  const notice = useNoticeKind();
-  if (notice) return <Notices kind={notice} />;
-  return <Experience />;
 }
