@@ -35,6 +35,28 @@ function useClock() {
   return now;
 }
 
+// The biggest the phone picture can be and still fit inside what is really
+// visible. Measured, because "vh" in many phone browsers includes the space
+// hidden behind their top and bottom bars.
+function useFit() {
+  const measure = () => {
+    const width = Math.min(window.innerWidth, (window.innerHeight * 941) / 1672);
+    return { width, narrow: width < window.innerWidth - 1 };
+  };
+  const [fit, setFit] = useState(measure);
+  useEffect(() => {
+    const update = () => setFit(measure());
+    update();
+    window.addEventListener('resize', update);
+    window.visualViewport?.addEventListener('resize', update);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.visualViewport?.removeEventListener('resize', update);
+    };
+  }, []);
+  return fit;
+}
+
 export default function Phone({
   taken, // picked up from the bench
   open,
@@ -66,6 +88,8 @@ export default function Phone({
   const [light, setLight] = useState(false); // the app on screen is white
   const [home, setHome] = useState(0); // presses of the back arrow
   const now = useClock();
+  const fit = useFit();
+  const fade = 'linear-gradient(to right, transparent, black 12%)';
   const time = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 
   useEffect(() => {
@@ -116,11 +140,19 @@ export default function Phone({
           role="dialog"
           aria-label="Phone"
           onClick={(e) => e.stopPropagation()}
-          className={`absolute bottom-0 left-1/2 aspect-[941/1672] w-[min(100vw,56.25vh)] -translate-x-1/2 transition-transform duration-500 ease-out [container-type:inline-size] ${
+          style={{ width: fit.width }}
+          className={`absolute bottom-0 left-1/2 aspect-[941/1672] -translate-x-1/2 transition-transform duration-500 ease-out [container-type:inline-size] ${
             open ? 'translate-y-0' : 'translate-y-full'
           }`}
         >
-          <img src={phoneImg} alt="" className="h-full w-full select-none" draggable={false} />
+          {/* when there is room at the sides, fade the hand out instead of a straight cut */}
+          <img
+            src={phoneImg}
+            alt=""
+            className="h-full w-full select-none"
+            draggable={false}
+            style={fit.narrow ? { maskImage: fade, WebkitMaskImage: fade } : undefined}
+          />
 
           {/* the screen area; the home screen is part of the picture underneath */}
           <div className="absolute left-[16.4%] top-[7.5%] h-[81.2%] w-[67.3%] overflow-hidden rounded-[11%/5.1%] text-white">
