@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
 import { ArrowLeft, ChevronUp, Smartphone } from 'lucide-react';
 import phoneImg from './phone.webp';
 import sideButton from './side-button.webp';
@@ -35,25 +35,42 @@ function useClock() {
   return now;
 }
 
+const PHONE_W = 941;
+const PHONE_H = 1671;
+// phone.webp has 106px (6.34%) of empty transparent space above the top bezel.
+// Allowing up to 4% to tuck past the top edge keeps the phone full-width on
+// slightly shorter/wider phones (and phones with browser bars visible) while
+// still leaving breathing room above the phone bezel.
+const MAX_TOP_CROP = 0.04;
+
 // The biggest the phone picture can be and still fit inside what is really
-// visible. Measured, because "vh" in many phone browsers includes the space
-// hidden behind their top and bottom bars.
-function useFit() {
+// visible. Measures the actual fixed overlay box (with visualViewport/window
+// fallback), because "100vh" and "window.innerHeight" in many phone browsers
+// include space hidden behind their top and bottom bars.
+function useFit(containerRef: RefObject<HTMLDivElement>) {
   const measure = () => {
-    const width = Math.min(window.innerWidth, (window.innerHeight * 941) / 1672);
-    return { width, narrow: width < window.innerWidth - 1 };
+    const el = containerRef.current;
+    const vw = el?.clientWidth || window.visualViewport?.width || window.innerWidth;
+    const vh = el?.clientHeight || window.visualViewport?.height || window.innerHeight;
+    const width = Math.min(vw, ((vh / (1 - MAX_TOP_CROP)) * PHONE_W) / PHONE_H);
+    const height = (width * PHONE_H) / PHONE_W;
+    return { width, height, extendArm: width < vw - 1 };
   };
   const [fit, setFit] = useState(measure);
   useEffect(() => {
     const update = () => setFit(measure());
     update();
+    const el = containerRef.current;
+    const ro = el && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
+    if (el && ro) ro.observe(el);
     window.addEventListener('resize', update);
     window.visualViewport?.addEventListener('resize', update);
     return () => {
+      ro?.disconnect();
       window.removeEventListener('resize', update);
       window.visualViewport?.removeEventListener('resize', update);
     };
-  }, []);
+  }, [containerRef]);
   return fit;
 }
 
@@ -88,8 +105,8 @@ export default function Phone({
   const [light, setLight] = useState(false); // the app on screen is white
   const [home, setHome] = useState(0); // presses of the back arrow
   const now = useClock();
-  const fit = useFit();
-  const fade = 'linear-gradient(to right, transparent, black 12%)';
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const fit = useFit(overlayRef);
   const time = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 
   useEffect(() => {
@@ -131,7 +148,8 @@ export default function Phone({
         @keyframes swipe { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-35%) } }
       `}</style>
       <div
-        className={`fixed inset-0 z-[60] touch-none bg-black/55 transition-all duration-500 ${
+        ref={overlayRef}
+        className={`fixed inset-0 z-[60] overflow-hidden touch-none bg-black/55 transition-all duration-500 ${
           open ? 'visible opacity-100' : 'invisible opacity-0'
         }`}
         onClick={onClose}
@@ -140,18 +158,30 @@ export default function Phone({
           role="dialog"
           aria-label="Phone"
           onClick={(e) => e.stopPropagation()}
-          style={{ width: fit.width }}
-          className={`absolute bottom-0 left-1/2 aspect-[941/1672] -translate-x-1/2 transition-transform duration-500 ease-out [container-type:inline-size] ${
+          style={{ width: fit.width, height: fit.height }}
+          className={`absolute bottom-0 left-1/2 -translate-x-1/2 transition-transform duration-500 ease-out [container-type:inline-size] ${
             open ? 'translate-y-0' : 'translate-y-full'
           }`}
         >
-          {/* when there is room at the sides, fade the hand out instead of a straight cut */}
+          {/* On wider/shorter phones, seamlessly extend the wrist off the left
+              edge in the image's own 941x1671 coordinates so there is never a
+              floating cut edge or faded thumb. */}
+          {fit.extendArm && (
+            <svg
+              viewBox="0 0 941 1671"
+              className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+              aria-hidden="true"
+            >
+              <polygon points="-562,1681 3,852 3,1681" fill="#f7bda7" />
+              <polygon points="-559,1681 3,856 3,910 -522,1681" fill="#feceb5" />
+              <line x1="-562" y1="1681" x2="3" y2="852" stroke="#672a1a" strokeWidth="6.5" />
+            </svg>
+          )}
           <img
             src={phoneImg}
             alt=""
-            className="h-full w-full select-none"
+            className="relative h-full w-full select-none"
             draggable={false}
-            style={fit.narrow ? { maskImage: fade, WebkitMaskImage: fade } : undefined}
           />
 
           {/* the screen area; the home screen is part of the picture underneath */}
@@ -265,7 +295,7 @@ export default function Phone({
           type="button"
           aria-label="Open phone"
           onClick={onOpen}
-          className="fixed bottom-6 left-4 z-[55] flex h-11 w-11 items-center justify-center rounded-full border border-white/60 bg-white/30 text-[#8a3f5c] shadow-lg backdrop-blur-xl active:scale-90"
+          className="fixed bottom-[max(1.5rem,env(safe-area-inset-bottom))] left-4 z-[55] flex h-11 w-11 items-center justify-center rounded-full border border-white/60 bg-white/30 text-[#8a3f5c] shadow-lg backdrop-blur-xl active:scale-90"
         >
           <Smartphone size={19} strokeWidth={1.6} />
         </button>

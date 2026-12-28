@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { Search, Smartphone } from 'lucide-react';
 import lookoutPhone from './lookout-phone.webp';
 import lookoutEmpty from './lookout-empty.webp';
@@ -18,21 +18,50 @@ const ZOOM = 2.4; // how much bigger the tree is in the near view
 
 const at = ([x, y]: [number, number]) => `${x * 100}% ${y * 100}%`;
 
-// every picture covers the screen the same way, so the positions above hold
-const frame: CSSProperties = {
-  position: 'absolute',
-  left: '50%',
-  top: '50%',
-  width: 'min(max(100vw, calc(100vh * 941 / 1672)), calc(100vh * 0.75))',
-  aspectRatio: '941 / 1672',
-  transform: 'translate(-50%, -50%)',
-};
+const SCENE_W = 941;
+const SCENE_H = 1672;
 
 // 0 before `from`, 1 after `to`, gently eased in between
 const span = (t: number, from: number, to: number) => {
   const x = Math.min(1, Math.max(0, (t - from) / (to - from)));
   return x * x * (3 - 2 * x);
 };
+
+// Measures the actual visible box so "100vh" behind mobile browser toolbars
+// never over-scales the lookout scene or pushes the bench phone off-screen.
+function useBoxSize(ref: RefObject<HTMLDivElement>) {
+  const measure = () => {
+    const el = ref.current;
+    const vw = el?.clientWidth || window.visualViewport?.width || window.innerWidth;
+    const vh = el?.clientHeight || window.visualViewport?.height || window.innerHeight;
+    const width = Math.min(Math.max(vw, (vh * SCENE_W) / SCENE_H), vh * 0.75);
+    const height = (width * SCENE_H) / SCENE_W;
+    // On ultra-tall narrow phones (e.g. 20:9 / 21:9), centered cropping can push
+    // the phone on the left bench off the left edge. Nudge the lookout slightly
+    // right (never past the extra right bleed) so it stays easy to tap.
+    const cropX = Math.max(0, (width - vw) / 2);
+    const minBtnX = 28;
+    const phoneBtnX = PHONE_BUTTON[0] * width - cropX;
+    const shiftX = Math.min(cropX, Math.max(0, minBtnX - phoneBtnX));
+    return { width, height, shiftX };
+  };
+  const [size, setSize] = useState(measure);
+  useEffect(() => {
+    const update = () => setSize(measure());
+    update();
+    const el = ref.current;
+    const ro = el && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
+    if (el && ro) ro.observe(el);
+    window.addEventListener('resize', update);
+    window.visualViewport?.addEventListener('resize', update);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', update);
+      window.visualViewport?.removeEventListener('resize', update);
+    };
+  }, [ref]);
+  return size;
+}
 
 export default function Journey({
   level,
@@ -45,6 +74,20 @@ export default function Journey({
   level: number; // 1 lookout, 2 far view, 3 near view, 4 under the tree
   onLook: () => void;
 }) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const size = useBoxSize(rootRef);
+  const frame: CSSProperties = {
+    position: 'absolute',
+    left: '50%',
+    top: '50%',
+    width: size.width,
+    height: size.height,
+    transform: 'translate(-50%, -50%)',
+  };
+  const lookFrame: CSSProperties = {
+    ...frame,
+    left: `calc(50% + ${size.shiftX}px)`,
+  };
   const [ready, setReady] = useState(false);
   const [empty, setEmpty] = useState(phoneTaken);
 
@@ -117,9 +160,9 @@ export default function Journey({
   const picture = 'h-full w-full select-none will-change-transform';
 
   return (
-    <div className={`absolute inset-0 z-20 overflow-hidden ${level === 4 ? 'pointer-events-none' : ''}`}>
+    <div ref={rootRef} className={`absolute inset-0 z-20 overflow-hidden ${level === 4 ? 'pointer-events-none' : ''}`}>
       <div ref={backRef} data-shot className="absolute inset-0 bg-[#0b0a0d]" />
-      <div style={frame}>
+      <div style={lookFrame}>
         <img
           ref={lookRef}
           data-shot
@@ -145,7 +188,7 @@ export default function Journey({
       />
 
       {ready && level === 1 && (
-        <div style={frame} className="pointer-events-none">
+        <div style={lookFrame} className="pointer-events-none">
           <button
             type="button"
             aria-label="दूरबीन से देखो"
