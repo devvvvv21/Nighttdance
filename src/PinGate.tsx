@@ -552,14 +552,14 @@ export default function PinGate({
         आवाज़ बढ़ाकर सुनिए
       </p>
       <div
-        className={`absolute inset-0 z-20 flex items-center justify-center p-6 transition-all ease-out ${
+        className={`absolute inset-0 z-20 flex items-center justify-center p-6 [@media(max-height:600px)]:pt-16 transition-all ease-out ${
           showPin
             ? 'visible translate-y-0 opacity-100 blur-0 duration-[1800ms]'
             : 'pointer-events-none invisible translate-y-4 opacity-0 blur-sm duration-500'
         }`}
       >
         <div
-          className="relative w-full max-w-[16.5rem] rounded-[2.5rem] border border-white/70 px-5 py-7 text-center backdrop-blur-[3px] shadow-[0_20px_60px_rgba(190,80,120,0.25)]"
+          className="relative w-full max-w-[16.5rem] rounded-[2.5rem] border border-white/70 px-5 py-7 [@media(max-height:600px)]:shrink-0 [@media(max-height:600px)]:scale-[0.82] text-center backdrop-blur-[3px] shadow-[0_20px_60px_rgba(190,80,120,0.25)]"
           style={{
             background: 'linear-gradient(155deg, rgba(255,255,255,0.38), rgba(255,183,208,0.18))',
           }}
