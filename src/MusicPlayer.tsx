@@ -6,9 +6,10 @@ import song1 from './song1.webp';
 import song2 from './song2.webp';
 import song3 from './song3.webp';
 import song4 from './song4.webp';
+import song5 from './song5.webp';
 import { getAssetUrl } from './preloadRegistry';
 
-// Put song1.mp3 ... song4.mp3 next to this file. They are picked up by themselves.
+// Put song1.mp3 ... song5.mp3 next to this file. They are picked up by themselves.
 const audioFiles = import.meta.glob('./song*.mp3', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 
 // Songs play in this order (controls: height of the buttons in that picture)
@@ -17,6 +18,7 @@ const SONGS = [
   { title: 'Tu Hai Kahan', picture: song2, controls: 1294, audio: audioFiles['./song2.mp3'] },
   { title: 'Finding Her', picture: song3, controls: 1285, audio: audioFiles['./song3.mp3'] },
   { title: 'Apa Fer Milaange', picture: song4, controls: 1285, audio: audioFiles['./song4.mp3'] },
+  { title: 'Aaj Din Chadheya', picture: song5, controls: 1285, audio: audioFiles['./song5.mp3'] },
 ];
 
 // a spot on the picture, in the picture's own pixels (796 x 1536)

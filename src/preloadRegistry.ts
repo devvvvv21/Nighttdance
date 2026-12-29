@@ -28,6 +28,7 @@ import song1Img from './song1.webp';
 import song2Img from './song2.webp';
 import song3Img from './song3.webp';
 import song4Img from './song4.webp';
+import song5Img from './song5.webp';
 import chimeFile from './sounds/power-on.mp3';
 import fluteFile from './sounds/flute.mp3';
 import koelCall from './birds/koel.mp3';
@@ -50,6 +51,7 @@ export const SONG_AUDIO_URLS: string[] = [
   songAudioModules['./song2.mp3'],
   songAudioModules['./song3.mp3'],
   songAudioModules['./song4.mp3'],
+  songAudioModules['./song5.mp3'],
 ].filter(Boolean);
 
 export const SCENE_IMAGE_URLS: string[] = [
@@ -70,6 +72,7 @@ export const UI_IMAGE_URLS: string[] = [
   song2Img,
   song3Img,
   song4Img,
+  song5Img,
 ];
 
 export const ALL_IMAGE_URLS: string[] = Array.from(
@@ -123,6 +126,7 @@ const IMAGE_ESTIMATES = new Map<string, { label: string; category: AssetCategory
   [song2Img, { label: 'Track 2 art', category: 'app', bytes: 79_000 }],
   [song3Img, { label: 'Track 3 art', category: 'app', bytes: 98_000 }],
   [song4Img, { label: 'Track 4 art', category: 'app', bytes: 86_000 }],
+  [song5Img, { label: 'Track 5 art', category: 'app', bytes: 123_000 }],
 ]);
 
 export function buildAssetManifest(): AssetEntry[] {
@@ -178,8 +182,8 @@ export function buildAssetManifest(): AssetEntry[] {
   }
 
   // Music player tracks stored as blob URLs (saves JS heap vs keeping raw ArrayBuffers)
-  const songLabels = ['Dariya', 'Tu Hai Kahan', 'Finding Her', 'Apa Fer Milaange'];
-  const songEstimates = [3_514_000, 4_222_000, 3_320_000, 3_421_000];
+  const songLabels = ['Dariya', 'Tu Hai Kahan', 'Finding Her', 'Apa Fer Milaange', 'Aaj Din Chadheya'];
+  const songEstimates = [3_514_000, 4_222_000, 3_320_000, 3_421_000, 5_076_000];
   SONG_AUDIO_URLS.forEach((url, idx) => {
     entries.push({
       url,
