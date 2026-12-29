@@ -47,12 +47,13 @@ export const POST_CLOSE_DELAY_MS = 2500;
 // Pause any currently playing Sakura song this long before the notification shows
 export const PRE_NOTIFY_PAUSE_MS = 2500;
 
-// Path on src/tree-pov-dusk.webp (940x1672), measured against its treetop line:
-// at the start the whole disc sits just under the leaves, at the end it is clear.
-const MOON_START_U = 0.25;
-const MOON_START_V = 0.3685;
-const MOON_END_U = 0.262;
-const MOON_END_V = 0.244;
+// Path on src/tree-pov-dusk.webp (940x1672), aligned to the open treeline notch
+// marked by the user's orange circle: tucked behind the canopy at start, resting
+// cleanly inside the circled gap at the end with the painted petal in front.
+const MOON_START_U = 0.258;
+const MOON_START_V = 0.362;
+const MOON_END_U = 0.264;
+const MOON_END_V = 0.282;
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
@@ -102,7 +103,7 @@ export function getStoryAtmosphereCurve(
       moonExposure: 1,
       moonU: MOON_END_U,
       moonV: MOON_END_V,
-      starsOpacity: 0.96,
+      starsOpacity: 0.92,
       nightMix: 1,
       surge: 0,
       speedScale: 0.58,
@@ -110,34 +111,36 @@ export function getStoryAtmosphereCurve(
       bloom: 0,
       sunRays: 0,
       goldenMotes: 0,
-      exposure: 0.76,
-      contrast: 1.11,
-      saturation: 0.9,
+      exposure: 0.95,
+      contrast: 0.96,
+      saturation: 0.92,
     };
   }
 
-  // Phase 2: "Bade Achhe Lagte Hain" (post-sunset -> velvety dusk -> slow upper-left moonrise at 2:24)
+  // Phase 2: "Bade Achhe Lagte Hain" (post-sunset -> velvety dusk -> front-loaded slow moonrise)
   if (phase === 'playing_next') {
     const duskProgress = smootherstep(
       (songTime - DUSK_FADE_START_SEC) / (DUSK_FADE_END_SEC - DUSK_FADE_START_SEC),
     );
 
-    // A slow, even climb with a soft start and a soft finish
+    // Front-loaded ease-out climb: clears the treetops quickly to show its face early,
+    // then slows smoothly as it drifts into the dusk sky.
     const u = clamp01((songTime - MOON_RISE_START_SEC) / (MOON_SETTLE_SEC - MOON_RISE_START_SEC));
-    const climb = 0.5 * u + 0.5 * u * u * (3 - 2 * u);
+    const climb = 1 - Math.pow(1 - u, 2.35);
     const moonU = MOON_START_U + (MOON_END_U - MOON_START_U) * climb;
     const moonV = MOON_START_V + (MOON_END_V - MOON_START_V) * climb;
-    // share of the face that is above the treetops at this point of the climb
-    const moonExposure = smootherstep((climb - 0.02) / 0.93);
+    // Share of the face that is clearly above the canopy along the front-loaded climb
+    const moonExposure = smootherstep((climb - 0.06) / 0.86);
 
-    const starsOpacity = clamp01(duskProgress * 0.5 + moonExposure * 0.3);
-    const nightMix = clamp01(0.28 + duskProgress * 0.4 + moonExposure * 0.32);
+    const starsOpacity = clamp01(duskProgress * 0.48 + moonExposure * 0.42);
+    const nightMix = clamp01(0.28 + duskProgress * 0.38 + moonExposure * 0.34);
 
-    // Like eyes adjusting: as more moon shows, the land settles a touch darker
-    // and crisper. Nothing is lit by it.
-    const exposure = 1.0 - duskProgress * 0.2 - moonExposure * 0.04;
-    const contrast = 1.0 + duskProgress * 0.03 + moonExposure * 0.08;
-    const saturation = 1.0 - duskProgress * 0.06 - moonExposure * 0.04;
+    // Natural lofi moonlight adaptation: dusk softens slightly cooler and dimmer,
+    // then as the moon reveals itself exposure lifts gently so shadows stay open
+    // and readable without any high-contrast crunch.
+    const exposure = 1.0 - duskProgress * 0.11 + moonExposure * 0.06;
+    const contrast = 1.0 - duskProgress * 0.06 + moonExposure * 0.02;
+    const saturation = 1.0 - duskProgress * 0.07 - moonExposure * 0.01;
 
     // Gentle hushed slow-motion float right as the moon peeks ("Hum tum kitne paas hain...")
     const peekHush = Math.sin(clamp01(u / 0.45) * Math.PI);

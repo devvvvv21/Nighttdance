@@ -19,7 +19,7 @@ const SCENE_W = 940;
 const SCENE_H = 1672;
 const SUN_U = 0.775;
 const SUN_V = 0.376;
-const MOON_RADIUS_FRAC = 0.072; // fraction of scene width; storyMoment's path assumes it
+const MOON_RADIUS_FRAC = 0.056; // fraction of scene width; sized to rise naturally through the treeline notch
 
 // Shoreline curve (water ends, grassy bank begins) in normalized image coordinates
 const BANK_POINTS: Array<[number, number]> = [
@@ -391,10 +391,10 @@ export default function TreeSitView({
     let smSunset = storyPhaseRef.current === 'playing_next' || storyPhaseRef.current === 'done' ? 1 : 0;
     let smDusk = storyPhaseRef.current === 'done' ? 1 : 0;
     let smNightMix = storyPhaseRef.current === 'done' ? 1 : 0;
-    let smExposure = storyPhaseRef.current === 'done' ? 0.76 : 1;
-    let smContrast = storyPhaseRef.current === 'done' ? 1.11 : 1;
-    let smSat = storyPhaseRef.current === 'done' ? 0.9 : 1;
-    let smStars = storyPhaseRef.current === 'done' ? 0.96 : 0;
+    let smExposure = storyPhaseRef.current === 'done' ? 0.95 : 1;
+    let smContrast = storyPhaseRef.current === 'done' ? 0.96 : 1;
+    let smSat = storyPhaseRef.current === 'done' ? 0.92 : 1;
+    let smStars = storyPhaseRef.current === 'done' ? 0.92 : 0;
     let smSunRays = 0;
     let smMotes = 0;
     let smBloom = 0;
@@ -482,9 +482,10 @@ export default function TreeSitView({
         const driftY = target.fogDrift * -1.4;
         fogRef.current.style.transform = `translate3d(${driftX.toFixed(2)}%, ${driftY.toFixed(2)}%, 0) scale(${target.fogScale.toFixed(4)})`;
       }
-      // Velvet night sky wash deepens seamlessly with dusk + emerging moonlight
+      // Gentle airy twilight wash: deepens softly for dusk, then eases back slightly
+      // as moonlight enters so shadows stay open and lush instead of crushed.
       if (nightWashRef.current) {
-        const washOp = Math.min(0.4, smDusk * 0.28 + moonExp * 0.1);
+        const washOp = Math.max(0, Math.min(0.2, smDusk * 0.18 - moonExp * 0.04));
         nightWashRef.current.style.opacity = washOp.toFixed(4);
       }
       if (bloomRef.current) {
@@ -492,10 +493,12 @@ export default function TreeSitView({
       }
       ctx.clearRect(0, 0, w, h);
 
-      // 1. Stars and the slowly rising moon share one layer, and the solid forest
-      // silhouette is cut out of it, so neither ever shows through the trees.
+      // 1. Stars and the slowly rising moon share one layer, and the pixel-accurate
+      // forest silhouette (+ foreground pink petal) is cut out of it, so neither the
+      // moon nor its soft atmospheric scatter ever bleeds across the trees.
       const moonShows = povRef.current && moonMaskReady;
-      if (moonShows && (smStars > 0.01 || target.moonV < 0.368)) {
+      const moonVisible = target.moonV < 0.361;
+      if (moonShows && (smStars > 0.01 || moonVisible)) {
         moonCtx.clearRect(0, 0, w, h);
         for (let i = 0; i < stars.length; i++) {
           const s = stars[i];
@@ -507,13 +510,81 @@ export default function TreeSitView({
           moonCtx.fill();
         }
         moonCtx.globalAlpha = 1;
-        if (target.moonV < 0.368 && moonSprite.complete && moonSprite.naturalWidth) {
+        if (moonVisible && moonSprite.complete && moonSprite.naturalWidth) {
+          // Soft visibility ramp right as the first sliver clears the canopy
+          const glowScale = Math.min(1, Math.max(0.08, (0.361 - target.moonV) / 0.075));
+          const breathe = 0.96 + 0.04 * Math.sin(t * 0.65);
+          const gK = glowScale * breathe;
+
+          moonCtx.save();
+          moonCtx.globalCompositeOperation = 'screen';
+
+          // Layer A: whisper-soft wide sky scatter kissing nearby dusk clouds
+          const wideR = moonR * 4.6;
+          const wideGrad = moonCtx.createRadialGradient(moonPxX, moonPxY, moonR * 0.65, moonPxX, moonPxY, wideR);
+          wideGrad.addColorStop(0, `rgba(182, 204, 242, ${(0.1 * gK).toFixed(4)})`);
+          wideGrad.addColorStop(0.45, `rgba(148, 174, 224, ${(0.04 * gK).toFixed(4)})`);
+          wideGrad.addColorStop(1, 'rgba(130, 156, 212, 0)');
+          moonCtx.fillStyle = wideGrad;
+          moonCtx.beginPath();
+          moonCtx.arc(moonPxX, moonPxY, wideR, 0, Math.PI * 2);
+          moonCtx.fill();
+
+          // Layer B: soft mid atmospheric glow (natural lofi lunar haze, no hard halo ring)
+          const midR = moonR * 2.55;
+          const midGrad = moonCtx.createRadialGradient(moonPxX, moonPxY, moonR * 0.72, moonPxX, moonPxY, midR);
+          midGrad.addColorStop(0, `rgba(214, 228, 252, ${(0.2 * gK).toFixed(4)})`);
+          midGrad.addColorStop(0.48, `rgba(176, 198, 240, ${(0.075 * gK).toFixed(4)})`);
+          midGrad.addColorStop(1, 'rgba(150, 174, 222, 0)');
+          moonCtx.fillStyle = midGrad;
+          moonCtx.beginPath();
+          moonCtx.arc(moonPxX, moonPxY, midR, 0, Math.PI * 2);
+          moonCtx.fill();
+
+          // Layer C: delicate tight inner corona hugging the feathered limb
+          const innerR = moonR * 1.44;
+          const innerGrad = moonCtx.createRadialGradient(moonPxX, moonPxY, moonR * 0.78, moonPxX, moonPxY, innerR);
+          innerGrad.addColorStop(0, `rgba(242, 246, 255, ${(0.3 * gK).toFixed(4)})`);
+          innerGrad.addColorStop(0.55, `rgba(218, 230, 252, ${(0.1 * gK).toFixed(4)})`);
+          innerGrad.addColorStop(1, 'rgba(200, 216, 248, 0)');
+          moonCtx.fillStyle = innerGrad;
+          moonCtx.beginPath();
+          moonCtx.arc(moonPxX, moonPxY, innerR, 0, Math.PI * 2);
+          moonCtx.fill();
+
+          moonCtx.restore();
+
+          // Textured moon disc with feathered limb blended gently into dusk sky
+          moonCtx.save();
+          moonCtx.globalAlpha = 0.94;
           moonCtx.drawImage(moonSprite, moonPxX - moonR, moonPxY - moonR, moonR * 2, moonR * 2);
+          moonCtx.restore();
         }
         moonCtx.globalCompositeOperation = 'destination-out';
         moonCtx.drawImage(moonMaskImg, ox, oy, drawW, drawH * 0.48);
         moonCtx.globalCompositeOperation = 'source-over';
         ctx.drawImage(moonLayer, 0, 0, w, h);
+
+        // Delicate ambient moonlight reflection shimmering faintly on the far lake surface
+        if (moonExp > 0.14) {
+          const reflAlpha = Math.min(1, (moonExp - 0.14) / 0.86) * 0.16;
+          ctx.save();
+          ctx.globalCompositeOperation = 'screen';
+          const reflTopY = oy + drawH * 0.562;
+          const reflSpanY = drawH * 0.088;
+          for (let r = 0; r < 10; r++) {
+            const f = r / 9;
+            const ry = reflTopY + f * reflSpanY;
+            const rw = moonR * (0.48 + f * 0.85) * (0.9 + 0.1 * Math.sin(t * 1.4 + r * 1.7));
+            const rx = moonPxX + Math.sin(t * 0.85 + r * 2.3) * (1.8 + f * 3.5);
+            const alpha = reflAlpha * (1 - f * 0.62) * (0.72 + 0.28 * Math.sin(t * 1.9 + r * 1.1));
+            ctx.fillStyle = `rgba(218, 232, 255, ${alpha.toFixed(4)})`;
+            ctx.beginPath();
+            ctx.ellipse(rx, ry, rw, Math.max(0.8, 1.4 + f * 1.1), 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
       }
 
       // 4. Heavenly "Aaj Din Chadheya" parting mist ribbons & volumetric sunbeams
@@ -799,7 +870,7 @@ export default function TreeSitView({
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 mix-blend-multiply will-change-[opacity]"
         style={{
-          opacity: storyPhase === 'done' ? 0.54 : 0,
+          opacity: storyPhase === 'done' ? 0.14 : 0,
           background:
             'linear-gradient(180deg, rgba(16, 26, 62, 0.92) 0%, rgba(22, 34, 72, 0.72) 48%, rgba(18, 22, 48, 0.56) 100%)',
         }}
