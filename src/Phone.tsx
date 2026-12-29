@@ -106,7 +106,10 @@ export default function Phone({
   const [stage, setStage] = useState<PhoneStage>('off');
   const [activeApp, setActiveApp] = useState<AppId | null>(null);
   const [pull, setPull] = useState(0); // how far the lock screen is dragged up, in px
+  const [lockDragging, setLockDragging] = useState(false);
   const from = useRef<number | null>(null);
+  const lockSample = useRef<{ y: number; t: number; v: number }>({ y: 0, t: 0, v: 0 });
+  const lockHeightRef = useRef(360);
   const onHint = useRef(false); // the finger went down on "Swipe up"
   const [pressed, setPressed] = useState(false); // the side button, pushed in
   const pressTimer = useRef<number | null>(null);
@@ -201,6 +204,7 @@ export default function Phone({
   useLayoutEffect(() => {
     if (!open) return;
     from.current = null;
+    setLockDragging(false);
     barStart.current = null;
     setBarDrag(0);
     setBarActive(false);
@@ -218,17 +222,35 @@ export default function Phone({
   }, [open]);
 
   const unlock = () => {
+    setLockDragging(false);
     setStage('home');
     setPull(0);
   };
-  const drag = (e: PointerEvent) => {
-    if (from.current !== null) setPull(Math.max(0, from.current - e.clientY));
+  const drag = (e: PointerEvent<HTMLDivElement>) => {
+    if (from.current === null) return;
+    const now = performance.now();
+    const dt = Math.max(8, now - lockSample.current.t);
+    const instantV = (lockSample.current.y - e.clientY) / dt; // positive when swiping up (px/ms)
+    lockSample.current = {
+      y: e.clientY,
+      t: now,
+      v: lockSample.current.v * 0.45 + instantV * 0.55,
+    };
+    setPull(Math.max(0, from.current - e.clientY));
   };
   const release = (e: PointerEvent<HTMLDivElement>) => {
     if (from.current === null) return;
+    const upwardV = lockSample.current.v;
+    const dy = Math.max(0, from.current - e.clientY);
     from.current = null;
-    // a long swipe unlocks, and so does a plain tap on "Swipe up"
-    if (pull > e.currentTarget.clientHeight * 0.15 || (onHint.current && pull < 6)) unlock();
+    setLockDragging(false);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    const h = e.currentTarget.clientHeight || lockHeightRef.current || 360;
+    const flicked = dy > 18 && upwardV > 0.38;
+    // a long swipe or crisp flick unlocks, and so does a plain tap on "Swipe up"
+    if (dy > h * 0.14 || flicked || (onHint.current && dy < 6)) unlock();
     else setPull(0);
   };
 
@@ -277,6 +299,14 @@ export default function Phone({
       : stage === 'off' || stage === 'boot' || stage === 'shutdown'
         ? 'bg-white/60'
         : 'bg-[#f2f2f5] shadow-[0_0_2px_rgba(0,0,0,0.5)]';
+
+  // Continuous 0..1 progress from locked (0) to unlocked home screen (1)
+  const lockPullY = pull > 0 ? Math.pow(pull, 0.96) * 1.1 : 0;
+  const lockReveal =
+    stage === 'home' ? 1 : Math.min(1, lockPullY / Math.max(180, lockHeightRef.current * 0.56));
+  const homeTransition = lockDragging
+    ? 'none'
+    : 'transform 680ms cubic-bezier(0.22, 1, 0.36, 1), opacity 540ms cubic-bezier(0.22, 1, 0.36, 1), filter 560ms ease-out';
 
   return (
     <>
@@ -418,7 +448,7 @@ export default function Phone({
 
           {/* the screen area */}
           <div className="absolute left-[16.4%] top-[7.5%] h-[81.2%] w-[67.3%] overflow-hidden rounded-[11%/5.1%] text-white">
-            {/* Active Home Screen wallpaper — sits underneath apps and the lock screen so swiping up reveals it */}
+            {/* Active Home Screen wallpaper — subtly settles forward as lock screen lifts */}
             {(stage === 'lock' || stage === 'home') && (
               <>
                 <img
@@ -426,7 +456,13 @@ export default function Phone({
                   alt=""
                   draggable={false}
                   className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover"
-                  style={{ objectPosition: wallpaper.home.position }}
+                  style={{
+                    objectPosition: wallpaper.home.position,
+                    transform: `scale(${1.065 - lockReveal * 0.065})`,
+                    filter: `brightness(${0.86 + lockReveal * 0.14})`,
+                    transition: homeTransition,
+                    willChange: 'transform, filter',
+                  }}
                 />
                 {wallpaper.home.scrim && (
                   <div
@@ -437,37 +473,51 @@ export default function Phone({
               </>
             )}
 
-            {/* Uniform home screen app grid — identical icon size, shape, gap, font, and alignment */}
-            {stage === 'home' && !anyApp && (
+            {/* Uniform home screen app grid — visible underneath during swipe so icons bloom in smoothly */}
+            {(stage === 'lock' || stage === 'home') && !anyApp && (
               <div
-                className="absolute inset-x-[6.5%] top-[10.6%] grid grid-cols-4"
+                className={`absolute inset-x-[6.5%] top-[10.6%] grid grid-cols-4 ${
+                  stage === 'home' ? '' : 'pointer-events-none'
+                }`}
                 style={{ columnGap: 'calc(var(--p, 1cqw) * 3.8)', rowGap: 'calc(var(--p, 1cqw) * 4.2)' }}
               >
-                {HOME_APPS.map((app) => (
-                  <button
-                    key={app.id}
-                    type="button"
-                    aria-label={app.ariaLabel}
-                    onClick={() => setActiveApp(app.id)}
-                    className="flex flex-col items-center text-center transition-transform duration-150 active:scale-95"
-                  >
-                    <ThemedAppIcon appId={app.id} themeId={wallpaper.id} />
-                    <span
-                      className={`block w-full truncate font-medium leading-tight ${
-                        homeLight
-                          ? 'text-neutral-900 [text-shadow:0_0_6px_rgba(255,255,255,0.92),0_1px_2px_rgba(255,255,255,0.9)]'
-                          : 'text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.65)]'
-                      }`}
+                {HOME_APPS.map((app, i) => {
+                  const delayMs = lockDragging || stage !== 'home' ? 0 : i * 32;
+                  return (
+                    <button
+                      key={app.id}
+                      type="button"
+                      tabIndex={stage === 'home' ? 0 : -1}
+                      aria-label={app.ariaLabel}
+                      onClick={() => setActiveApp(app.id)}
+                      className="flex flex-col items-center text-center active:scale-95"
                       style={{
-                        fontFamily: "'Inter', 'Jost', sans-serif",
-                        marginTop: 'calc(var(--p, 1cqw) * 1.15)',
-                        fontSize: 'calc(var(--p, 1cqw) * 2.45)',
+                        opacity: lockReveal,
+                        transform: `translate3d(0, ${(1 - lockReveal) * 14}px, 0) scale(${0.88 + lockReveal * 0.12})`,
+                        transition: lockDragging
+                          ? 'none'
+                          : `transform 580ms cubic-bezier(0.22, 1, 0.36, 1) ${delayMs}ms, opacity 460ms cubic-bezier(0.22, 1, 0.36, 1) ${delayMs}ms`,
+                        willChange: 'transform, opacity',
                       }}
                     >
-                      {app.label}
-                    </span>
-                  </button>
-                ))}
+                      <ThemedAppIcon appId={app.id} themeId={wallpaper.id} />
+                      <span
+                        className={`block w-full truncate font-medium leading-tight ${
+                          homeLight
+                            ? 'text-neutral-900 [text-shadow:0_0_6px_rgba(255,255,255,0.92),0_1px_2px_rgba(255,255,255,0.9)]'
+                            : 'text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.65)]'
+                        }`}
+                        style={{
+                          fontFamily: "'Inter', 'Jost', sans-serif",
+                          marginTop: 'calc(var(--p, 1cqw) * 1.15)',
+                          fontSize: 'calc(var(--p, 1cqw) * 2.45)',
+                        }}
+                      >
+                        {app.label}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             )}
 
@@ -522,51 +572,93 @@ export default function Phone({
             <div
               key={visit}
               onPointerDown={(e) => {
+                const now = performance.now();
                 from.current = e.clientY;
+                lockSample.current = { y: e.clientY, t: now, v: 0 };
+                lockHeightRef.current = e.currentTarget.clientHeight || 360;
                 onHint.current = !!(e.target as Element).closest('button');
+                setLockDragging(true);
                 e.currentTarget.setPointerCapture(e.pointerId);
               }}
               onPointerMove={drag}
               onPointerUp={release}
               onPointerCancel={release}
-              className={`absolute inset-0 overflow-hidden bg-black pt-[13%] text-center ${
+              className={`absolute inset-0 bg-black pt-[13%] text-center ${
                 stage === 'lock' ? '' : 'pointer-events-none'
               }`}
               style={{
                 transform:
                   stage === 'home'
-                    ? 'translate3d(0, -102%, 0)'
-                    : `translate3d(0, ${-Math.pow(pull, 0.96) * 1.12}px, 0)`,
-                opacity: stage === 'lock' || stage === 'home' ? 1 : 0,
+                    ? 'translate3d(0, -108%, 0)'
+                    : `translate3d(0, ${-lockPullY}px, 0)`,
+                opacity:
+                  stage === 'lock'
+                    ? Math.max(0.2, 1 - lockReveal * 0.42)
+                    : stage === 'home'
+                      ? 0
+                      : 0,
                 transition:
-                  from.current === null && (stage === 'lock' || stage === 'home')
+                  !lockDragging && (stage === 'lock' || stage === 'home')
                     ? stage === 'home'
-                      ? 'transform 680ms cubic-bezier(0.32, 0.72, 0, 1)'
-                      : 'transform 460ms cubic-bezier(0.22, 1, 0.36, 1)'
+                      ? 'transform 760ms cubic-bezier(0.22, 1, 0.36, 1), opacity 580ms cubic-bezier(0.22, 1, 0.36, 1)'
+                      : 'transform 540ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease-out'
                     : 'none',
-                willChange: 'transform',
+                willChange: 'transform, opacity',
               }}
             >
-              <img
-                src={getAssetUrl(wallpaper.lock.src)}
-                alt=""
-                draggable={false}
-                className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover"
-                style={{ objectPosition: wallpaper.lock.position }}
-              />
-              {wallpaper.lock.scrim && (
-                <div
-                  className="pointer-events-none absolute inset-0"
-                  style={{ background: wallpaper.lock.scrim }}
+              <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                <img
+                  src={getAssetUrl(wallpaper.lock.src)}
+                  alt=""
+                  draggable={false}
+                  className="absolute inset-0 h-full w-full select-none object-cover"
+                  style={{
+                    objectPosition: wallpaper.lock.position,
+                    transform: `scale(${1 + lockReveal * 0.045})`,
+                    transition: lockDragging
+                      ? 'none'
+                      : 'transform 680ms cubic-bezier(0.22, 1, 0.36, 1)',
+                    willChange: 'transform',
+                  }}
                 />
-              )}
-              <div className="relative z-10 text-white">
+                {wallpaper.lock.scrim && (
+                  <div
+                    className="absolute inset-0"
+                    style={{ background: wallpaper.lock.scrim }}
+                  />
+                )}
+              </div>
+              {/* Feathered bottom veil so the lock screen never cuts like a rigid box while lifting */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-full h-14"
+                style={{
+                  opacity: lockReveal > 0.01 ? 1 : 0,
+                  background:
+                    'linear-gradient(to bottom, rgba(0, 0, 0, 0.65) 0%, rgba(0, 0, 0, 0.22) 55%, rgba(0, 0, 0, 0) 100%)',
+                  transition: lockDragging ? 'none' : 'opacity 360ms ease-out',
+                }}
+              />
+              {/* Decoupled clock & date typography — dissolves weightlessly instead of sliding like a stamped box */}
+              <div
+                className="relative z-10 text-white"
+                style={{
+                  transform: `translate3d(0, ${-lockReveal * 22}px, 0) scale(${1 - lockReveal * 0.08})`,
+                  opacity: Math.max(0, 1 - lockReveal * 1.45),
+                  filter: lockReveal > 0.02 ? `blur(${(lockReveal * 8).toFixed(1)}px)` : 'none',
+                  transition: lockDragging
+                    ? 'none'
+                    : 'transform 560ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease-out, filter 460ms ease-out',
+                  willChange: 'transform, opacity, filter',
+                }}
+              >
                 <p
                   className="font-medium tracking-[0.02em] text-white/92 [text-shadow:0_1px_10px_rgba(0,0,0,0.45)]"
                   style={{
                     fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
                     fontSize: 'calc(var(--p) * 3.15)',
                     marginBottom: 'calc(var(--p) * 0.9)',
+                    letterSpacing: `${0.02 + lockReveal * 0.04}em`,
                   }}
                 >
                   {dateLabel}
@@ -586,7 +678,14 @@ export default function Phone({
                   type="button"
                   onClick={unlock}
                   className="absolute bottom-[7.5%] left-0 right-0 z-10 flex w-full flex-col items-center justify-center text-center text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.55)]"
-                  style={{ fontSize: 'calc(var(--p) * 3)' }}
+                  style={{
+                    fontSize: 'calc(var(--p) * 3)',
+                    opacity: Math.max(0, 1 - lockReveal * 2.2),
+                    transform: `translate3d(0, ${-lockReveal * 18}px, 0)`,
+                    transition: lockDragging
+                      ? 'none'
+                      : 'opacity 320ms ease-out, transform 420ms cubic-bezier(0.22, 1, 0.36, 1)',
+                  }}
                 >
                   <ChevronUp
                     style={{
