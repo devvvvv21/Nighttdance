@@ -8,6 +8,7 @@ import song3 from './song3.webp';
 import song4 from './song4.webp';
 import song5 from './song5.webp';
 import { getAssetUrl } from './preloadRegistry';
+import { AAJ_DIN_CHADHEYA_INDEX, type StoryPhase } from './storyMoment';
 
 // Put song1.mp3 ... song5.mp3 next to this file. They are picked up by themselves.
 const audioFiles = import.meta.glob('./song*.mp3', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
@@ -71,6 +72,10 @@ export default function MusicPlayer({
   onShown,
   pauseSignal = 0, // increments when the bench flute pauses Sakura
   onPlayingChange,
+  storyPhase = 'idle',
+  onStoryAwaitClose,
+  onStoryEnded,
+  onStoryTime,
 }: {
   open: boolean;
   powerOn: boolean;
@@ -79,6 +84,10 @@ export default function MusicPlayer({
   onShown: (shown: boolean) => void;
   pauseSignal?: number;
   onPlayingChange?: (playing: boolean) => void;
+  storyPhase?: StoryPhase;
+  onStoryAwaitClose?: () => void;
+  onStoryEnded?: () => void;
+  onStoryTime?: (seconds: number) => void;
 }) {
   const [shown, setShown] = useState(false);
   const [loading, setLoading] = useState(false); // the logo screen
@@ -94,6 +103,9 @@ export default function MusicPlayer({
   const seekBarRef = useRef<HTMLDivElement>(null);
   const draggingSeek = useRef(false);
   const song = SONGS[index];
+  const storyLockedControls =
+    storyPhase === 'notified' || storyPhase === 'awaiting_close' || storyPhase === 'playing';
+  const showClosePrompt = storyPhase === 'awaiting_close' && shown && !loading;
 
   useEffect(() => onShown(shown), [shown, onShown]);
 
@@ -187,6 +199,46 @@ export default function MusicPlayer({
     }
   }, [playing, powerOn, song, syncDuration]);
 
+  // When notified and user opens Sakura, auto-select Aaj Din Chadheya with loop & autoplay off
+  useEffect(() => {
+    if (!shown || (storyPhase !== 'notified' && storyPhase !== 'awaiting_close')) return;
+    setIndex(AAJ_DIN_CHADHEYA_INDEX);
+    setMode('off');
+    setPlaying(false);
+    setTime(0);
+    setLength(0);
+    setMenu(false);
+    if (audio.current) {
+      audio.current.pause();
+      try {
+        audio.current.currentTime = 0;
+      } catch {
+        // ignore if media isn't seekable yet
+      }
+    }
+  }, [shown, storyPhase]);
+
+  // Once the user closes the phone after tapping Play, begin Aaj Din Chadheya
+  const lastStoryPhase = useRef<StoryPhase>(storyPhase);
+  useEffect(() => {
+    const prev = lastStoryPhase.current;
+    lastStoryPhase.current = storyPhase;
+    if (prev !== 'playing' && storyPhase === 'playing') {
+      setIndex(AAJ_DIN_CHADHEYA_INDEX);
+      setMode('off');
+      setTime(0);
+      setPlaying(true);
+      if (audio.current) {
+        try {
+          audio.current.currentTime = 0;
+        } catch {
+          // ignore
+        }
+        audio.current.play().catch(() => undefined);
+      }
+    }
+  }, [storyPhase]);
+
   // Keep the progress bar moving smoothly even on browsers that throttle timeupdate
   useEffect(() => {
     if (!playing || seeking) return;
@@ -195,11 +247,13 @@ export default function MusicPlayer({
       if (!a) return;
       syncDuration(a);
       setTime(a.currentTime);
+      if (storyPhase === 'playing') onStoryTime?.(a.currentTime);
     }, 100);
     return () => window.clearInterval(id);
-  }, [playing, seeking, syncDuration]);
+  }, [playing, seeking, syncDuration, storyPhase, onStoryTime]);
 
   const go = (step: number) => {
+    if (storyLockedControls) return;
     setTime(0);
     setLength(0);
     setIndex((i) => (i + step + SONGS.length) % SONGS.length);
@@ -207,6 +261,11 @@ export default function MusicPlayer({
 
   // when a song finishes: repeat it, go to the next one, or stop
   const ended = () => {
+    if (storyPhase === 'playing') {
+      setPlaying(false);
+      onStoryEnded?.();
+      return;
+    }
     if (mode === 'loop') {
       const a = audio.current;
       if (!a) return;
@@ -367,16 +426,26 @@ export default function MusicPlayer({
             </span>
 
             {toggles.map(({ name, value, Icon, x }) => {
-              const on = mode === value;
+              const on = !storyLockedControls && mode === value;
               return (
                 <button
                   key={name}
                   type="button"
                   aria-label={name}
                   aria-pressed={on}
-                  onClick={() => setMode(on ? 'off' : value)}
+                  disabled={storyLockedControls}
+                  onClick={() => {
+                    if (storyLockedControls) return;
+                    setMode(on ? 'off' : value);
+                  }}
                   style={spot(x, song.controls, 100, 90)}
-                  className={`flex items-center justify-center active:scale-90 ${on ? 'text-[#ff5fa2]' : 'text-white'}`}
+                  className={`flex items-center justify-center ${
+                    storyLockedControls
+                      ? 'cursor-not-allowed text-white/35'
+                      : on
+                        ? 'text-[#ff5fa2] active:scale-90'
+                        : 'text-white active:scale-90'
+                  }`}
                 >
                   <Icon className="h-auto w-1/2" strokeWidth={2.2} />
                   <span
@@ -391,11 +460,27 @@ export default function MusicPlayer({
               );
             })}
 
-            <button type="button" aria-label="Previous song" onClick={previous} style={spot(231, song.controls, 110, 110)} />
+            <button
+              type="button"
+              aria-label="Previous song"
+              disabled={storyLockedControls}
+              onClick={() => {
+                if (storyLockedControls) return;
+                previous();
+              }}
+              style={spot(231, song.controls, 110, 110)}
+            />
             <button
               type="button"
               aria-label={playing ? 'Pause' : 'Play'}
-              onClick={() => setPlaying((p) => !p)}
+              onClick={() => {
+                if (storyPhase === 'notified') {
+                  onStoryAwaitClose?.();
+                  return;
+                }
+                if (storyPhase === 'awaiting_close') return;
+                setPlaying((p) => !p);
+              }}
               style={spot(398, song.controls, 124, 124)}
               className="flex items-center justify-center rounded-full bg-white active:scale-95"
             >
@@ -403,8 +488,28 @@ export default function MusicPlayer({
                 <path d={playing ? 'M6 4h4v16H6zM14 4h4v16h-4z' : 'M7 4l13 8-13 8z'} />
               </svg>
             </button>
-            <button type="button" aria-label="Next song" onClick={() => go(1)} style={spot(568, song.controls, 110, 110)} />
+            <button
+              type="button"
+              aria-label="Next song"
+              disabled={storyLockedControls}
+              onClick={() => go(1)}
+              style={spot(568, song.controls, 110, 110)}
+            />
           </div>
+
+          {showClosePrompt && (
+            <div className="pointer-events-none absolute inset-x-[6%] top-[6%] z-20 flex justify-center">
+              <p
+                className="rounded-full border border-white/60 bg-black/70 text-center font-medium text-white shadow-lg backdrop-blur-md"
+                style={{
+                  fontSize: unit(2.85),
+                  padding: `${unit(1.6)} ${unit(3.4)}`,
+                }}
+              >
+                Close the phone to play this song
+              </p>
+            </div>
+          )}
 
           {menu && (
             <div className="absolute inset-0 overflow-hidden bg-[#2b2350]">

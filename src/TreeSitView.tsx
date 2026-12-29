@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
+import { Eye, User } from 'lucide-react';
 import treeSitImg from './tree-sit.webp';
+import treePovFog from './tree-pov-fog.webp';
+import treePovClear from './tree-pov-clear.webp';
 
 // Soft pink petals drifting gently across the tree-sitting scene
 const PETALS = [
@@ -11,7 +14,17 @@ const PETALS = [
   { left: '86%', delay: '-4.5s', dur: '15s', size: 6 },
 ];
 
-export default function TreeSitView({ open }: { open: boolean }) {
+export default function TreeSitView({
+  open,
+  pov,
+  fogCleared,
+  onTogglePov,
+}: {
+  open: boolean;
+  pov: boolean;
+  fogCleared: boolean;
+  onTogglePov: () => void;
+}) {
   const [mounted, setMounted] = useState(open);
   const [visible, setVisible] = useState(false);
 
@@ -24,6 +37,13 @@ export default function TreeSitView({ open }: { open: boolean }) {
     setVisible(false);
     const id = window.setTimeout(() => setMounted(false), 1200);
     return () => window.clearTimeout(id);
+  }, [open]);
+
+  // Preload POV images smoothly once the tree-sit scene mounts
+  useEffect(() => {
+    if (!open) return;
+    new Image().src = treePovFog;
+    new Image().src = treePovClear;
   }, [open]);
 
   if (!mounted) return null;
@@ -43,13 +63,44 @@ export default function TreeSitView({ open }: { open: boolean }) {
           100% { transform: translate3d(52px, 108vh, 0) rotate(240deg); opacity: 0; }
         }
       `}</style>
+
+      {/* Back view under the sakura tree */}
       <img
         src={treeSitImg}
         data-shot
         alt="Sitting peacefully beneath the sakura tree"
         draggable={false}
-        className="h-full w-full select-none object-cover object-left-bottom"
+        className={`absolute inset-0 h-full w-full select-none object-cover object-left-bottom transition-opacity duration-[900ms] ease-in-out ${
+          pov ? 'opacity-0 pointer-events-none' : 'opacity-100'
+        }`}
       />
+
+      {/* POV (close look): clear sunset lake underneath, foggy layer fading out when the lyric enters */}
+      <div
+        className={`absolute inset-0 transition-opacity duration-[900ms] ease-in-out ${
+          pov ? 'opacity-100' : 'opacity-0 pointer-events-none'
+        }`}
+      >
+        <img
+          src={treePovClear}
+          data-shot
+          alt="Looking out at the sunset lake from beneath the sakura tree"
+          draggable={false}
+          className="absolute inset-0 h-full w-full select-none object-cover object-bottom"
+        />
+        <img
+          src={treePovFog}
+          data-shot
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className={`absolute inset-0 h-full w-full select-none object-cover object-bottom transition-opacity duration-[9000ms] ease-in-out ${
+            fogCleared ? 'opacity-0' : 'opacity-100'
+          }`}
+        />
+      </div>
+
+      {/* Gentle falling petals */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
         {PETALS.map((p, i) => (
           <span
@@ -64,6 +115,26 @@ export default function TreeSitView({ open }: { open: boolean }) {
           />
         ))}
       </div>
+
+      {/* Small button to toggle between Back view and POV (close look) */}
+      <button
+        type="button"
+        onClick={onTogglePov}
+        aria-label={pov ? 'Switch to back view' : 'Switch to POV'}
+        className="fixed bottom-[max(1.5rem,env(safe-area-inset-bottom))] right-4 z-40 flex items-center gap-2 rounded-full border border-white/75 bg-white/45 px-4 py-2 text-xs font-medium text-[#7a3350] shadow-[0_8px_24px_rgba(120,60,90,0.22)] backdrop-blur-md transition active:scale-95"
+      >
+        {pov ? (
+          <>
+            <User size={15} strokeWidth={1.8} aria-hidden="true" />
+            Back view
+          </>
+        ) : (
+          <>
+            <Eye size={15} strokeWidth={1.8} aria-hidden="true" />
+            POV
+          </>
+        )}
+      </button>
     </div>
   );
 }

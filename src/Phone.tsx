@@ -12,6 +12,7 @@ import { ThemedAppIcon, type HomeAppId } from './HomeIcons';
 import { cancelEnhance, etaText, useEnhanceJob } from './upscaler/job';
 import { useWallpaper } from './wallpapers';
 import { getAssetUrl } from './preloadRegistry';
+import type { StoryPhase } from './storyMoment';
 
 const BOOT = 9500; // ms from pressing the side button to the lock screen
 const SHUTDOWN = 1600; // ms for the screen-off animation
@@ -95,6 +96,10 @@ export default function Phone({
   onClose,
   sakuraPauseSignal = 0,
   onSakuraPlayingChange,
+  storyPhase = 'idle',
+  onStoryAwaitClose,
+  onStoryEnded,
+  onStoryTime,
 }: {
   taken: boolean;
   open: boolean;
@@ -102,9 +107,16 @@ export default function Phone({
   onClose: () => void;
   sakuraPauseSignal?: number;
   onSakuraPlayingChange?: (playing: boolean) => void;
+  storyPhase?: StoryPhase;
+  onStoryAwaitClose?: () => void;
+  onStoryEnded?: () => void;
+  onStoryTime?: (seconds: number) => void;
 }) {
   const [stage, setStage] = useState<PhoneStage>('off');
   const [activeApp, setActiveApp] = useState<AppId | null>(null);
+  const [sakuraLockedToast, setSakuraLockedToast] = useState(false);
+  const sakuraHasNotif = storyPhase === 'notified' || storyPhase === 'awaiting_close';
+  const sakuraLocked = storyPhase === 'playing';
   const [pull, setPull] = useState(0); // how far the lock screen is dragged up, in px
   const [lockDragging, setLockDragging] = useState(false);
   const from = useRef<number | null>(null);
@@ -489,10 +501,22 @@ export default function Phone({
                       type="button"
                       tabIndex={stage === 'home' ? 0 : -1}
                       aria-label={app.ariaLabel}
-                      onClick={() => setActiveApp(app.id)}
-                      className="flex flex-col items-center text-center active:scale-95"
+                      onClick={() => {
+                        if (app.id === 'music' && sakuraLocked) {
+                          setSakuraLockedToast(true);
+                          window.setTimeout(() => setSakuraLockedToast(false), 2200);
+                          return;
+                        }
+                        setActiveApp(app.id);
+                      }}
+                      className={`relative flex flex-col items-center text-center active:scale-95 ${
+                        app.id === 'music' && sakuraLocked ? 'opacity-65' : ''
+                      }`}
                       style={{
-                        opacity: lockReveal,
+                        opacity:
+                          app.id === 'music' && sakuraLocked
+                            ? lockReveal * 0.65
+                            : lockReveal,
                         transform: `translate3d(0, ${(1 - lockReveal) * 14}px, 0) scale(${0.88 + lockReveal * 0.12})`,
                         transition: lockDragging
                           ? 'none'
@@ -500,7 +524,16 @@ export default function Phone({
                         willChange: 'transform, opacity',
                       }}
                     >
-                      <ThemedAppIcon appId={app.id} themeId={wallpaper.id} />
+                      <span className="relative block w-full">
+                        <ThemedAppIcon appId={app.id} themeId={wallpaper.id} />
+                        {app.id === 'music' && sakuraHasNotif && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute -right-[4%] -top-[4%] rounded-full border border-white bg-[#ff4d8d] shadow-[0_0_8px_rgba(255,77,141,0.9)] animate-pulse"
+                            style={{ width: 'calc(var(--p, 1cqw) * 3.1)', height: 'calc(var(--p, 1cqw) * 3.1)' }}
+                          />
+                        )}
+                      </span>
                       <span
                         className={`block w-full truncate font-medium leading-tight ${
                           homeLight
@@ -521,6 +554,20 @@ export default function Phone({
               </div>
             )}
 
+            {sakuraLockedToast && !anyApp && (
+              <div className="pointer-events-none absolute inset-x-[8%] bottom-[13%] z-20 flex justify-center">
+                <p
+                  className="rounded-full border border-white/50 bg-black/75 text-center font-medium text-white shadow-lg backdrop-blur"
+                  style={{
+                    fontSize: 'calc(var(--p, 1cqw) * 2.6)',
+                    padding: 'calc(var(--p, 1cqw) * 1.2) calc(var(--p, 1cqw) * 3)',
+                  }}
+                >
+                  Aaj Din Chadheya is playing…
+                </p>
+              </div>
+            )}
+
             <MusicPlayer
               open={open}
               powerOn={powerOn}
@@ -529,6 +576,10 @@ export default function Phone({
               onShown={setMusic}
               pauseSignal={sakuraPauseSignal}
               onPlayingChange={onSakuraPlayingChange}
+              storyPhase={storyPhase}
+              onStoryAwaitClose={onStoryAwaitClose}
+              onStoryEnded={onStoryEnded}
+              onStoryTime={onStoryTime}
             />
             <CameraApp
               open={open}
@@ -933,7 +984,13 @@ export default function Phone({
           className="fixed bottom-[max(1.5rem,env(safe-area-inset-bottom))] left-4 z-[55] flex h-11 w-11 items-center justify-center rounded-full border border-white/60 bg-white/30 text-[#8a3f5c] shadow-lg backdrop-blur-xl active:scale-90"
         >
           <Smartphone size={19} strokeWidth={1.6} />
-          {(jobRunning || jobReady) && (
+          {sakuraHasNotif && (
+            <span
+              aria-label="New notification in Sakura"
+              className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border border-white bg-[#ff4d8d] shadow-[0_0_10px_rgba(255,77,141,0.95)] animate-pulse"
+            />
+          )}
+          {!sakuraHasNotif && (jobRunning || jobReady) && (
             <span className="absolute -right-2 -top-1 rounded-full bg-[#e8799f] px-1.5 text-[10px] font-semibold leading-4 text-white">
               {jobRunning ? `${job.percent}%` : '✓'}
             </span>
