@@ -29,6 +29,7 @@ import song2Img from './song2.webp';
 import song3Img from './song3.webp';
 import song4Img from './song4.webp';
 import song5Img from './song5.webp';
+import song6Img from './song6.webp';
 import chimeFile from './sounds/power-on.mp3';
 import fluteFile from './sounds/flute.mp3';
 import koelCall from './birds/koel.mp3';
@@ -73,6 +74,7 @@ export const UI_IMAGE_URLS: string[] = [
   song3Img,
   song4Img,
   song5Img,
+  song6Img,
 ];
 
 export const ALL_IMAGE_URLS: string[] = Array.from(
@@ -182,8 +184,8 @@ export function buildAssetManifest(): AssetEntry[] {
   }
 
   // Music player tracks stored as blob URLs (saves JS heap vs keeping raw ArrayBuffers)
-  const songLabels = ['Dariya', 'Tu Hai Kahan', 'Finding Her', 'Apa Fer Milaange', 'Aaj Din Chadheya'];
-  const songEstimates = [3_514_000, 4_222_000, 3_320_000, 3_421_000, 5_076_000];
+  const songLabels = ['Dariya', 'Tu Hai Kahan', 'Finding Her', 'Apa Fer Milaange', 'Aaj Din Chadheya', 'Bade Achhe Lagte Hain'];
+  const songEstimates = [3_514_000, 4_222_000, 3_320_000, 3_421_000, 5_076_000, 4_900_000];
   SONG_AUDIO_URLS.forEach((url, idx) => {
     entries.push({
       url,
