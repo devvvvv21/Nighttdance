@@ -6,6 +6,7 @@ import Journey, { TRAVEL } from './Journey';
 import ZoomSlider from './ZoomSlider';
 import BenchView from './BenchView';
 import { startFlute, stopFlute, warmFlute } from './fluteAudio';
+import { getAssetUrl } from './preloadRegistry';
 
 const HOLD = 1200; // ms you must stay on a zoom step before the next one
 const PIN_DELAY = 2000; // ms of quiet under the tree before the PIN appears
@@ -596,7 +597,7 @@ export default function PinGate({
         <img
           ref={imgRef}
           data-shot
-          src={sakura}
+          src={getAssetUrl(sakura)}
           alt=""
           onLoad={() => setPainted(true)}
           onError={() => setPainted(true)}

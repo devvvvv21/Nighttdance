@@ -7,6 +7,7 @@ import {
   useWallpaperId,
   type WallpaperCollection,
 } from './wallpapers';
+import { getAssetUrl } from './preloadRegistry';
 
 const unit = (n: number) => `calc(var(--p, 1cqw) * ${n})`;
 
@@ -98,7 +99,7 @@ export default function WallpapersApp({
     return (
       <div className="absolute inset-0 overflow-hidden bg-black text-white">
         <img
-          src={slot.src}
+          src={getAssetUrl(slot.src)}
           alt={`${selected.name} ${tab} screen wallpaper`}
           draggable={false}
           className="h-full w-full select-none object-cover transition-opacity duration-300"
@@ -328,7 +329,7 @@ export default function WallpapersApp({
                 style={{ width: unit(12), aspectRatio: '9 / 17' }}
               >
                 <img
-                  src={activeCollection.lock.src}
+                  src={getAssetUrl(activeCollection.lock.src)}
                   alt=""
                   draggable={false}
                   className="h-full w-full object-cover"
@@ -346,7 +347,7 @@ export default function WallpapersApp({
                 style={{ width: unit(12), aspectRatio: '9 / 17' }}
               >
                 <img
-                  src={activeCollection.home.src}
+                  src={getAssetUrl(activeCollection.home.src)}
                   alt=""
                   draggable={false}
                   className="h-full w-full object-cover"
@@ -410,7 +411,7 @@ export default function WallpapersApp({
                 <div className="relative grid grid-cols-2 overflow-hidden rounded-xl" style={{ gap: unit(0.6) }}>
                   <div className="relative overflow-hidden bg-black" style={{ aspectRatio: '9 / 17' }}>
                     <img
-                      src={collection.lock.src}
+                      src={getAssetUrl(collection.lock.src)}
                       alt=""
                       draggable={false}
                       className="h-full w-full object-cover"
@@ -425,7 +426,7 @@ export default function WallpapersApp({
                   </div>
                   <div className="relative overflow-hidden bg-black" style={{ aspectRatio: '9 / 17' }}>
                     <img
-                      src={collection.home.src}
+                      src={getAssetUrl(collection.home.src)}
                       alt=""
                       draggable={false}
                       className="h-full w-full object-cover"

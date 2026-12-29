@@ -1,179 +1,93 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
-import { ChevronUp } from 'lucide-react';
-import sakura from './sakura.webp';
-import lookoutPhone from './lookout-phone.webp';
-import lookoutEmpty from './lookout-empty.webp';
-import viewFar from './view-far.webp';
-import viewNear from './view-near.webp';
-import benchPov from './bench-pov.webp';
-import benchBack from './bench-back.webp';
-import phoneImg from './phone.webp';
-import sideButton from './side-button.webp';
-import sakuraLogo from './sakura-logo.webp';
-import song1 from './song1.webp';
-import song2 from './song2.webp';
-import song3 from './song3.webp';
-import song4 from './song4.webp';
-import { preloadFlute } from './fluteAudio';
-import { chimeReady } from './phoneSound';
-import { ALL_WALLPAPER_IMAGES } from './wallpapers';
+import { ChevronUp, RotateCw } from 'lucide-react';
+import { preloadAllAssets, type PreloadSnapshot } from './preloadRegistry';
 
-const ALL_IMAGES = [
-  sakura,
-  lookoutPhone,
-  lookoutEmpty,
-  viewFar,
-  viewNear,
-  benchPov,
-  benchBack,
-  phoneImg,
-  sideButton,
-  sakuraLogo,
-  song1,
-  song2,
-  song3,
-  song4,
-  ...ALL_WALLPAPER_IMAGES,
-];
-
-// Retain decoded image elements in memory so browsers never evict or
-// lazily re-decode them when the phone or wallpaper picker is opened.
-const DECODED_IMAGE_CACHE: HTMLImageElement[] = [];
-
-const PER_ITEM_TIMEOUT = 18000;
-const MAX_TOTAL_WAIT = 30000;
-const MIN_SETTLE_MS = 650;
-
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | void> {
-  return new Promise((resolve) => {
-    const id = window.setTimeout(() => resolve(), ms);
-    promise.then(
-      (v) => {
-        window.clearTimeout(id);
-        resolve(v);
-      },
-      () => {
-        window.clearTimeout(id);
-        resolve();
-      },
-    );
-  });
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0.0 MB';
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function loadAndDecodeImage(src: string): Promise<void> {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.decoding = 'sync';
-    img.src = src;
-    DECODED_IMAGE_CACHE.push(img);
-    const finish = () => resolve();
-    if (img.complete) {
-      if (typeof img.decode === 'function') {
-        img.decode().then(finish, finish);
-      } else {
-        finish();
-      }
-      return;
-    }
-    img.addEventListener(
-      'load',
-      () => {
-        if (typeof img.decode === 'function') {
-          img.decode().then(finish, finish);
-        } else {
-          finish();
-        }
-      },
-      { once: true },
-    );
-    img.addEventListener('error', finish, { once: true });
-  });
-}
+const INITIAL_SNAPSHOT: PreloadSnapshot = {
+  percent: 0,
+  bytesLoaded: 0,
+  bytesTotal: 0,
+  itemsDone: 0,
+  itemsTotal: 0,
+  stage: 'Preparing resources…',
+  verifying: false,
+  verified: false,
+  failed: [],
+  retrying: false,
+};
 
 export default function LoadingCurtain({
   gateAudioReady,
   onEnter,
 }: {
-  gateAudioReady: Promise<void> | null;
+  gateAudioReady?: Promise<void> | null;
   onEnter: () => void;
 }) {
-  const [progress, setProgress] = useState(0);
+  const [snapshot, setSnapshot] = useState<PreloadSnapshot>(INITIAL_SNAPSHOT);
   const [ready, setReady] = useState(false);
   const [lifting, setLifting] = useState(false);
   const [gone, setGone] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
-  // Tactile upward drag to literally lift the velvet curtain
+  // Tactile upward drag to literally lift the velvet curtain (only once verified)
   const [dragY, setDragY] = useState(0);
   const [dragging, setDragging] = useState(false);
   const startYRef = useRef<number | null>(null);
-  const startedRef = useRef(false);
+  const gateAudioRef = useRef<Promise<void> | null>(gateAudioReady ?? null);
 
   useEffect(() => {
-    if (startedRef.current) return;
-    if (!gateAudioReady) {
-      // Safety fallback in case gateAudioReady is not supplied (e.g. standalone mount)
-      const wait = window.setTimeout(() => {
-        if (!startedRef.current) startedRef.current = true;
-      }, 1500);
-      return () => window.clearTimeout(wait);
-    }
-    startedRef.current = true;
-    let cancelled = false;
-    const began = performance.now();
+    gateAudioRef.current = gateAudioReady ?? null;
+  }, [gateAudioReady]);
 
-    const tasks: Array<Promise<unknown>> = [
-      ...ALL_IMAGES.map((src) => withTimeout(loadAndDecodeImage(src), PER_ITEM_TIMEOUT)),
-      withTimeout(preloadFlute(), PER_ITEM_TIMEOUT),
-      withTimeout(chimeReady, PER_ITEM_TIMEOUT),
-      withTimeout(gateAudioReady, PER_ITEM_TIMEOUT),
-      withTimeout(
-        typeof document !== 'undefined' && 'fonts' in document
-          ? document.fonts.ready.then(() => undefined)
-          : Promise.resolve(),
-        6000,
-      ),
-    ];
+  useEffect(() => {
+    const controller = new AbortController();
+    setReady(false);
 
-    const total = tasks.length;
-    let doneCount = 0;
-
-    const tracked = tasks.map((p) =>
-      p.finally(() => {
-        doneCount += 1;
-        if (!cancelled) setProgress(doneCount / total);
-      }),
-    );
-
-    Promise.race([
-      Promise.all(tracked),
-      new Promise<void>((resolve) => window.setTimeout(resolve, MAX_TOTAL_WAIT)),
-    ]).then(() => {
-      if (cancelled) return;
-      setProgress(1);
-      const elapsed = performance.now() - began;
-      const waitMore = Math.max(0, MIN_SETTLE_MS - elapsed);
-      window.setTimeout(() => {
-        if (!cancelled) setReady(true);
-      }, waitMore);
+    preloadAllAssets((next) => {
+      if (!controller.signal.aborted) {
+        setSnapshot(next);
+      }
+    }, controller.signal).then((finalSnap) => {
+      if (controller.signal.aborted) return;
+      setSnapshot(finalSnap);
+      if (finalSnap.verified && finalSnap.failed.length === 0) {
+        setReady(true);
+      }
     });
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
-  }, [gateAudioReady]);
+  }, [attempt]);
+
+  const handleRetry = useCallback(() => {
+    if (ready || lifting) return;
+    setSnapshot((prev) => ({
+      ...prev,
+      stage: 'Retrying missing assets…',
+      failed: [],
+      retrying: true,
+    }));
+    setAttempt((n) => n + 1);
+  }, [ready, lifting]);
 
   const lift = useCallback(() => {
-    if (!ready || lifting) return;
+    // Strictly refuse to lift unless every asset is genuinely verified.
+    if (!ready || !snapshot.verified || snapshot.failed.length > 0 || lifting) return;
     setDragging(false);
     setDragY(0);
     setLifting(true);
     onEnter();
     window.setTimeout(() => setGone(true), 1650);
-  }, [ready, lifting, onEnter]);
+  }, [ready, snapshot.verified, snapshot.failed.length, lifting, onEnter]);
 
-  // Allow keyboard Enter / Space once ready
+  // Allow keyboard Enter / Space strictly once verified ready
   useEffect(() => {
-    if (!ready || lifting) return;
+    if (!ready || !snapshot.verified || lifting) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
@@ -182,10 +96,10 @@ export default function LoadingCurtain({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [ready, lifting, lift]);
+  }, [ready, snapshot.verified, lifting, lift]);
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (!ready || lifting) return;
+    if (!ready || !snapshot.verified || lifting) return;
     if ((e.target as Element).closest('button')) return;
     startYRef.current = e.clientY;
     setDragging(true);
@@ -193,7 +107,7 @@ export default function LoadingCurtain({
   };
 
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    if (startYRef.current === null || !ready || lifting) return;
+    if (startYRef.current === null || !ready || !snapshot.verified || lifting) return;
     const dy = Math.max(0, startYRef.current - e.clientY);
     setDragY(dy);
   };
@@ -207,7 +121,7 @@ export default function LoadingCurtain({
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
     const threshold = Math.min(110, window.innerHeight * 0.14);
-    if (dy >= threshold) {
+    if (dy >= threshold && ready && snapshot.verified) {
       lift();
     } else {
       setDragY(0);
@@ -216,7 +130,8 @@ export default function LoadingCurtain({
 
   if (gone) return null;
 
-  const pct = Math.round(progress * 100);
+  const hasFailure = snapshot.failed.length > 0 && !snapshot.retrying && !ready;
+  const pct = snapshot.verified ? 100 : Math.min(99, snapshot.percent);
   const easedDragY = dragY > 0 ? Math.pow(dragY, 0.94) * 1.25 : 0;
   const transform = lifting
     ? 'translate3d(0, -104%, 0)'
@@ -294,17 +209,53 @@ export default function LoadingCurtain({
         {!ready ? (
           <div className="flex w-full flex-col items-center">
             <p className="font-serif text-2xl font-light tracking-[0.06em] text-[#fceef2]/85">
-              Setting the evening…
+              {hasFailure ? 'Could not finish loading' : 'Setting the evening…'}
             </p>
-            <div className="mt-6 h-[1.5px] w-48 overflow-hidden rounded-full bg-white/12">
+
+            {/* Real byte-accurate progress bar (never starts above actual %; 0% is truly 0%) */}
+            <div className="mt-6 h-[1.5px] w-52 overflow-hidden rounded-full bg-white/12">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-[#e99cb7] via-[#f8d0dd] to-[#ffe7c7] transition-[width] duration-300 ease-out"
-                style={{ width: `${Math.max(4, pct)}%` }}
+                className="h-full rounded-full bg-gradient-to-r from-[#e99cb7] via-[#f8d0dd] to-[#ffe7c7] transition-[width] duration-200 ease-out"
+                style={{ width: `${pct}%` }}
               />
             </div>
-            <p className="mt-3 text-[11px] font-light tabular-nums tracking-[0.28em] text-[#f5dce4]/45">
-              {pct}%
+
+            <div className="mt-3 flex w-52 items-center justify-between text-[11px] font-light tabular-nums tracking-[0.12em] text-[#f5dce4]/55">
+              <span>{pct}%</span>
+              <span>
+                {snapshot.itemsTotal > 0
+                  ? `${snapshot.itemsDone}/${snapshot.itemsTotal}`
+                  : '…'}
+              </span>
+            </div>
+
+            <p className="mt-2.5 text-[11px] font-light tracking-[0.06em] text-[#f5dce4]/50">
+              {snapshot.retrying ? 'Slow connection — retrying…' : snapshot.stage}
             </p>
+
+            {snapshot.bytesTotal > 0 && !hasFailure && (
+              <p className="mt-1 text-[10px] font-light tabular-nums tracking-[0.14em] text-[#f5dce4]/35">
+                {formatBytes(snapshot.bytesLoaded)} / {formatBytes(snapshot.bytesTotal)}
+              </p>
+            )}
+
+            {hasFailure && (
+              <div className="mt-5 flex flex-col items-center gap-3">
+                <p className="text-[11px] leading-relaxed text-[#f8c4d4]/80">
+                  {snapshot.failed.length} resource{snapshot.failed.length === 1 ? '' : 's'} failed
+                  to load ({snapshot.failed.slice(0, 2).map((f) => f.label).join(', ')}
+                  {snapshot.failed.length > 2 ? '…' : ''}). Check your connection and retry.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleRetry}
+                  className="flex items-center gap-2 rounded-full border border-[#f8d4e0]/45 bg-white/[0.08] px-5 py-2 text-xs font-medium tracking-[0.12em] text-[#fff6f8] transition hover:bg-white/[0.14] active:scale-95"
+                >
+                  <RotateCw size={13} strokeWidth={1.8} aria-hidden="true" />
+                  <span>Retry loading</span>
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <div
@@ -315,13 +266,14 @@ export default function LoadingCurtain({
               Everything is ready
             </p>
             <p className="mt-2.5 text-xs font-light tracking-[0.14em] text-[#f4d6df]/65">
-              The evening waits behind the curtain
+              All {snapshot.itemsTotal} assets verified
             </p>
 
             <button
               type="button"
               onClick={lift}
-              className="group relative mt-10 flex items-center gap-2 rounded-full border border-[#f8d4e0]/45 bg-white/[0.06] px-7 py-3 font-serif text-lg font-light tracking-[0.08em] text-[#fff6f8] shadow-[0_0_40px_rgba(240,160,185,0.16)] backdrop-blur-sm transition duration-300 hover:border-[#ffe1c8]/70 hover:bg-white/[0.11] active:scale-95"
+              disabled={!ready || !snapshot.verified}
+              className="group relative mt-10 flex items-center gap-2 rounded-full border border-[#f8d4e0]/45 bg-white/[0.06] px-7 py-3 font-serif text-lg font-light tracking-[0.08em] text-[#fff6f8] shadow-[0_0_40px_rgba(240,160,185,0.16)] backdrop-blur-sm transition duration-300 hover:border-[#ffe1c8]/70 hover:bg-white/[0.11] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <span
                 className="pointer-events-none absolute -inset-[4px] rounded-full border border-[#ffd8e4]/30"

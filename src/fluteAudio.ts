@@ -3,6 +3,7 @@
 // swells on both iOS Safari and Android Chrome, with a plain <audio loop> fallback.
 import fluteFile from './sounds/flute.mp3';
 import { setFlutePlaying } from './duck';
+import { getOrFetchAudioBuffer } from './preloadRegistry';
 
 const TARGET_GAIN = 0.85;
 const FADE_OUT_S = 1.4;
@@ -30,16 +31,13 @@ function getCtx() {
   return ctx;
 }
 
-// Start fetching the flute MP3 bytes (safe to call repeatedly; shares one request).
+// Reuse the verified flute MP3 bytes from the central preloader (or fetch with retry).
 export function preloadFlute(): Promise<boolean> {
   if (!bytesPromise) {
-    bytesPromise = fetch(fluteFile)
-      .then((r) => (r.ok ? r.arrayBuffer() : null))
-      .then((buf) => {
-        cachedBytes = buf;
-        return buf;
-      })
-      .catch(() => null);
+    bytesPromise = getOrFetchAudioBuffer(fluteFile).then((buf) => {
+      cachedBytes = buf;
+      return buf;
+    });
   }
   return bytesPromise.then((b) => !!b);
 }

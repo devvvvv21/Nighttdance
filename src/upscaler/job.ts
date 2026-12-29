@@ -55,6 +55,7 @@ export function startEnhance(src: string, scale: UpscaleScale) {
   upscaleImage({
     src,
     scale,
+    faceRestore: 'none',
     signal: controller.signal,
     onProgress: (p) => {
       if (controller.signal.aborted) return;

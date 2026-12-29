@@ -6,6 +6,7 @@ import song1 from './song1.webp';
 import song2 from './song2.webp';
 import song3 from './song3.webp';
 import song4 from './song4.webp';
+import { getAssetUrl } from './preloadRegistry';
 
 // Put song1.mp3 ... song4.mp3 next to this file. They are picked up by themselves.
 const audioFiles = import.meta.glob('./song*.mp3', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
@@ -30,7 +31,7 @@ const spot = (x: number, y: number, w: number, h: number): CSSProperties => ({
 const SPLASH_MIN = 1800; // ms the logo stays, even if everything is ready
 const SPLASH_MAX = 5000; // never wait longer than this on a slow connection
 
-new Image().src = logo;
+// logo and song assets are preloaded, decoded, and verified by preloadRegistry
 
 // fetch the pictures and songs while the logo is on screen
 let warmed: Promise<unknown> | null = null;
@@ -38,12 +39,12 @@ function loadSongs() {
   return (warmed ??= Promise.all(
     SONGS.map((s, i) => {
       const picture = new Image();
-      picture.src = s.picture;
+      picture.src = getAssetUrl(s.picture);
       const ready = new Promise((done) => {
         if (i || !s.audio) return done(null);
         const song = new Audio();
         song.preload = 'metadata';
-        song.src = s.audio;
+        song.src = getAssetUrl(s.audio);
         song.addEventListener('canplay', done, { once: true });
         song.addEventListener('loadedmetadata', done, { once: true });
         song.addEventListener('error', done, { once: true });
@@ -272,7 +273,7 @@ export default function MusicPlayer({
     <>
       <audio
         ref={audio}
-        src={song.audio}
+        src={getAssetUrl(song.audio)}
         preload="metadata"
         onLoadedMetadata={(e) => syncDuration(e.currentTarget)}
         onDurationChange={(e) => syncDuration(e.currentTarget)}
@@ -289,7 +290,7 @@ export default function MusicPlayer({
         <div className="absolute inset-0 overflow-hidden">
           {/* a touch wider than the screen, so the picture fills it without cutting the title */}
           <div className="absolute left-[-2.5%] top-0 h-full w-[105%]">
-            <img src={song.picture} alt={song.title} className="h-full w-full select-none" draggable={false} />
+            <img src={getAssetUrl(song.picture)} alt={song.title} className="h-full w-full select-none" draggable={false} />
 
             <button type="button" aria-label="Song list" onClick={() => setMenu(true)} style={spot(66, 86, 110, 100)} />
 
@@ -405,7 +406,7 @@ export default function MusicPlayer({
 
           {menu && (
             <div className="absolute inset-0 overflow-hidden bg-[#2b2350]">
-              <img src={song.picture} alt="" className="absolute inset-0 h-full w-full scale-125 object-cover blur-2xl brightness-[.45]" draggable={false} />
+              <img src={getAssetUrl(song.picture)} alt="" className="absolute inset-0 h-full w-full scale-125 object-cover blur-2xl brightness-[.45]" draggable={false} />
               <ul className="absolute inset-x-[9%] top-[17%]">
                 {SONGS.map((s, i) => (
                   <li
@@ -436,7 +437,7 @@ export default function MusicPlayer({
           {loading && (
             <div className="absolute inset-0 flex items-center justify-center bg-black">
               <img
-                src={logo}
+                src={getAssetUrl(logo)}
                 alt="Sakura"
                 draggable={false}
                 className="w-[72%] select-none"
