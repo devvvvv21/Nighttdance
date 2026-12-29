@@ -31,13 +31,10 @@ export const SUNSET_FADE_END_SEC = 310;
 export const DUSK_FADE_START_SEC = 0;
 export const DUSK_FADE_END_SEC = 136;
 
-// Moonrise timing in src/song6.mp3 ("Hum tum kitne paas hain... kitne door hain chaand sitaare"):
-// Begins very subtly at 2:24 (144s), peeks ~35–45% from behind the upper-left forest
-// over ~14 seconds, then glides almost imperceptibly just a little further to settle
-// softly nestled above the treeline by ~3:12 (192s).
-export const MOON_RISE_START_SEC = 144;
-export const MOON_PEEK_SEC = 160;
-export const MOON_SETTLE_SEC = 192;
+// Moonrise timing in src/song6.mp3: the first sliver clears the treetops at
+// MOON_RISE_START_SEC, then the moon takes its time until MOON_SETTLE_SEC.
+export const MOON_RISE_START_SEC = 133;
+export const MOON_SETTLE_SEC = 185;
 
 // User must hold the tree-sitting POV (close look) without opening the phone
 export const POV_HOLD_MIN_MS = 7000;
@@ -50,15 +47,12 @@ export const POST_CLOSE_DELAY_MS = 2500;
 // Pause any currently playing Sakura song this long before the notification shows
 export const PRE_NOTIFY_PAUSE_MS = 2500;
 
-// Normalized (0..1) image-space path locked to src/tree-pov-dusk.webp (940x1672).
-// Starts hidden behind the dark upper-left forest, creeps out slowly to show itself,
-// and settles gracefully without rushing toward center.
-const MOON_START_U = 0.082;
-const MOON_START_V = 0.348;
-const MOON_PEEK_U = 0.168;
-const MOON_PEEK_V = 0.296;
-const MOON_END_U = 0.214;
-const MOON_END_V = 0.268;
+// Path on src/tree-pov-dusk.webp (940x1672), measured against its treetop line:
+// at the start the whole disc sits just under the leaves, at the end it is clear.
+const MOON_START_U = 0.25;
+const MOON_START_V = 0.3685;
+const MOON_END_U = 0.262;
+const MOON_END_V = 0.244;
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
@@ -74,12 +68,9 @@ export interface VocalCurve {
   fogScale: number;      // subtle scale-out of fog veil during reveal
   sunsetOpacity: number; // 0 = sun visible, 1 = sun just dipped below ridge
   duskOpacity: number;   // 0 = rose afterglow, 1 = deep velvety twilight
-  moonVisible: number;   // 0..1 fade-in presence of the moon behind the forest
   moonExposure: number;  // 0..1 how much of the moon's face has emerged past the trees
   moonU: number;         // normalized X position on the 940x1672 scene
   moonV: number;         // normalized Y position on the 940x1672 scene
-  moonGlow: number;      // 0..1 luminous atmospheric corona around the moon
-  riverMoon: number;     // 0..1 silver moonlight reflection shimmer on the lake
   starsOpacity: number;  // 0..1 delicate twinkling stars overhead
   nightMix: number;      // 0..1 color blend for petals (0 = warm blush, 1 = moonlit silver-lavender)
   surge: number;         // 0..1 burst intensity synced to the vocal swell
@@ -108,12 +99,9 @@ export function getStoryAtmosphereCurve(
       fogScale: 1.08,
       sunsetOpacity: 1,
       duskOpacity: 1,
-      moonVisible: 1,
       moonExposure: 1,
       moonU: MOON_END_U,
       moonV: MOON_END_V,
-      moonGlow: 0.72,
-      riverMoon: 0.88,
       starsOpacity: 0.96,
       nightMix: 1,
       surge: 0,
@@ -122,9 +110,9 @@ export function getStoryAtmosphereCurve(
       bloom: 0,
       sunRays: 0,
       goldenMotes: 0,
-      exposure: 0.86,
-      contrast: 1.08,
-      saturation: 0.92,
+      exposure: 0.76,
+      contrast: 1.11,
+      saturation: 0.9,
     };
   }
 
@@ -134,52 +122,25 @@ export function getStoryAtmosphereCurve(
       (songTime - DUSK_FADE_START_SEC) / (DUSK_FADE_END_SEC - DUSK_FADE_START_SEC),
     );
 
-    // Pre-moon gentle hush starts softly ~3s before 2:24
-    const preMoon = smootherstep((songTime - (MOON_RISE_START_SEC - 3)) / 10);
+    // A slow, even climb with a soft start and a soft finish
+    const u = clamp01((songTime - MOON_RISE_START_SEC) / (MOON_SETTLE_SEC - MOON_RISE_START_SEC));
+    const climb = 0.5 * u + 0.5 * u * u * (3 - 2 * u);
+    const moonU = MOON_START_U + (MOON_END_U - MOON_START_U) * climb;
+    const moonV = MOON_START_V + (MOON_END_V - MOON_START_V) * climb;
+    // share of the face that is above the treetops at this point of the climb
+    const moonExposure = smootherstep((climb - 0.02) / 0.93);
 
-    // Stage 1: Very slow peek from behind the dark upper-left forest (144s -> 160s)
-    // Shows ~35–45% of its luminous face softly above the treeline
-    const peekU = smootherstep(
-      (songTime - MOON_RISE_START_SEC) / (MOON_PEEK_SEC - MOON_RISE_START_SEC),
-    );
-    // Stage 2: Almost imperceptible gentle crawl just a tiny bit further (160s -> 192s)
-    const settleU = smootherstep(
-      (songTime - MOON_PEEK_SEC) / (MOON_SETTLE_SEC - MOON_PEEK_SEC),
-    );
-
-    // Organic curved path (never linear, feels like a real drifting moon)
-    const moonU =
-      MOON_START_U +
-      (MOON_PEEK_U - MOON_START_U) * peekU +
-      (MOON_END_U - MOON_PEEK_U) * settleU;
-    const moonV =
-      MOON_START_V +
-      (MOON_PEEK_V - MOON_START_V) * Math.pow(peekU, 0.92) +
-      (MOON_END_V - MOON_PEEK_V) * Math.pow(settleU, 1.08);
-
-    // Opacity fades softly in while still tucked behind trees, never popping onto the sky
-    const moonVisible = smootherstep((songTime - (MOON_RISE_START_SEC - 2)) / 8.5);
-    // Continuous exposure fraction representing how much of the moon face is revealed
-    const moonExposure = clamp01(peekU * 0.62 + settleU * 0.38);
-
-    // Atmospheric corona builds softly right as the limb peeks past the forest edge
-    const moonGlow = clamp01(preMoon * 0.14 + moonExposure * 0.58);
-    // Water shimmer responds seamlessly to actual moon exposure (never fills awkwardly)
-    const riverMoon = clamp01(preMoon * 0.08 + Math.pow(moonExposure, 1.15) * 0.8);
-
-    // Stars awaken gradually through late dusk and sparkle gently once the moon arrives
-    const starsOpacity = clamp01(duskProgress * 0.44 + preMoon * 0.14 + moonExposure * 0.4);
+    const starsOpacity = clamp01(duskProgress * 0.5 + moonExposure * 0.3);
     const nightMix = clamp01(0.28 + duskProgress * 0.4 + moonExposure * 0.32);
 
-    // Dynamic environment exposure & contrast adjust smoothly as moon reveals itself
-    // Dusk deepens shadows softly; emerging moonlight lifts highlights with higher clarity
-    const baseDuskExp = 1.0 - duskProgress * 0.22;
-    const exposure = clamp01(baseDuskExp + moonExposure * 0.08);
-    const contrast = 1.0 + duskProgress * 0.03 + moonExposure * 0.05;
-    const saturation = 1.0 - duskProgress * 0.06 - moonExposure * 0.02;
+    // Like eyes adjusting: as more moon shows, the land settles a touch darker
+    // and crisper. Nothing is lit by it.
+    const exposure = 1.0 - duskProgress * 0.2 - moonExposure * 0.04;
+    const contrast = 1.0 + duskProgress * 0.03 + moonExposure * 0.08;
+    const saturation = 1.0 - duskProgress * 0.06 - moonExposure * 0.04;
 
     // Gentle hushed slow-motion float right as the moon peeks ("Hum tum kitne paas hain...")
-    const peekHush = Math.sin(peekU * Math.PI);
+    const peekHush = Math.sin(clamp01(u / 0.45) * Math.PI);
     const speedScale = 0.72 - duskProgress * 0.08 - peekHush * 0.18 - moonExposure * 0.06;
     const targetPetals = Math.round(46 - moonExposure * 2 + peekHush * 10);
 
@@ -189,12 +150,9 @@ export function getStoryAtmosphereCurve(
       fogScale: 1.08,
       sunsetOpacity: 1,
       duskOpacity: duskProgress,
-      moonVisible,
       moonExposure,
       moonU,
       moonV,
-      moonGlow,
-      riverMoon,
       starsOpacity,
       nightMix,
       surge: peekHush * 0.14,
@@ -217,12 +175,9 @@ export function getStoryAtmosphereCurve(
       fogScale: 1.08,
       sunsetOpacity: 0,
       duskOpacity: 0,
-      moonVisible: 0,
       moonExposure: 0,
       moonU: MOON_START_U,
       moonV: MOON_START_V,
-      moonGlow: 0,
-      riverMoon: 0,
       starsOpacity: 0,
       nightMix: 0,
       surge: 0,
@@ -252,12 +207,9 @@ export function getStoryAtmosphereCurve(
       fogScale: 1,
       sunsetOpacity: 0,
       duskOpacity: 0,
-      moonVisible: 0,
       moonExposure: 0,
       moonU: MOON_START_U,
       moonV: MOON_START_V,
-      moonGlow: 0,
-      riverMoon: 0,
       starsOpacity: 0,
       nightMix: 0,
       surge: 0,
@@ -336,12 +288,9 @@ export function getStoryAtmosphereCurve(
     fogScale,
     sunsetOpacity: sunsetProgress,
     duskOpacity: 0,
-    moonVisible: 0,
     moonExposure: 0,
     moonU: MOON_START_U,
     moonV: MOON_START_V,
-    moonGlow: 0,
-    riverMoon: 0,
     starsOpacity: 0,
     nightMix: sunsetProgress * 0.28,
     surge: risePeak,

@@ -6,6 +6,7 @@ import treePovClear from './tree-pov-clear.webp';
 import treePovSunset from './tree-pov-sunset.webp';
 import treePovDusk from './tree-pov-dusk.webp';
 import treePovMoonMask from './tree-pov-moon-mask.webp';
+import moonImg from './moon.webp';
 import {
   drawSakuraPetal,
   ensurePetalAtlas,
@@ -18,7 +19,7 @@ const SCENE_W = 940;
 const SCENE_H = 1672;
 const SUN_U = 0.775;
 const SUN_V = 0.376;
-const MOON_RADIUS_FRAC = 0.082; // fraction of scene width (matches painterly scale)
+const MOON_RADIUS_FRAC = 0.072; // fraction of scene width; storyMoment's path assumes it
 
 // Shoreline curve (water ends, grassy bank begins) in normalized image coordinates
 const BANK_POINTS: Array<[number, number]> = [
@@ -232,111 +233,6 @@ function makeMistRibbons(): MistRibbon[] {
   ];
 }
 
-// Painterly offscreen cratered full moon sprite so the moon stays crisp and
-// organic at any DPR — never looking like a flat circle being dragged.
-function buildMoonSprite(size = 256): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = size;
-  c.height = size;
-  const ctx = c.getContext('2d')!;
-  const cx = size / 2;
-  const cy = size / 2;
-  const r = size * 0.36;
-
-  // Soft outer pearl bloom around the lunar limb
-  const outer = ctx.createRadialGradient(cx, cy, r * 0.85, cx, cy, size * 0.5);
-  outer.addColorStop(0, 'rgba(232, 240, 255, 0.58)');
-  outer.addColorStop(0.45, 'rgba(182, 204, 248, 0.22)');
-  outer.addColorStop(1, 'rgba(140, 170, 232, 0)');
-  ctx.fillStyle = outer;
-  ctx.fillRect(0, 0, size, size);
-
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.clip();
-
-  // Base luminous ivory-silver moon face with subtle limb darkening
-  const face = ctx.createRadialGradient(
-    cx - r * 0.24,
-    cy - r * 0.22,
-    r * 0.08,
-    cx,
-    cy,
-    r * 1.04,
-  );
-  face.addColorStop(0, '#fdfeff');
-  face.addColorStop(0.48, '#edf3ff');
-  face.addColorStop(0.84, '#cddbf5');
-  face.addColorStop(1, '#9fb5de');
-  ctx.fillStyle = face;
-  ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
-
-  // Soft painterly lunar maria shading (gives depth and character)
-  const maria: Array<[number, number, number, number, number, number]> = [
-    [-0.28, -0.18, 0.34, 0.24, -0.35, 0.14],
-    [0.14, -0.22, 0.28, 0.22, 0.4, 0.12],
-    [-0.08, 0.18, 0.32, 0.21, 0.12, 0.11],
-    [0.32, 0.14, 0.2, 0.17, -0.2, 0.13],
-    [-0.42, 0.22, 0.18, 0.14, 0.25, 0.1],
-    [0.02, -0.02, 0.16, 0.12, -0.1, 0.09],
-    [-0.18, -0.44, 0.15, 0.1, 0.3, 0.08],
-  ];
-  for (const [mx, my, rx, ry, rot, a] of maria) {
-    ctx.save();
-    ctx.translate(cx + mx * r, cy + my * r);
-    ctx.rotate(rot);
-    const mg = ctx.createRadialGradient(0, 0, rx * r * 0.1, 0, 0, rx * r);
-    mg.addColorStop(0, `rgba(116, 138, 178, ${a})`);
-    mg.addColorStop(1, 'rgba(116, 138, 178, 0)');
-    ctx.fillStyle = mg;
-    ctx.scale(1, ry / rx);
-    ctx.beginPath();
-    ctx.arc(0, 0, rx * r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  // Subtle smaller craters for close-up organic texture
-  const craters: Array<[number, number, number, number]> = [
-    [-0.18, 0.38, 0.07, 0.13],
-    [0.24, -0.04, 0.055, 0.11],
-    [-0.36, -0.02, 0.048, 0.1],
-    [0.06, -0.34, 0.04, 0.09],
-    [0.38, 0.32, 0.05, 0.1],
-    [-0.04, 0.06, 0.036, 0.08],
-  ];
-  for (const [ox, oy, cr, ca] of craters) {
-    ctx.fillStyle = `rgba(126, 146, 184, ${ca})`;
-    ctx.beginPath();
-    ctx.arc(cx + ox * r, cy + oy * r, cr * r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = `rgba(255, 255, 255, ${ca * 1.4})`;
-    ctx.lineWidth = Math.max(0.8, size * 0.004);
-    ctx.beginPath();
-    ctx.arc(cx + ox * r - 1, cy + oy * r - 1, cr * r, 0.9, 3.6);
-    ctx.stroke();
-  }
-
-  // Gentle top-left luminous crescent kiss
-  const rim = ctx.createRadialGradient(
-    cx - r * 0.3,
-    cy - r * 0.3,
-    r * 0.65,
-    cx,
-    cy,
-    r,
-  );
-  rim.addColorStop(0, 'rgba(255, 255, 255, 0)');
-  rim.addColorStop(0.85, 'rgba(255, 255, 255, 0.12)');
-  rim.addColorStop(1, 'rgba(255, 255, 255, 0.32)');
-  ctx.fillStyle = rim;
-  ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
-
-  ctx.restore();
-  return c;
-}
-
 export default function TreeSitView({
   open,
   pov,
@@ -363,7 +259,6 @@ export default function TreeSitView({
   const fogRef = useRef<HTMLImageElement>(null);
   const nightWashRef = useRef<HTMLDivElement>(null);
   const bloomRef = useRef<HTMLDivElement>(null);
-  const moonHaloRef = useRef<HTMLDivElement>(null);
 
   const storyPhaseRef = useRef(storyPhase);
   storyPhaseRef.current = storyPhase;
@@ -389,7 +284,7 @@ export default function TreeSitView({
   // Preload all pixel-aligned POV layers and the moon forest occlusion mask
   useEffect(() => {
     if (!open) return;
-    [treePovFog, treePovClear, treePovSunset, treePovDusk, treePovMoonMask].forEach(
+    [treePovFog, treePovClear, treePovSunset, treePovDusk, treePovMoonMask, moonImg].forEach(
       (src) => {
         const img = new Image();
         img.src = src;
@@ -419,7 +314,8 @@ export default function TreeSitView({
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
 
-    const moonSprite = buildMoonSprite(256);
+    const moonSprite = new Image();
+    moonSprite.src = moonImg;
     const moonMaskImg = new Image();
     let moonMaskReady = false;
     moonMaskImg.onload = () => {
@@ -492,15 +388,10 @@ export default function TreeSitView({
     let smFog = fogClearedRef.current || storyPhaseRef.current === 'done' ? 0 : 1;
     let smSunset = storyPhaseRef.current === 'playing_next' || storyPhaseRef.current === 'done' ? 1 : 0;
     let smDusk = storyPhaseRef.current === 'done' ? 1 : 0;
-    let smMoonVis = storyPhaseRef.current === 'done' ? 1 : 0;
-    let smMoonExp = storyPhaseRef.current === 'done' ? 1 : 0;
-    let smMoonU = storyPhaseRef.current === 'done' ? 0.214 : 0.082;
-    let smMoonV = storyPhaseRef.current === 'done' ? 0.268 : 0.348;
-    let smRiverMoon = storyPhaseRef.current === 'done' ? 0.88 : 0;
     let smNightMix = storyPhaseRef.current === 'done' ? 1 : 0;
-    let smExposure = storyPhaseRef.current === 'done' ? 0.86 : 1;
-    let smContrast = storyPhaseRef.current === 'done' ? 1.08 : 1;
-    let smSat = storyPhaseRef.current === 'done' ? 0.92 : 1;
+    let smExposure = storyPhaseRef.current === 'done' ? 0.76 : 1;
+    let smContrast = storyPhaseRef.current === 'done' ? 1.11 : 1;
+    let smSat = storyPhaseRef.current === 'done' ? 0.9 : 1;
     let smStars = storyPhaseRef.current === 'done' ? 0.96 : 0;
     let smSunRays = 0;
     let smMotes = 0;
@@ -555,11 +446,6 @@ export default function TreeSitView({
       smFog += (target.fogOpacity - smFog) * k;
       smSunset += (target.sunsetOpacity - smSunset) * kSlow;
       smDusk += (target.duskOpacity - smDusk) * kSlow;
-      smMoonVis += (target.moonVisible - smMoonVis) * kSlow;
-      smMoonExp += (target.moonExposure - smMoonExp) * kSlow;
-      smMoonU += (target.moonU - smMoonU) * kSlow;
-      smMoonV += (target.moonV - smMoonV) * kSlow;
-      smRiverMoon += (target.riverMoon - smRiverMoon) * kSlow;
       smNightMix += (target.nightMix - smNightMix) * kSlow;
       smExposure += (target.exposure - smExposure) * kSlow;
       smContrast += (target.contrast - smContrast) * kSlow;
@@ -570,8 +456,10 @@ export default function TreeSitView({
       smBloom += (target.bloom - smBloom) * k;
 
       const { ox, oy, drawW, drawH } = getCoverTransform(w, h);
-      const moonPxX = ox + smMoonU * drawW;
-      const moonPxY = oy + smMoonV * drawH;
+      // the climb is already smooth, so follow the song exactly (no extra lag)
+      const moonExp = target.moonExposure;
+      const moonPxX = ox + target.moonU * drawW;
+      const moonPxY = oy + target.moonV * drawH;
       const moonR = drawW * MOON_RADIUS_FRAC;
       const sunPxX = ox + SUN_U * drawW;
       const sunPxY = oy + SUN_V * drawH;
@@ -594,103 +482,36 @@ export default function TreeSitView({
       }
       // Velvet night sky wash deepens seamlessly with dusk + emerging moonlight
       if (nightWashRef.current) {
-        const washOp = Math.min(0.58, smDusk * 0.28 + smMoonExp * 0.26);
+        const washOp = Math.min(0.4, smDusk * 0.28 + moonExp * 0.1);
         nightWashRef.current.style.opacity = washOp.toFixed(4);
       }
       if (bloomRef.current) {
         bloomRef.current.style.opacity = (smBloom * 0.52).toFixed(4);
       }
-      if (moonHaloRef.current) {
-        const haloBreath = 0.92 + 0.08 * Math.sin(t * 0.65);
-        const haloOp = (smMoonVis * target.moonGlow * haloBreath * 0.72).toFixed(4);
-        const hx = ((moonPxX / w) * 100).toFixed(2);
-        const hy = ((moonPxY / h) * 100).toFixed(2);
-        moonHaloRef.current.style.opacity = haloOp;
-        moonHaloRef.current.style.background = `radial-gradient(circle at ${hx}% ${hy}%, rgba(226, 238, 255, 0.78) 0%, rgba(162, 194, 248, 0.34) 22%, rgba(98, 134, 206, 0.1) 46%, rgba(64, 92, 160, 0) 70%)`;
-      }
-
       ctx.clearRect(0, 0, w, h);
 
-      // 1. Delicate twinkling stars + whisper-soft milky-way band in upper twilight sky
-      if (smStars > 0.01) {
-        if (smMoonExp > 0.05) {
-          ctx.save();
-          const mwAlpha = smMoonExp * 0.13;
-          const mwGrad = ctx.createLinearGradient(ox + drawW * 0.15, oy + drawH * 0.02, ox + drawW * 0.85, oy + drawH * 0.32);
-          mwGrad.addColorStop(0, 'rgba(196, 212, 255, 0)');
-          mwGrad.addColorStop(0.5, `rgba(216, 226, 255, ${mwAlpha.toFixed(4)})`);
-          mwGrad.addColorStop(1, 'rgba(196, 212, 255, 0)');
-          ctx.fillStyle = mwGrad;
-          ctx.fillRect(0, 0, w, h * 0.44);
-          ctx.restore();
-        }
+      // 1. Stars and the slowly rising moon share one layer, and the solid forest
+      // silhouette is cut out of it, so neither ever shows through the trees.
+      const moonShows = povRef.current && moonMaskReady;
+      if (moonShows && (smStars > 0.01 || target.moonV < 0.368)) {
+        moonCtx.clearRect(0, 0, w, h);
         for (let i = 0; i < stars.length; i++) {
           const s = stars[i];
           const twinkle = 0.52 + 0.48 * Math.sin(t * s.twinkleSpeed + s.phase);
-          ctx.globalAlpha = smStars * s.baseAlpha * twinkle;
-          ctx.fillStyle = s.tint;
-          ctx.beginPath();
-          ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
-          ctx.fill();
+          moonCtx.globalAlpha = smStars * s.baseAlpha * twinkle;
+          moonCtx.fillStyle = s.tint;
+          moonCtx.beginPath();
+          moonCtx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
+          moonCtx.fill();
         }
-        ctx.globalAlpha = 1;
-      }
-
-      // 2. Slow, painterly, forest-occluded moon crawling gently from upper-left
-      if (smMoonVis > 0.008) {
-        moonCtx.clearRect(0, 0, w, h);
-        const spriteSize = moonR * 2.75;
-        moonCtx.save();
-        moonCtx.globalAlpha = Math.min(1, smMoonVis);
-        // Subtle organic vertical breathing drift (never looks like a dragged circle)
-        const breathY = Math.sin(t * 0.28) * 1.4;
-        moonCtx.drawImage(
-          moonSprite,
-          moonPxX - spriteSize / 2,
-          moonPxY + breathY - spriteSize / 2,
-          spriteSize,
-          spriteSize,
-        );
-        // Cut out real painted forest trees, twigs, cherry blossoms & floating petals
-        if (moonMaskReady) {
-          moonCtx.globalCompositeOperation = 'destination-out';
-          moonCtx.globalAlpha = 1;
-          moonCtx.drawImage(
-            moonMaskImg,
-            ox,
-            oy,
-            drawW,
-            drawH * 0.48,
-          );
+        moonCtx.globalAlpha = 1;
+        if (target.moonV < 0.368 && moonSprite.complete && moonSprite.naturalWidth) {
+          moonCtx.drawImage(moonSprite, moonPxX - moonR, moonPxY - moonR, moonR * 2, moonR * 2);
         }
-        moonCtx.restore();
+        moonCtx.globalCompositeOperation = 'destination-out';
+        moonCtx.drawImage(moonMaskImg, ox, oy, drawW, drawH * 0.48);
+        moonCtx.globalCompositeOperation = 'source-over';
         ctx.drawImage(moonLayer, 0, 0, w, h);
-      }
-
-      // 3. Dynamic animated silver moonlight reflection shimmering on the river
-      // Aligned directly underneath the crawling moon's ACTUAL horizontal position!
-      if (smRiverMoon > 0.01) {
-        const waterTop = oy + drawH * 0.482;
-        const waterBot = oy + drawH * 0.695;
-        const waterH = waterBot - waterTop;
-        ctx.save();
-        ctx.globalCompositeOperation = 'screen';
-        for (let i = 0; i < 18; i++) {
-          const frac = i / 17;
-          const ry = waterTop + frac * waterH;
-          const spread = (moonR * (0.45 + frac * 1.35));
-          const wave = Math.sin(t * (1.1 + (i % 4) * 0.22) + i * 1.3) * (6 + frac * 10);
-          const rx = moonPxX + wave;
-          const shimmer = 0.55 + 0.45 * Math.sin(t * 1.65 + i * 2.1);
-          const bandAlpha = smRiverMoon * (0.06 + (1 - Math.abs(frac - 0.35)) * 0.14) * shimmer;
-          const g = ctx.createLinearGradient(rx - spread, ry, rx + spread, ry);
-          g.addColorStop(0, 'rgba(182, 206, 250, 0)');
-          g.addColorStop(0.5, `rgba(228, 238, 255, ${bandAlpha.toFixed(4)})`);
-          g.addColorStop(1, 'rgba(182, 206, 250, 0)');
-          ctx.fillStyle = g;
-          ctx.fillRect(rx - spread, ry, spread * 2, 2.2 + frac * 4.5);
-        }
-        ctx.restore();
       }
 
       // 4. Heavenly "Aaj Din Chadheya" parting mist ribbons & volumetric sunbeams
@@ -966,7 +787,7 @@ export default function TreeSitView({
         />
       </div>
 
-      {/* Velvet indigo twilight wash that deepens seamlessly as the moon emerges */}
+      {/* Velvet indigo twilight wash that deepens with the dusk */}
       <div
         ref={nightWashRef}
         aria-hidden="true"
@@ -988,14 +809,6 @@ export default function TreeSitView({
           background:
             'radial-gradient(circle at 76% 38%, rgba(255, 232, 186, 0.96) 0%, rgba(255, 192, 160, 0.52) 34%, rgba(255, 180, 162, 0) 72%)',
         }}
-      />
-
-      {/* Luminous silver atmospheric halo following the slow upper-left moonrise */}
-      <div
-        ref={moonHaloRef}
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 mix-blend-screen will-change-[opacity]"
-        style={{ opacity: 0 }}
       />
 
       {/* Twinkling stars, forest-occluded moonrise, rippling moonlight reflection,
