@@ -5,33 +5,80 @@ import treePovFog from './tree-pov-fog.webp';
 import treePovClear from './tree-pov-clear.webp';
 import treePovSunset from './tree-pov-sunset.webp';
 import treePovDusk from './tree-pov-dusk.webp';
-import treePovMoon from './tree-pov-moon.webp';
+import treePovMoonMask from './tree-pov-moon-mask.webp';
+import {
+  drawHeartPetal,
+  pickPetalVariant,
+  type PetalTexture,
+} from './petals';
 import { getStoryAtmosphereCurve, type StoryPhase } from './storyMoment';
 
-const WARM_PETALS: [number, number, number][] = [
-  [247, 188, 203],
-  [244, 169, 189],
-  [251, 211, 222],
-  [239, 155, 178],
-  [255, 224, 232],
+const SCENE_W = 940;
+const SCENE_H = 1672;
+const SUN_U = 0.775;
+const SUN_V = 0.376;
+const MOON_RADIUS_FRAC = 0.082; // fraction of scene width (matches painterly scale)
+
+// Shoreline curve (water ends, grassy bank begins) in normalized image coordinates
+const BANK_POINTS: Array<[number, number]> = [
+  [0.0, 0.565],
+  [0.2, 0.568],
+  [0.32, 0.59],
+  [0.42, 0.655],
+  [0.55, 0.692],
+  [0.7, 0.705],
+  [0.85, 0.72],
+  [1.0, 0.735],
 ];
 
-const MOON_PETALS: [number, number, number][] = [
-  [222, 208, 238],
-  [208, 198, 232],
-  [236, 224, 246],
-  [196, 188, 226],
-  [242, 234, 250],
-];
+function bankYAt(u: number): number {
+  const c = Math.max(0, Math.min(1, u));
+  for (let i = 1; i < BANK_POINTS.length; i++) {
+    const [bx, by] = BANK_POINTS[i];
+    if (c <= bx) {
+      const [ax, ay] = BANK_POINTS[i - 1];
+      return ay + ((c - ax) / (bx - ax)) * (by - ay);
+    }
+  }
+  return BANK_POINTS[BANK_POINTS.length - 1][1];
+}
 
-const blendPetalColor = (idx: number, nightMix: number) => {
-  const a = WARM_PETALS[idx];
-  const b = MOON_PETALS[idx];
-  const r = Math.round(a[0] + (b[0] - a[0]) * nightMix);
-  const g = Math.round(a[1] + (b[1] - a[1]) * nightMix);
-  const bl = Math.round(a[2] + (b[2] - a[2]) * nightMix);
-  return `rgb(${r},${g},${bl})`;
-};
+// Accurate normalized hit regions for the guy's visible body in tree-pov-*.webp
+// so falling heart petals can gently land and rest on his lap, legs, shoes, and arm.
+function isOnGuyBody(u: number, v: number): boolean {
+  // Left forearm, watch & hand resting across left knee
+  if (u >= 0.0 && u <= 0.45 && v >= 0.685 && v <= 0.768) {
+    const centerV = 0.732 - Math.sin(Math.min(1, u / 0.45) * Math.PI) * 0.022;
+    if (Math.abs(v - centerV) <= 0.042) return true;
+  }
+  // Left black pants / thigh / knee
+  if (u >= 0.0 && u <= 0.58 && v >= 0.755 && v <= 1.0) {
+    const topEdge =
+      u < 0.28 ? 0.762 : 0.762 + ((u - 0.28) / 0.3) * 0.165;
+    if (v >= topEdge) return true;
+  }
+  // White right shoe peeking out
+  if (u >= 0.635 && u <= 0.765 && v >= 0.812 && v <= 0.905) return true;
+  // Right black pants / thigh / knee
+  if (u >= 0.65 && u <= 1.0 && v >= 0.825 && v <= 1.0) {
+    const topEdge =
+      u < 0.85 ? 0.828 + (0.85 - u) * 0.24 : 0.828 + (u - 0.85) * 0.18;
+    if (v >= topEdge) return true;
+  }
+  return false;
+}
+
+function getCoverTransform(w: number, h: number) {
+  const scale = Math.max(w / SCENE_W, h / SCENE_H);
+  const drawW = SCENE_W * scale;
+  const drawH = SCENE_H * scale;
+  return {
+    ox: (w - drawW) * 0.5,
+    oy: h - drawH, // matches CSS object-bottom
+    drawW,
+    drawH,
+  };
+}
 
 interface FreePetal {
   x: number; // 0..1 viewport fraction
@@ -42,9 +89,28 @@ interface FreePetal {
   spin: number;
   phase: number;
   size: number;
-  colorIdx: number;
+  styleIdx: number;
+  texture: PetalTexture;
+  shadeShift: number;
   depth: number; // 0 = distant soft, 1 = close larger
   alpha: number;
+  // Landing destination when this petal settles (only a gentle portion settle so air stays lively)
+  willLand: boolean;
+  landU: number;
+  landV: number;
+  landSurface: 'ground' | 'guy';
+}
+
+export interface RestingPetal {
+  u: number; // normalized scene image X (0..1)
+  v: number; // normalized scene image Y (0..1)
+  angle: number;
+  flat: number;
+  size: number;
+  styleIdx: number;
+  texture: PetalTexture;
+  shadeShift: number;
+  surface: 'ground' | 'guy';
 }
 
 interface Star {
@@ -54,55 +120,208 @@ interface Star {
   twinkleSpeed: number;
   phase: number;
   baseAlpha: number;
+  tint: string;
 }
+
+interface GoldenMote {
+  x: number; // 0..1
+  y: number; // 0..1
+  vy: number;
+  vx: number;
+  r: number;
+  phase: number;
+  alpha: number;
+}
+
+interface MistRibbon {
+  y: number; // 0..1
+  h: number;
+  speed: number;
+  phase: number;
+  alpha: number;
+  dir: number;
+}
+
+const MAX_RESTING_GROUND = 175;
+const MAX_RESTING_GUY = 68;
 
 function makePetal(spawnTopOrLeft = false, surge = 0): FreePetal {
   const depth = Math.pow(Math.random(), 0.85);
   const fromBranch = surge > 0.25 ? Math.random() < 0.72 : Math.random() < 0.45;
+  const variant = pickPetalVariant();
+
+  // ~48% of petals gently settle on the grass or guy's lap/body
+  const willLand = Math.random() < 0.48;
+  const landU = 0.04 + Math.random() * 0.92;
+  const minBank = bankYAt(landU) + 0.015;
+  const landV = minBank + Math.pow(Math.random(), 0.82) * (0.985 - minBank);
+  const landSurface: 'ground' | 'guy' = isOnGuyBody(landU, landV) ? 'guy' : 'ground';
+
   return {
     x: spawnTopOrLeft
       ? fromBranch
-        ? -0.04 + Math.random() * 0.52
-        : Math.random() * 1.05
+        ? -0.05 + Math.random() * 0.56
+        : Math.random() * 1.06
       : Math.random(),
     y: spawnTopOrLeft
       ? fromBranch
-        ? -0.05 + Math.random() * 0.36
+        ? -0.06 + Math.random() * 0.34
         : -0.08 - Math.random() * 0.14
       : Math.random(),
-    vx: 0.022 + depth * 0.045 + Math.random() * 0.022,
-    vy: 0.042 + depth * 0.048 + Math.random() * 0.025,
+    vx: 0.02 + depth * 0.042 + Math.random() * 0.02,
+    vy: 0.04 + depth * 0.046 + Math.random() * 0.024,
     swirl: 0.008 + Math.random() * 0.022,
-    spin: (Math.random() < 0.5 ? -1 : 1) * (0.7 + Math.random() * 1.6),
+    spin: (Math.random() < 0.5 ? -1 : 1) * (0.65 + Math.random() * 1.55),
     phase: Math.random() * Math.PI * 2,
-    size: 3.4 + depth * 4.8,
-    colorIdx: Math.floor(Math.random() * WARM_PETALS.length),
+    size: 3.8 + depth * 5.0,
+    styleIdx: variant.styleIdx,
+    texture: variant.texture,
+    shadeShift: variant.shadeShift,
     depth,
-    alpha: 0.48 + depth * 0.44,
+    alpha: 0.54 + depth * 0.42,
+    willLand,
+    landU,
+    landV,
+    landSurface,
   };
 }
 
 function makeStars(count: number): Star[] {
+  const tints = ['#f6f9ff', '#e8efff', '#fff6ec', '#dce8ff'];
   return Array.from({ length: count }, () => ({
     x: Math.random(),
-    y: Math.random() * 0.42, // upper sky only
-    r: 0.6 + Math.random() * 1.35,
-    twinkleSpeed: 0.7 + Math.random() * 1.8,
+    y: Math.random() * 0.44, // upper sky only
+    r: 0.55 + Math.random() * 1.45,
+    twinkleSpeed: 0.55 + Math.random() * 1.75,
     phase: Math.random() * Math.PI * 2,
-    baseAlpha: 0.28 + Math.random() * 0.62,
+    baseAlpha: 0.24 + Math.random() * 0.72,
+    tint: tints[Math.floor(Math.random() * tints.length)],
   }));
 }
 
-// Same delicate notched sakura petal shape used in the entry scene
-function drawPetal(ctx: CanvasRenderingContext2D, s: number, color: string) {
-  ctx.fillStyle = color;
+function makeGoldenMotes(count: number): GoldenMote[] {
+  return Array.from({ length: count }, () => ({
+    x: 0.18 + Math.random() * 0.8,
+    y: 0.12 + Math.random() * 0.65,
+    vy: -0.014 - Math.random() * 0.026,
+    vx: -0.008 + Math.random() * 0.016,
+    r: 1.0 + Math.random() * 3.2,
+    phase: Math.random() * Math.PI * 2,
+    alpha: 0.26 + Math.random() * 0.56,
+  }));
+}
+
+function makeMistRibbons(): MistRibbon[] {
+  return [
+    { y: 0.34, h: 0.18, speed: 0.025, phase: 0.2, alpha: 0.26, dir: -1 },
+    { y: 0.46, h: 0.22, speed: 0.032, phase: 1.8, alpha: 0.3, dir: 1 },
+    { y: 0.57, h: 0.18, speed: 0.02, phase: 3.1, alpha: 0.22, dir: -1 },
+  ];
+}
+
+// Painterly offscreen cratered full moon sprite so the moon stays crisp and
+// organic at any DPR — never looking like a flat circle being dragged.
+function buildMoonSprite(size = 256): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+  const cx = size / 2;
+  const cy = size / 2;
+  const r = size * 0.36;
+
+  // Soft outer pearl bloom around the lunar limb
+  const outer = ctx.createRadialGradient(cx, cy, r * 0.85, cx, cy, size * 0.5);
+  outer.addColorStop(0, 'rgba(232, 240, 255, 0.58)');
+  outer.addColorStop(0.45, 'rgba(182, 204, 248, 0.22)');
+  outer.addColorStop(1, 'rgba(140, 170, 232, 0)');
+  ctx.fillStyle = outer;
+  ctx.fillRect(0, 0, size, size);
+
+  ctx.save();
   ctx.beginPath();
-  ctx.moveTo(0, s * 1.2);
-  ctx.bezierCurveTo(-s * 0.78, s * 0.48, -s * 0.82, -s * 0.68, -s * 0.2, -s);
-  ctx.lineTo(0, -s * 0.8);
-  ctx.lineTo(s * 0.2, -s);
-  ctx.bezierCurveTo(s * 0.68, -s * 0.58, s * 0.54, s * 0.52, 0, s * 1.2);
-  ctx.fill();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.clip();
+
+  // Base luminous ivory-silver moon face with subtle limb darkening
+  const face = ctx.createRadialGradient(
+    cx - r * 0.24,
+    cy - r * 0.22,
+    r * 0.08,
+    cx,
+    cy,
+    r * 1.04,
+  );
+  face.addColorStop(0, '#fdfeff');
+  face.addColorStop(0.48, '#edf3ff');
+  face.addColorStop(0.84, '#cddbf5');
+  face.addColorStop(1, '#9fb5de');
+  ctx.fillStyle = face;
+  ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+
+  // Soft painterly lunar maria shading (gives depth and character)
+  const maria: Array<[number, number, number, number, number, number]> = [
+    [-0.28, -0.18, 0.34, 0.24, -0.35, 0.14],
+    [0.14, -0.22, 0.28, 0.22, 0.4, 0.12],
+    [-0.08, 0.18, 0.32, 0.21, 0.12, 0.11],
+    [0.32, 0.14, 0.2, 0.17, -0.2, 0.13],
+    [-0.42, 0.22, 0.18, 0.14, 0.25, 0.1],
+    [0.02, -0.02, 0.16, 0.12, -0.1, 0.09],
+    [-0.18, -0.44, 0.15, 0.1, 0.3, 0.08],
+  ];
+  for (const [mx, my, rx, ry, rot, a] of maria) {
+    ctx.save();
+    ctx.translate(cx + mx * r, cy + my * r);
+    ctx.rotate(rot);
+    const mg = ctx.createRadialGradient(0, 0, rx * r * 0.1, 0, 0, rx * r);
+    mg.addColorStop(0, `rgba(116, 138, 178, ${a})`);
+    mg.addColorStop(1, 'rgba(116, 138, 178, 0)');
+    ctx.fillStyle = mg;
+    ctx.scale(1, ry / rx);
+    ctx.beginPath();
+    ctx.arc(0, 0, rx * r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Subtle smaller craters for close-up organic texture
+  const craters: Array<[number, number, number, number]> = [
+    [-0.18, 0.38, 0.07, 0.13],
+    [0.24, -0.04, 0.055, 0.11],
+    [-0.36, -0.02, 0.048, 0.1],
+    [0.06, -0.34, 0.04, 0.09],
+    [0.38, 0.32, 0.05, 0.1],
+    [-0.04, 0.06, 0.036, 0.08],
+  ];
+  for (const [ox, oy, cr, ca] of craters) {
+    ctx.fillStyle = `rgba(126, 146, 184, ${ca})`;
+    ctx.beginPath();
+    ctx.arc(cx + ox * r, cy + oy * r, cr * r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = `rgba(255, 255, 255, ${ca * 1.4})`;
+    ctx.lineWidth = Math.max(0.8, size * 0.004);
+    ctx.beginPath();
+    ctx.arc(cx + ox * r - 1, cy + oy * r - 1, cr * r, 0.9, 3.6);
+    ctx.stroke();
+  }
+
+  // Gentle top-left luminous crescent kiss
+  const rim = ctx.createRadialGradient(
+    cx - r * 0.3,
+    cy - r * 0.3,
+    r * 0.65,
+    cx,
+    cy,
+    r,
+  );
+  rim.addColorStop(0, 'rgba(255, 255, 255, 0)');
+  rim.addColorStop(0.85, 'rgba(255, 255, 255, 0.12)');
+  rim.addColorStop(1, 'rgba(255, 255, 255, 0.32)');
+  ctx.fillStyle = rim;
+  ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+
+  ctx.restore();
+  return c;
 }
 
 export default function TreeSitView({
@@ -124,11 +343,12 @@ export default function TreeSitView({
   const [visible, setVisible] = useState(false);
   const [queueToastVisible, setQueueToastVisible] = useState(false);
 
+  const sceneStackRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sunsetRef = useRef<HTMLImageElement>(null);
   const duskRef = useRef<HTMLImageElement>(null);
-  const moonRef = useRef<HTMLImageElement>(null);
   const fogRef = useRef<HTMLImageElement>(null);
+  const nightWashRef = useRef<HTMLDivElement>(null);
   const bloomRef = useRef<HTMLDivElement>(null);
   const moonHaloRef = useRef<HTMLDivElement>(null);
 
@@ -151,13 +371,15 @@ export default function TreeSitView({
     return () => window.clearTimeout(id);
   }, [open]);
 
-  // Preload all pixel-aligned POV stages so zero flicker ever occurs across transitions
+  // Preload all pixel-aligned POV layers and the moon forest occlusion mask
   useEffect(() => {
     if (!open) return;
-    [treePovFog, treePovClear, treePovSunset, treePovDusk, treePovMoon].forEach((src) => {
-      const img = new Image();
-      img.src = src;
-    });
+    [treePovFog, treePovClear, treePovSunset, treePovDusk, treePovMoonMask].forEach(
+      (src) => {
+        const img = new Image();
+        img.src = src;
+      },
+    );
   }, [open]);
 
   // Soft notification toast when Aaj Din Chadheya ends and auto-advances to Bade Achhe Lagte Hain
@@ -171,29 +393,105 @@ export default function TreeSitView({
     return () => window.clearTimeout(id);
   }, [storyPhase]);
 
-  // Single 60fps loop driving ALL layers (fog, post-sunset, deep dusk, moonrise,
-  // ascending moonlight halo, twinkling stars, and color-shifting petals).
+  // Single 60fps loop driving ALL layers:
+  // - Dynamic exposure/contrast/saturation grading synced to fog reveal & moonrise
+  // - Heavenly "Aaj Din Chadheya" sunbeams, parting mist ribbons & golden bokeh motes
+  // - Forest-occluded slow upper-left moonrise + rippling river moonlight shimmer
+  // - Twinkling stars & heart-shaped textured petals that rest on BOTH ground & guy
   useEffect(() => {
     if (!mounted) return;
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
 
+    const moonSprite = buildMoonSprite(256);
+    const moonMaskImg = new Image();
+    let moonMaskReady = false;
+    moonMaskImg.onload = () => {
+      moonMaskReady = true;
+    };
+    moonMaskImg.src = treePovMoonMask;
+
+    // Dedicated offscreen canvases:
+    // 1. moonLayer: composited with forest/blossom destination-out mask
+    // 2. pileCanvas: resting heart petals on grassy bank + guy's visible body/lap
+    const moonLayer = document.createElement('canvas');
+    const moonCtx = moonLayer.getContext('2d')!;
+    const pileCanvas = document.createElement('canvas');
+    const pileCtx = pileCanvas.getContext('2d')!;
+
     let w = 0;
     let h = 0;
+    let dpr = 1;
+    let lastPileNightMix = -1;
+
+    const resting: RestingPetal[] = [];
+
+    const drawSingleResting = (r: RestingPetal, nightMix: number) => {
+      const { ox, oy, drawW, drawH } = getCoverTransform(w, h);
+      const px = ox + r.u * drawW;
+      const py = oy + r.v * drawH;
+      pileCtx.save();
+      pileCtx.translate(px, py);
+      pileCtx.scale(1, r.flat); // lying gently flat in perspective
+      pileCtx.rotate(r.angle);
+      drawHeartPetal(
+        pileCtx,
+        r.size,
+        r.styleIdx,
+        r.texture,
+        nightMix,
+        r.shadeShift,
+        true,
+      );
+      pileCtx.restore();
+    };
+
+    const repaintPile = (nightMix: number) => {
+      pileCtx.clearRect(0, 0, w, h);
+      for (let i = 0; i < resting.length; i++) {
+        drawSingleResting(resting[i], nightMix);
+      }
+      lastPileNightMix = nightMix;
+    };
+
     const resize = () => {
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      dpr = Math.min(2, window.devicePixelRatio || 1);
       w = canvas.clientWidth || window.innerWidth;
       h = canvas.clientHeight || window.innerHeight;
-      canvas.width = Math.floor(w * dpr);
-      canvas.height = Math.floor(h * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      for (const c of [canvas, moonLayer, pileCanvas]) {
+        c.width = Math.max(1, Math.floor(w * dpr));
+        c.height = Math.max(1, Math.floor(h * dpr));
+        c.getContext('2d')!.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      repaintPile(Math.max(0, lastPileNightMix));
     };
     resize();
     window.addEventListener('resize', resize);
 
     const petals: FreePetal[] = Array.from({ length: 34 }, () => makePetal(false, 0));
-    const stars: Star[] = makeStars(58);
+    const stars: Star[] = makeStars(74);
+    const motes: GoldenMote[] = makeGoldenMotes(42);
+    const mistRibbons: MistRibbon[] = makeMistRibbons();
+
+    // Smoothly damped state so transitions never snap or flicker on phase shifts
+    let smFog = fogClearedRef.current || storyPhaseRef.current === 'done' ? 0 : 1;
+    let smSunset = storyPhaseRef.current === 'playing_next' || storyPhaseRef.current === 'done' ? 1 : 0;
+    let smDusk = storyPhaseRef.current === 'done' ? 1 : 0;
+    let smMoonVis = storyPhaseRef.current === 'done' ? 1 : 0;
+    let smMoonExp = storyPhaseRef.current === 'done' ? 1 : 0;
+    let smMoonU = storyPhaseRef.current === 'done' ? 0.214 : 0.082;
+    let smMoonV = storyPhaseRef.current === 'done' ? 0.268 : 0.348;
+    let smRiverMoon = storyPhaseRef.current === 'done' ? 0.88 : 0;
+    let smNightMix = storyPhaseRef.current === 'done' ? 1 : 0;
+    let smExposure = storyPhaseRef.current === 'done' ? 0.86 : 1;
+    let smContrast = storyPhaseRef.current === 'done' ? 1.08 : 1;
+    let smSat = storyPhaseRef.current === 'done' ? 0.92 : 1;
+    let smStars = storyPhaseRef.current === 'done' ? 0.96 : 0;
+    let smSunRays = 0;
+    let smMotes = 0;
+    let smBloom = 0;
+
     let raf = 0;
     let last = performance.now();
     let lastPhase: StoryPhase = storyPhaseRef.current;
@@ -223,7 +521,6 @@ export default function TreeSitView({
           lastReportedAt = now;
           smoothSongTime = rawTime;
         } else if (rawTime > 0) {
-          // Interpolate smoothly between 10Hz updates (capped at 0.25s to avoid drifting if stalled)
           const sinceUpdate = Math.min(0.25, (now - lastReportedAt) / 1000);
           smoothSongTime = Math.max(smoothSongTime, rawTime + sinceUpdate);
         } else {
@@ -232,42 +529,92 @@ export default function TreeSitView({
         songTime = smoothSongTime;
       }
 
-      const curve = getStoryAtmosphereCurve(
+      const target = getStoryAtmosphereCurve(
         phase,
         songTime,
         fogClearedRef.current || phase === 'done',
       );
 
-      // Update stacked pixel-aligned scene layers directly for silky 60fps dissolves
+      // Gentle exponential damping factor for ultra-silky 60fps transitions
+      const k = 1 - Math.exp(-dt * 2.8);
+      const kSlow = 1 - Math.exp(-dt * 1.4);
+      smFog += (target.fogOpacity - smFog) * k;
+      smSunset += (target.sunsetOpacity - smSunset) * kSlow;
+      smDusk += (target.duskOpacity - smDusk) * kSlow;
+      smMoonVis += (target.moonVisible - smMoonVis) * kSlow;
+      smMoonExp += (target.moonExposure - smMoonExp) * kSlow;
+      smMoonU += (target.moonU - smMoonU) * kSlow;
+      smMoonV += (target.moonV - smMoonV) * kSlow;
+      smRiverMoon += (target.riverMoon - smRiverMoon) * kSlow;
+      smNightMix += (target.nightMix - smNightMix) * kSlow;
+      smExposure += (target.exposure - smExposure) * kSlow;
+      smContrast += (target.contrast - smContrast) * kSlow;
+      smSat += (target.saturation - smSat) * kSlow;
+      smStars += (target.starsOpacity - smStars) * kSlow;
+      smSunRays += (target.sunRays - smSunRays) * k;
+      smMotes += (target.goldenMotes - smMotes) * k;
+      smBloom += (target.bloom - smBloom) * k;
+
+      const { ox, oy, drawW, drawH } = getCoverTransform(w, h);
+      const moonPxX = ox + smMoonU * drawW;
+      const moonPxY = oy + smMoonV * drawH;
+      const moonR = drawW * MOON_RADIUS_FRAC;
+      const sunPxX = ox + SUN_U * drawW;
+      const sunPxY = oy + SUN_V * drawH;
+
+      // Dynamic environment exposure, contrast & saturation adjustment
+      if (sceneStackRef.current) {
+        sceneStackRef.current.style.filter = `brightness(${smExposure.toFixed(4)}) contrast(${smContrast.toFixed(4)}) saturate(${smSat.toFixed(4)})`;
+      }
       if (sunsetRef.current) {
-        sunsetRef.current.style.opacity = curve.sunsetOpacity.toFixed(4);
+        sunsetRef.current.style.opacity = smSunset.toFixed(4);
       }
       if (duskRef.current) {
-        duskRef.current.style.opacity = curve.duskOpacity.toFixed(4);
-      }
-      if (moonRef.current) {
-        moonRef.current.style.opacity = curve.moonOpacity.toFixed(4);
+        duskRef.current.style.opacity = smDusk.toFixed(4);
       }
       if (fogRef.current) {
-        fogRef.current.style.opacity = curve.fogOpacity.toFixed(4);
+        fogRef.current.style.opacity = smFog.toFixed(4);
+        const driftX = target.fogDrift * 2.2;
+        const driftY = target.fogDrift * -1.4;
+        fogRef.current.style.transform = `translate3d(${driftX.toFixed(2)}%, ${driftY.toFixed(2)}%, 0) scale(${target.fogScale.toFixed(4)})`;
+      }
+      // Velvet night sky wash deepens seamlessly with dusk + emerging moonlight
+      if (nightWashRef.current) {
+        const washOp = Math.min(0.58, smDusk * 0.28 + smMoonExp * 0.26);
+        nightWashRef.current.style.opacity = washOp.toFixed(4);
       }
       if (bloomRef.current) {
-        bloomRef.current.style.opacity = (curve.bloom * 0.42).toFixed(4);
+        bloomRef.current.style.opacity = (smBloom * 0.52).toFixed(4);
       }
       if (moonHaloRef.current) {
-        moonHaloRef.current.style.opacity = curve.moonGlow.toFixed(4);
-        moonHaloRef.current.style.background = `radial-gradient(circle at 76% ${(curve.moonGlowY * 100).toFixed(2)}%, rgba(226, 236, 255, 0.92) 0%, rgba(164, 192, 245, 0.42) 28%, rgba(105, 136, 204, 0) 68%)`;
+        const haloBreath = 0.92 + 0.08 * Math.sin(t * 0.65);
+        const haloOp = (smMoonVis * target.moonGlow * haloBreath * 0.72).toFixed(4);
+        const hx = ((moonPxX / w) * 100).toFixed(2);
+        const hy = ((moonPxY / h) * 100).toFixed(2);
+        moonHaloRef.current.style.opacity = haloOp;
+        moonHaloRef.current.style.background = `radial-gradient(circle at ${hx}% ${hy}%, rgba(226, 238, 255, 0.78) 0%, rgba(162, 194, 248, 0.34) 22%, rgba(98, 134, 206, 0.1) 46%, rgba(64, 92, 160, 0) 70%)`;
       }
 
       ctx.clearRect(0, 0, w, h);
 
-      // Delicate twinkling stars fade in gently through late dusk & moonlight
-      if (curve.starsOpacity > 0.01) {
+      // 1. Delicate twinkling stars + whisper-soft milky-way band in upper twilight sky
+      if (smStars > 0.01) {
+        if (smMoonExp > 0.05) {
+          ctx.save();
+          const mwAlpha = smMoonExp * 0.13;
+          const mwGrad = ctx.createLinearGradient(ox + drawW * 0.15, oy + drawH * 0.02, ox + drawW * 0.85, oy + drawH * 0.32);
+          mwGrad.addColorStop(0, 'rgba(196, 212, 255, 0)');
+          mwGrad.addColorStop(0.5, `rgba(216, 226, 255, ${mwAlpha.toFixed(4)})`);
+          mwGrad.addColorStop(1, 'rgba(196, 212, 255, 0)');
+          ctx.fillStyle = mwGrad;
+          ctx.fillRect(0, 0, w, h * 0.44);
+          ctx.restore();
+        }
         for (let i = 0; i < stars.length; i++) {
           const s = stars[i];
-          const twinkle = 0.55 + 0.45 * Math.sin(t * s.twinkleSpeed + s.phase);
-          ctx.globalAlpha = curve.starsOpacity * s.baseAlpha * twinkle;
-          ctx.fillStyle = '#f2f6ff';
+          const twinkle = 0.52 + 0.48 * Math.sin(t * s.twinkleSpeed + s.phase);
+          ctx.globalAlpha = smStars * s.baseAlpha * twinkle;
+          ctx.fillStyle = s.tint;
           ctx.beginPath();
           ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
           ctx.fill();
@@ -275,37 +622,260 @@ export default function TreeSitView({
         ctx.globalAlpha = 1;
       }
 
-      // Gently spawn more petals during the vocal surge (all stay free in the air)
-      while (petals.length < curve.targetPetals) {
-        petals.push(makePetal(true, curve.surge));
+      // 2. Slow, painterly, forest-occluded moon crawling gently from upper-left
+      if (smMoonVis > 0.008) {
+        moonCtx.clearRect(0, 0, w, h);
+        const spriteSize = moonR * 2.75;
+        moonCtx.save();
+        moonCtx.globalAlpha = Math.min(1, smMoonVis);
+        // Subtle organic vertical breathing drift (never looks like a dragged circle)
+        const breathY = Math.sin(t * 0.28) * 1.4;
+        moonCtx.drawImage(
+          moonSprite,
+          moonPxX - spriteSize / 2,
+          moonPxY + breathY - spriteSize / 2,
+          spriteSize,
+          spriteSize,
+        );
+        // Cut out real painted forest trees, twigs, cherry blossoms & floating petals
+        if (moonMaskReady) {
+          moonCtx.globalCompositeOperation = 'destination-out';
+          moonCtx.globalAlpha = 1;
+          moonCtx.drawImage(
+            moonMaskImg,
+            ox,
+            oy,
+            drawW,
+            drawH * 0.48,
+          );
+        }
+        moonCtx.restore();
+        ctx.drawImage(moonLayer, 0, 0, w, h);
+      }
+
+      // 3. Dynamic animated silver moonlight reflection shimmering on the river
+      // Aligned directly underneath the crawling moon's ACTUAL horizontal position!
+      if (smRiverMoon > 0.01) {
+        const waterTop = oy + drawH * 0.482;
+        const waterBot = oy + drawH * 0.695;
+        const waterH = waterBot - waterTop;
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        for (let i = 0; i < 18; i++) {
+          const frac = i / 17;
+          const ry = waterTop + frac * waterH;
+          const spread = (moonR * (0.45 + frac * 1.35));
+          const wave = Math.sin(t * (1.1 + (i % 4) * 0.22) + i * 1.3) * (6 + frac * 10);
+          const rx = moonPxX + wave;
+          const shimmer = 0.55 + 0.45 * Math.sin(t * 1.65 + i * 2.1);
+          const bandAlpha = smRiverMoon * (0.06 + (1 - Math.abs(frac - 0.35)) * 0.14) * shimmer;
+          const g = ctx.createLinearGradient(rx - spread, ry, rx + spread, ry);
+          g.addColorStop(0, 'rgba(182, 206, 250, 0)');
+          g.addColorStop(0.5, `rgba(228, 238, 255, ${bandAlpha.toFixed(4)})`);
+          g.addColorStop(1, 'rgba(182, 206, 250, 0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(rx - spread, ry, spread * 2, 2.2 + frac * 4.5);
+        }
+        ctx.restore();
+      }
+
+      // 4. Heavenly "Aaj Din Chadheya" parting mist ribbons & volumetric sunbeams
+      if (smFog > 0.03 && smSunRays > 0.01) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        for (let i = 0; i < mistRibbons.length; i++) {
+          const m = mistRibbons[i];
+          const my = m.y * h + Math.sin(t * 0.35 + m.phase) * 8;
+          const drift = m.dir * target.fogDrift * w * 0.18;
+          const op = m.alpha * smFog * (0.4 + smSunRays * 0.6);
+          const mg = ctx.createLinearGradient(0, my, 0, my + m.h * h);
+          mg.addColorStop(0, 'rgba(255, 226, 206, 0)');
+          mg.addColorStop(0.5, `rgba(255, 232, 218, ${op.toFixed(4)})`);
+          mg.addColorStop(1, 'rgba(255, 216, 212, 0)');
+          ctx.fillStyle = mg;
+          ctx.fillRect(drift - w * 0.1, my, w * 1.2, m.h * h);
+        }
+        ctx.restore();
+      }
+
+      if (smSunRays > 0.01) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        const rayCount = 9;
+        const maxLen = Math.hypot(w, h) * 0.92;
+        for (let i = 0; i < rayCount; i++) {
+          const spreadAngle = -2.72 + (i / (rayCount - 1)) * 1.95;
+          const sway = Math.sin(t * 0.24 + i * 0.9) * 0.035;
+          const angle = spreadAngle + sway;
+          const width = 0.038 + (i % 3) * 0.024;
+          const pulse = 0.68 + 0.32 * Math.sin(t * 0.72 + i * 1.4);
+          const alpha = smSunRays * pulse * (0.08 + (i % 2) * 0.055);
+          const grad = ctx.createRadialGradient(
+            sunPxX,
+            sunPxY,
+            8,
+            sunPxX,
+            sunPxY,
+            maxLen * 0.78,
+          );
+          grad.addColorStop(0, `rgba(255, 240, 206, ${(alpha * 1.55).toFixed(4)})`);
+          grad.addColorStop(0.35, `rgba(255, 210, 178, ${(alpha * 0.92).toFixed(4)})`);
+          grad.addColorStop(1, 'rgba(255, 190, 168, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(sunPxX, sunPxY);
+          ctx.lineTo(
+            sunPxX + Math.cos(angle - width) * maxLen,
+            sunPxY + Math.sin(angle - width) * maxLen,
+          );
+          ctx.lineTo(
+            sunPxX + Math.cos(angle + width) * maxLen,
+            sunPxY + Math.sin(angle + width) * maxLen,
+          );
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // 5. Shimmering golden dust motes & sunlit bokeh orbs during the reveal
+      if (smMotes > 0.01) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        for (let i = 0; i < motes.length; i++) {
+          const mt = motes[i];
+          mt.y += mt.vy * dt;
+          mt.x += (mt.vx + Math.sin(t * 0.55 + mt.phase) * 0.006) * dt;
+          if (mt.y < 0.05) {
+            mt.y = 0.78;
+            mt.x = 0.14 + Math.random() * 0.82;
+          }
+          const twinkle = 0.55 + 0.45 * Math.sin(t * 2.1 + mt.phase);
+          const alpha = smMotes * mt.alpha * twinkle;
+          const mx = mt.x * w;
+          const my = mt.y * h;
+          const mg = ctx.createRadialGradient(mx, my, 0, mx, my, mt.r * 2.6);
+          mg.addColorStop(0, `rgba(255, 248, 224, ${alpha.toFixed(4)})`);
+          mg.addColorStop(0.5, `rgba(255, 214, 162, ${(alpha * 0.45).toFixed(4)})`);
+          mg.addColorStop(1, 'rgba(255, 200, 150, 0)');
+          ctx.fillStyle = mg;
+          ctx.beginPath();
+          ctx.arc(mx, my, mt.r * 2.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // 6. Resting heart-shaped petals on grassy bank AND guy's lap/legs/arm/shoes
+      // Re-tint the resting canvas only when nightMix shifts enough to notice
+      if (Math.abs(smNightMix - lastPileNightMix) > 0.018 && resting.length > 0) {
+        repaintPile(smNightMix);
+      }
+      if (resting.length > 0) {
+        ctx.drawImage(pileCanvas, 0, 0, w, h);
+      }
+
+      // 7. Free-falling heart-shaped, shade-varied, textured blossom petals
+      while (petals.length < target.targetPetals) {
+        petals.push(makePetal(true, target.surge));
       }
 
       for (let i = petals.length - 1; i >= 0; i--) {
         const p = petals[i];
-        const breezeBoost = curve.surge * (0.06 + p.depth * 0.08);
-        p.x += (p.vx * curve.speedScale + breezeBoost + Math.sin(t * 0.55 + p.phase) * 0.008) * dt;
-        p.y += p.vy * curve.speedScale * dt;
-
-        // Recycle petals that float past the screen edge (or trim excess after surge settles)
-        if (p.y > 1.08 || p.x > 1.12 || p.x < -0.12) {
-          if (petals.length > curve.targetPetals) {
-            petals.splice(i, 1);
-            continue;
-          }
-          petals[i] = makePetal(true, curve.surge);
-          continue;
-        }
+        const breezeBoost = target.surge * (0.055 + p.depth * 0.075);
+        p.x +=
+          (p.vx * target.speedScale +
+            breezeBoost +
+            Math.sin(t * 0.55 + p.phase) * 0.008) *
+          dt;
+        p.y += p.vy * target.speedScale * dt;
 
         const turn = t * p.spin + p.phase;
         const px = (p.x + Math.cos(turn) * p.swirl) * w;
         const py = (p.y + Math.sin(turn) * p.swirl * 0.55) * h;
 
+        // Check if this petal gently lands on the grassy ground or the guy's lap/body
+        if (p.willLand) {
+          const sceneU = (px - ox) / drawW;
+          const sceneV = (py - oy) / drawH;
+          if (sceneU >= 0.01 && sceneU <= 0.99 && sceneV >= p.landV) {
+            const surface: 'ground' | 'guy' = isOnGuyBody(sceneU, sceneV)
+              ? 'guy'
+              : 'ground';
+            const rp: RestingPetal = {
+              u: sceneU,
+              v: sceneV,
+              angle: Math.random() * Math.PI * 2,
+              flat: surface === 'guy' ? 0.52 + Math.random() * 0.28 : 0.36 + Math.random() * 0.32,
+              size: p.size * (0.78 + Math.random() * 0.22),
+              styleIdx: p.styleIdx,
+              texture: p.texture,
+              shadeShift: p.shadeShift,
+              surface,
+            };
+            resting.push(rp);
+
+            // Keep ground and guy counts cleanly bounded independently
+            let needRepaint = false;
+            let groundCount = 0;
+            let guyCount = 0;
+            for (let j = 0; j < resting.length; j++) {
+              if (resting[j].surface === 'guy') guyCount++;
+              else groundCount++;
+            }
+            if (guyCount > MAX_RESTING_GUY) {
+              const idx = resting.findIndex((item) => item.surface === 'guy');
+              if (idx >= 0) {
+                resting.splice(idx, 1);
+                needRepaint = true;
+              }
+            }
+            if (groundCount > MAX_RESTING_GROUND) {
+              const idx = resting.findIndex((item) => item.surface === 'ground');
+              if (idx >= 0) {
+                resting.splice(idx, 1);
+                needRepaint = true;
+              }
+            }
+            if (needRepaint) {
+              repaintPile(smNightMix);
+            } else {
+              drawSingleResting(rp, smNightMix);
+            }
+
+            if (petals.length > target.targetPetals) {
+              petals.splice(i, 1);
+            } else {
+              petals[i] = makePetal(true, target.surge);
+            }
+            continue;
+          }
+        }
+
+        // Recycle petals that float past the screen edge
+        if (p.y > 1.08 || p.x > 1.12 || p.x < -0.12) {
+          if (petals.length > target.targetPetals) {
+            petals.splice(i, 1);
+            continue;
+          }
+          petals[i] = makePetal(true, target.surge);
+          continue;
+        }
+
         ctx.save();
         ctx.globalAlpha = p.alpha;
         ctx.translate(px, py);
         ctx.rotate(turn * 0.72);
-        ctx.scale(0.32 + Math.abs(Math.cos(turn * 1.25)) * 0.68, 1);
-        drawPetal(ctx, p.size, blendPetalColor(p.colorIdx, curve.nightMix));
+        ctx.scale(0.36 + Math.abs(Math.cos(turn * 1.2)) * 0.64, 1);
+        drawHeartPetal(
+          ctx,
+          p.size,
+          p.styleIdx,
+          p.texture,
+          smNightMix,
+          p.shadeShift,
+          true,
+        );
         ctx.restore();
       }
 
@@ -324,7 +894,7 @@ export default function TreeSitView({
   return (
     <div
       data-shot="tree-sit"
-      className={`fixed inset-0 z-30 overflow-hidden bg-[#171d36] transition-opacity duration-[1400ms] ease-out ${
+      className={`fixed inset-0 z-30 overflow-hidden bg-[#12162b] transition-opacity duration-[1400ms] ease-out ${
         visible ? 'opacity-100' : 'pointer-events-none opacity-0'
       }`}
     >
@@ -339,9 +909,10 @@ export default function TreeSitView({
         }`}
       />
 
-      {/* POV (close look): 5 pixel-aligned layers transitioning from fog -> sunset -> post-sunset -> deep dusk -> moonlit night */}
+      {/* POV (close look): pixel-aligned stages with dynamic exposure/contrast grading */}
       <div
-        className={`absolute inset-0 transition-opacity duration-[900ms] ease-in-out ${
+        ref={sceneStackRef}
+        className={`absolute inset-0 will-change-[filter,opacity] transition-opacity duration-[900ms] ease-in-out ${
           pov ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
       >
@@ -373,28 +944,30 @@ export default function TreeSitView({
           style={{ opacity: storyPhase === 'done' ? 1 : 0 }}
         />
         <img
-          ref={moonRef}
-          src={treePovMoon}
-          data-shot
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-          className="absolute inset-0 h-full w-full select-none object-cover object-bottom will-change-[opacity]"
-          style={{ opacity: storyPhase === 'done' ? 1 : 0 }}
-        />
-        <img
           ref={fogRef}
           src={treePovFog}
           data-shot
           alt=""
           aria-hidden="true"
           draggable={false}
-          className="absolute inset-0 h-full w-full select-none object-cover object-bottom will-change-[opacity]"
+          className="absolute inset-0 h-full w-full select-none object-cover object-bottom will-change-[opacity,transform]"
           style={{ opacity: fogCleared ? 0 : 1 }}
         />
       </div>
 
-      {/* Subtle golden sunset bloom synced to Aaj Din Chadheya's vocal swell */}
+      {/* Velvet indigo twilight wash that deepens seamlessly as the moon emerges */}
+      <div
+        ref={nightWashRef}
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 mix-blend-multiply will-change-[opacity]"
+        style={{
+          opacity: storyPhase === 'done' ? 0.54 : 0,
+          background:
+            'linear-gradient(180deg, rgba(16, 26, 62, 0.92) 0%, rgba(22, 34, 72, 0.72) 48%, rgba(18, 22, 48, 0.56) 100%)',
+        }}
+      />
+
+      {/* Subtle golden heaven-like bloom synced to Aaj Din Chadheya's vocal swell */}
       <div
         ref={bloomRef}
         aria-hidden="true"
@@ -402,11 +975,11 @@ export default function TreeSitView({
         style={{
           opacity: 0,
           background:
-            'radial-gradient(circle at 76% 38%, rgba(255, 224, 178, 0.95) 0%, rgba(255, 180, 162, 0.45) 38%, rgba(255, 180, 162, 0) 72%)',
+            'radial-gradient(circle at 76% 38%, rgba(255, 232, 186, 0.96) 0%, rgba(255, 192, 160, 0.52) 34%, rgba(255, 180, 162, 0) 72%)',
         }}
       />
 
-      {/* Ascending silvery moonlight halo synced to 2:24–2:34 of Bade Achhe Lagte Hain */}
+      {/* Luminous silver atmospheric halo following the slow upper-left moonrise */}
       <div
         ref={moonHaloRef}
         aria-hidden="true"
@@ -414,7 +987,8 @@ export default function TreeSitView({
         style={{ opacity: 0 }}
       />
 
-      {/* Twinkling stars & color-shifting free-floating cherry blossom petals */}
+      {/* Twinkling stars, forest-occluded moonrise, rippling moonlight reflection,
+          heavenly sunbeams, golden motes & resting + falling heart blossom petals */}
       <canvas
         ref={canvasRef}
         data-shot
