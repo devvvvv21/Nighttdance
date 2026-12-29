@@ -343,6 +343,7 @@ export default function MusicPlayer({
         onTimeUpdate={(e) => {
           syncDuration(e.currentTarget);
           if (!draggingSeek.current) setTime(e.currentTarget.currentTime);
+          if (storyPhase === 'playing') onStoryTime?.(e.currentTarget.currentTime);
         }}
         onEnded={ended}
       />

@@ -133,13 +133,36 @@ export default function TreeSitView({
     const petals: FreePetal[] = Array.from({ length: 34 }, () => makePetal(false, 0));
     let raf = 0;
     let last = performance.now();
+    let lastReportedTime = 0;
+    let lastReportedAt = performance.now();
+    let smoothSongTime = 0;
 
     const frame = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const t = now / 1000;
 
-      const songTime = storyPhaseRef.current === 'playing' ? (storyTimeRef.current ?? 0) : 0;
+      let songTime = 0;
+      if (storyPhaseRef.current === 'playing') {
+        const rawTime = storyTimeRef.current ?? 0;
+        if (rawTime !== lastReportedTime) {
+          lastReportedTime = rawTime;
+          lastReportedAt = now;
+          smoothSongTime = rawTime;
+        } else if (rawTime > 0) {
+          // Interpolate smoothly between 10Hz updates (capped at 0.25s to avoid drifting if stalled)
+          const sinceUpdate = Math.min(0.25, (now - lastReportedAt) / 1000);
+          smoothSongTime = Math.max(smoothSongTime, rawTime + sinceUpdate);
+        } else {
+          smoothSongTime = 0;
+        }
+        songTime = smoothSongTime;
+      } else {
+        lastReportedTime = 0;
+        lastReportedAt = now;
+        smoothSongTime = 0;
+      }
+
       const curve = getVocalTransitionCurve(
         songTime,
         fogClearedRef.current || storyPhaseRef.current === 'done',

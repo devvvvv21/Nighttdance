@@ -12,9 +12,9 @@ export type StoryPhase =
 // Index of "Aaj Din Chadheya" in MusicPlayer's SONGS array
 export const AAJ_DIN_CHADHEYA_INDEX = 4;
 
-// Approximate time (seconds) when the instrumental intro ends and the first
-// "Aaj Din Chadheya" vocal line rises in. Adjust slightly if needed.
-export const AAJ_DIN_CHADHEYA_VOCAL_AT = 24;
+// Exact time (seconds) in src/song5.mp3 when the instrumental intro dips (27.3s)
+// and the first "Aaj Din Chadheya" vocal line enters (27.4s).
+export const AAJ_DIN_CHADHEYA_VOCAL_AT = 27.4;
 
 // Length of the vocal rise (surge) and the dreamy slow-motion settle afterwards.
 export const TRANSITION_RISE_SEC = 2.8;
@@ -70,8 +70,9 @@ export function getVocalTransitionCurve(songTime: number, alreadyCleared: boolea
     clearProgress = 1;
   }
 
-  // Bell-shaped vocal swell peaking right as the excitement rises (~2.1s in)
-  const risePeak = Math.exp(-Math.pow((dt - 2.1) / 1.9, 2));
+  // Bell-shaped vocal swell peaking right on the 29.3s beat climax (+1.9s after 27.4s)
+  const risePeak = Math.exp(-Math.pow((dt - 1.9) / 1.8, 2));
+  // Golden bloom peaks right on the soaring vocal sustain at 29.8s (+2.4s)
   const bloom = Math.exp(-Math.pow((dt - 2.4) / 3.0, 2));
 
   // Sudden burst of petals during the swell, then slowly settling into a lush drift
@@ -79,14 +80,14 @@ export function getVocalTransitionCurve(songTime: number, alreadyCleared: boolea
   const lingerPetals = dt < total ? Math.round(clamp01(dt / 2.2) * 30 * (1 - 0.35 * clamp01((dt - 6) / 6))) : 18;
   const targetPetals = 34 + burstPetals + lingerPetals;
 
-  // Speed curve: rises quickly with the vocal swell (1.9x), then decelerates into
+  // Speed curve: rises quickly to peak right on the 29.3s beat (1.97x), then decelerates into
   // a suspended, heavenly slow-motion float (~0.48x) before easing back gently.
   let speedScale: number;
-  if (dt < 2.2) {
-    const u = clamp01(dt / 2.2);
+  if (dt < 1.9) {
+    const u = clamp01(dt / 1.9);
     speedScale = 0.92 + Math.sin(u * Math.PI * 0.5) * 1.05;
   } else if (dt < 8.5) {
-    const v = clamp01((dt - 2.2) / 6.3);
+    const v = clamp01((dt - 1.9) / 6.6);
     const slowDown = v * v * (3 - 2 * v);
     speedScale = 1.97 - slowDown * 1.49; // smoothly glides down to ~0.48x
   } else if (dt < total + 6) {
