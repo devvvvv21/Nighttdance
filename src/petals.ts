@@ -1,8 +1,10 @@
 // Shared realistic cherry blossom (sakura) petal renderer backed by a real
 // botanical macro sprite atlas (6 distinct natural shapes & rich pink shades).
 import sakuraPetalsAtlasUrl from './sakura-petals-atlas.webp';
+import softPetalsAtlasUrl from './sakura-petals-soft.webp';
 
 export const PETAL_ATLAS_URL = sakuraPetalsAtlasUrl;
+export const SOFT_PETAL_ATLAS_URL = softPetalsAtlasUrl;
 export const PETAL_ATLAS_COLS = 3;
 export const PETAL_ATLAS_ROWS = 2;
 export const PETAL_SPRITE_COUNT = PETAL_ATLAS_COLS * PETAL_ATLAS_ROWS;
@@ -145,9 +147,27 @@ function getGradedAtlas(nightMix: number, extraDim: number): HTMLCanvasElement |
   return canvas;
 }
 
+// The PIN page's tree is a paler blush, so it has its own set of the same petals.
+let softImg: HTMLImageElement | null = null;
+
+export function ensureSoftPetalAtlas(onReady?: () => void): HTMLImageElement | null {
+  if (!softImg && typeof Image !== 'undefined') {
+    softImg = new Image();
+    softImg.src = softPetalsAtlasUrl;
+  }
+  if (softImg?.complete && softImg.naturalWidth) return softImg;
+  if (onReady) softImg?.addEventListener('load', onReady, { once: true });
+  return null;
+}
+
 // Crisp fallback obovate sakura silhouette (never a heart, never pure white)
-function drawFallbackSakura(ctx: CanvasRenderingContext2D, s: number, spriteIdx: number) {
-  ctx.fillStyle = FALLBACK_COLORS[spriteIdx % FALLBACK_COLORS.length];
+function drawFallbackSakura(
+  ctx: CanvasRenderingContext2D,
+  s: number,
+  spriteIdx: number,
+  color?: string,
+) {
+  ctx.fillStyle = color ?? FALLBACK_COLORS[spriteIdx % FALLBACK_COLORS.length];
   ctx.beginPath();
   ctx.moveTo(0, s * 1.15);
   ctx.bezierCurveTo(-s * 0.48, s * 0.65, -s * 0.66, -s * 0.35, -s * 0.24, -s * 0.96);
@@ -163,17 +183,21 @@ export function drawSakuraPetal(
   size: number,
   variant: PetalVariant,
   nightMix: number,
-  options?: { resting?: boolean },
+  options?: { resting?: boolean; soft?: boolean },
 ) {
-  const ready = ensurePetalAtlas();
+  const ready = !options?.soft && ensurePetalAtlas();
   // Use slightly dimmer atlas for half the petals to create rich layered depth
   const useShaded = variant.shade < 0.89;
-  const atlas = ready ? getGradedAtlas(nightMix, useShaded ? 0.94 : 1.0) : null;
+  const atlas = options?.soft
+    ? ensureSoftPetalAtlas()
+    : ready
+      ? getGradedAtlas(nightMix, useShaded ? 0.94 : 1.0)
+      : null;
 
   if (!atlas) {
     ctx.save();
     ctx.scale(variant.flipX, variant.aspect);
-    drawFallbackSakura(ctx, size, variant.spriteIdx);
+    drawFallbackSakura(ctx, size, variant.spriteIdx, options?.soft ? '#f2bcc1' : undefined);
     ctx.restore();
     return;
   }

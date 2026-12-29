@@ -11,7 +11,7 @@ import { startFlute, stopFlute, warmFlute } from './fluteAudio';
 import { getAssetUrl } from './preloadRegistry';
 import {
   drawSakuraPetal,
-  ensurePetalAtlas,
+  ensureSoftPetalAtlas,
   pickPetalVariant,
   type PetalVariant,
 } from './petals';
@@ -110,7 +110,7 @@ function petalShape(
   variant: PetalVariant,
   resting = false,
 ) {
-  drawSakuraPetal(ctx, s, variant, 0, { resting });
+  drawSakuraPetal(ctx, s, variant, 0, { resting, soft: true });
 }
 
 // Wind drawn as in animated films: a few fine streams flowing together.
@@ -260,7 +260,7 @@ function Blossoms({
       pileCtx.clearRect(0, 0, w, h);
       resting.forEach(paintResting);
     };
-    ensurePetalAtlas(() => {
+    ensureSoftPetalAtlas(() => {
       if (w > 0 && h > 0) repaintPile();
     });
 
