@@ -248,7 +248,7 @@ export default function MusicPlayer({
       syncDuration(a);
       setTime(a.currentTime);
       if (storyPhase === 'playing') onStoryTime?.(a.currentTime);
-    }, 100);
+    }, storyPhase === 'playing' ? 30 : 100);
     return () => window.clearInterval(id);
   }, [playing, seeking, syncDuration, storyPhase, onStoryTime]);
 

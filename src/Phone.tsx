@@ -981,7 +981,7 @@ export default function Phone({
           {sakuraLockedToast && (
             <div className="pointer-events-none fixed bottom-[calc(max(1.5rem,env(safe-area-inset-bottom))+3.5rem)] left-4 z-[60] max-w-[16rem]">
               <p className="rounded-2xl border border-white/70 bg-white/55 px-4 py-2.5 text-xs font-medium leading-relaxed text-[#7a3350] shadow-[0_10px_28px_rgba(120,60,90,0.24)] backdrop-blur-md">
-                Sorry, please let me live in the moment.
+                Pleasee, may I live in the moment?
               </p>
             </div>
           )}

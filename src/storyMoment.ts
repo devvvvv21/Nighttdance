@@ -12,13 +12,14 @@ export type StoryPhase =
 // Index of "Aaj Din Chadheya" in MusicPlayer's SONGS array
 export const AAJ_DIN_CHADHEYA_INDEX = 4;
 
-// Approximate time (seconds) when the instrumental intro ends and the first
-// "Aaj Din Chadheya" vocal line rises in. Adjust slightly if needed.
-export const AAJ_DIN_CHADHEYA_VOCAL_AT = 24;
+// Measured directly from src/song5.mp3 audio envelope:
+// silence/breath at 27.3s -> exact vocal/beat drop at 27.4s ("Aaj..."),
+// cresting through 29.0s-29.9s ("...Din Chadheya"), releasing into 35.0s.
+export const AAJ_DIN_CHADHEYA_VOCAL_AT = 27.35;
 
 // Length of the vocal rise (surge) and the dreamy slow-motion settle afterwards.
-export const TRANSITION_RISE_SEC = 2.8;
-export const TRANSITION_SETTLE_SEC = 11.5;
+export const TRANSITION_RISE_SEC = 2.55;
+export const TRANSITION_SETTLE_SEC = 9.5;
 
 // User must hold the tree-sitting POV (close look) without opening the phone
 export const POV_HOLD_MIN_MS = 22000;
