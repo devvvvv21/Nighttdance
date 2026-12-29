@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { Volume2, X } from 'lucide-react';
 import sakura from './sakura.webp';
 import { createGateAudio, type GateAudio } from './gateAudio';
@@ -6,6 +6,7 @@ import Journey, { TRAVEL } from './Journey';
 import ZoomSlider from './ZoomSlider';
 import BenchView from './BenchView';
 import TreeSitView from './TreeSitView';
+import type { StoryPhase } from './storyMoment';
 import { startFlute, stopFlute, warmFlute } from './fluteAudio';
 import { getAssetUrl } from './preloadRegistry';
 
@@ -400,6 +401,8 @@ export default function PinGate({
   onPauseSakura,
   treePov = false,
   fogCleared = false,
+  storyPhase = 'idle',
+  storyTimeRef,
   onToggleTreePov,
   onTreeSitChange,
 }: {
@@ -413,9 +416,12 @@ export default function PinGate({
   onPauseSakura?: () => void;
   treePov?: boolean;
   fogCleared?: boolean;
+  storyPhase?: StoryPhase;
+  storyTimeRef?: RefObject<number>;
   onToggleTreePov?: () => void;
   onTreeSitChange?: (sitting: boolean) => void;
 }) {
+  const defaultStoryTimeRef = useRef(0);
   const [entry, setEntry] = useState('');
   const [state, setState] = useState<'idle' | 'wrong' | 'open'>('idle');
   const gustRef = useRef(0);
@@ -655,6 +661,8 @@ export default function PinGate({
         open={sittingUnderTree}
         pov={treePov}
         fogCleared={fogCleared}
+        storyPhase={storyPhase}
+        storyTimeRef={storyTimeRef ?? defaultStoryTimeRef}
         onTogglePov={() => onToggleTreePov?.()}
       />
       {opened && !sitting && !sittingUnderTree && (

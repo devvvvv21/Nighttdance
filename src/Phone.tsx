@@ -977,25 +977,43 @@ export default function Phone({
         </div>
       </div>
       {taken && !open && (
-        <button
-          type="button"
-          aria-label="Open phone"
-          onClick={onOpen}
-          className="fixed bottom-[max(1.5rem,env(safe-area-inset-bottom))] left-4 z-[55] flex h-11 w-11 items-center justify-center rounded-full border border-white/60 bg-white/30 text-[#8a3f5c] shadow-lg backdrop-blur-xl active:scale-90"
-        >
-          <Smartphone size={19} strokeWidth={1.6} />
-          {sakuraHasNotif && (
-            <span
-              aria-label="New notification in Sakura"
-              className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border border-white bg-[#ff4d8d] shadow-[0_0_10px_rgba(255,77,141,0.95)] animate-pulse"
-            />
+        <>
+          {sakuraLockedToast && (
+            <div className="pointer-events-none fixed bottom-[calc(max(1.5rem,env(safe-area-inset-bottom))+3.5rem)] left-4 z-[60] max-w-[16rem]">
+              <p className="rounded-2xl border border-white/70 bg-white/55 px-4 py-2.5 text-xs font-medium leading-relaxed text-[#7a3350] shadow-[0_10px_28px_rgba(120,60,90,0.24)] backdrop-blur-md">
+                Sorry, please let me live in the moment.
+              </p>
+            </div>
           )}
-          {!sakuraHasNotif && (jobRunning || jobReady) && (
-            <span className="absolute -right-2 -top-1 rounded-full bg-[#e8799f] px-1.5 text-[10px] font-semibold leading-4 text-white">
-              {jobRunning ? `${job.percent}%` : '✓'}
-            </span>
-          )}
-        </button>
+          <button
+            type="button"
+            aria-label="Open phone"
+            onClick={() => {
+              if (sakuraLocked) {
+                setSakuraLockedToast(true);
+                window.setTimeout(() => setSakuraLockedToast(false), 2600);
+                return;
+              }
+              onOpen();
+            }}
+            className={`fixed bottom-[max(1.5rem,env(safe-area-inset-bottom))] left-4 z-[55] flex h-11 w-11 items-center justify-center rounded-full border border-white/60 bg-white/30 text-[#8a3f5c] shadow-lg backdrop-blur-xl transition active:scale-90 ${
+              sakuraLocked ? 'opacity-70' : ''
+            }`}
+          >
+            <Smartphone size={19} strokeWidth={1.6} />
+            {sakuraHasNotif && (
+              <span
+                aria-label="New notification in Sakura"
+                className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border border-white bg-[#ff4d8d] shadow-[0_0_10px_rgba(255,77,141,0.95)] animate-pulse"
+              />
+            )}
+            {!sakuraHasNotif && (jobRunning || jobReady) && (
+              <span className="absolute -right-2 -top-1 rounded-full bg-[#e8799f] px-1.5 text-[10px] font-semibold leading-4 text-white">
+                {jobRunning ? `${job.percent}%` : '✓'}
+              </span>
+            )}
+          </button>
+        </>
       )}
     </>
   );
