@@ -7,9 +7,10 @@ import treePovSunset from './tree-pov-sunset.webp';
 import treePovDusk from './tree-pov-dusk.webp';
 import treePovMoonMask from './tree-pov-moon-mask.webp';
 import {
-  drawHeartPetal,
+  drawSakuraPetal,
+  ensurePetalAtlas,
   pickPetalVariant,
-  type PetalTexture,
+  type PetalVariant,
 } from './petals';
 import { getStoryAtmosphereCurve, type StoryPhase } from './storyMoment';
 
@@ -89,16 +90,12 @@ interface FreePetal {
   spin: number;
   phase: number;
   size: number;
-  styleIdx: number;
-  texture: PetalTexture;
-  shadeShift: number;
+  variant: PetalVariant;
   depth: number; // 0 = distant soft, 1 = close larger
   alpha: number;
-  // Landing destination when this petal settles (only a gentle portion settle so air stays lively)
+  // Landing destination depth relative to the shoreline at the petal's ACTUAL x
   willLand: boolean;
-  landU: number;
-  landV: number;
-  landSurface: 'ground' | 'guy';
+  landDepth: number;
 }
 
 export interface RestingPetal {
@@ -107,9 +104,7 @@ export interface RestingPetal {
   angle: number;
   flat: number;
   size: number;
-  styleIdx: number;
-  texture: PetalTexture;
-  shadeShift: number;
+  variant: PetalVariant;
   surface: 'ground' | 'guy';
 }
 
@@ -142,47 +137,42 @@ interface MistRibbon {
   dir: number;
 }
 
-const MAX_RESTING_GROUND = 175;
-const MAX_RESTING_GUY = 68;
+const MAX_RESTING_GROUND = 120;
+const MAX_RESTING_GUY = 36;
 
 function makePetal(spawnTopOrLeft = false, surge = 0): FreePetal {
   const depth = Math.pow(Math.random(), 0.85);
-  const fromBranch = surge > 0.25 ? Math.random() < 0.72 : Math.random() < 0.45;
+  const fromBranch = surge > 0.25 ? Math.random() < 0.72 : Math.random() < 0.48;
   const variant = pickPetalVariant();
 
-  // ~48% of petals gently settle on the grass or guy's lap/body
-  const willLand = Math.random() < 0.48;
-  const landU = 0.04 + Math.random() * 0.92;
-  const minBank = bankYAt(landU) + 0.015;
-  const landV = minBank + Math.pow(Math.random(), 0.82) * (0.985 - minBank);
-  const landSurface: 'ground' | 'guy' = isOnGuyBody(landU, landV) ? 'guy' : 'ground';
+  // ~44% of petals gently settle on the grass or guy's lap/body
+  const willLand = Math.random() < 0.44;
+  // Spread across full grass depth without clumping near the bottom edge
+  const landDepth = Math.pow(Math.random(), 0.88);
 
   return {
     x: spawnTopOrLeft
       ? fromBranch
-        ? -0.05 + Math.random() * 0.56
-        : Math.random() * 1.06
+        ? -0.04 + Math.random() * 0.58
+        : Math.random() * 1.04
       : Math.random(),
     y: spawnTopOrLeft
       ? fromBranch
         ? -0.06 + Math.random() * 0.34
         : -0.08 - Math.random() * 0.14
       : Math.random(),
-    vx: 0.02 + depth * 0.042 + Math.random() * 0.02,
-    vy: 0.04 + depth * 0.046 + Math.random() * 0.024,
-    swirl: 0.008 + Math.random() * 0.022,
-    spin: (Math.random() < 0.5 ? -1 : 1) * (0.65 + Math.random() * 1.55),
+    // Balanced gentle breeze so petals scatter evenly left-to-right instead of piling on right
+    vx: -0.012 + Math.random() * 0.046 + depth * 0.014,
+    vy: 0.038 + depth * 0.042 + Math.random() * 0.02,
+    swirl: 0.008 + Math.random() * 0.02,
+    spin: (Math.random() < 0.5 ? -1 : 1) * (0.55 + Math.random() * 1.45),
     phase: Math.random() * Math.PI * 2,
-    size: 3.8 + depth * 5.0,
-    styleIdx: variant.styleIdx,
-    texture: variant.texture,
-    shadeShift: variant.shadeShift,
+    size: 4.5 + depth * 4.8,
+    variant,
     depth,
-    alpha: 0.54 + depth * 0.42,
+    alpha: 0.68 + depth * 0.3,
     willLand,
-    landU,
-    landV,
-    landSurface,
+    landDepth,
   };
 }
 
@@ -435,15 +425,7 @@ export default function TreeSitView({
       pileCtx.translate(px, py);
       pileCtx.scale(1, r.flat); // lying gently flat in perspective
       pileCtx.rotate(r.angle);
-      drawHeartPetal(
-        pileCtx,
-        r.size,
-        r.styleIdx,
-        r.texture,
-        nightMix,
-        r.shadeShift,
-        true,
-      );
+      drawSakuraPetal(pileCtx, r.size, r.variant, nightMix, { resting: true });
       pileCtx.restore();
     };
 
@@ -454,6 +436,11 @@ export default function TreeSitView({
       }
       lastPileNightMix = nightMix;
     };
+
+    // Repaint resting pile cleanly once the real sakura sprite atlas finishes decoding
+    ensurePetalAtlas(() => {
+      if (w > 0 && h > 0) repaintPile(Math.max(0, lastPileNightMix));
+    });
 
     const resize = () => {
       dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -766,23 +753,23 @@ export default function TreeSitView({
         ctx.restore();
       }
 
-      // 6. Resting heart-shaped petals on grassy bank AND guy's lap/legs/arm/shoes
-      // Re-tint the resting canvas only when nightMix shifts enough to notice
-      if (Math.abs(smNightMix - lastPileNightMix) > 0.018 && resting.length > 0) {
+      // 6. Resting real sakura petals on grassy bank AND guy's lap/legs/arm/shoes
+      // Re-tint the resting canvas smoothly as dusk/moonlight progresses
+      if (Math.abs(smNightMix - lastPileNightMix) > 0.03 && resting.length > 0) {
         repaintPile(smNightMix);
       }
       if (resting.length > 0) {
         ctx.drawImage(pileCanvas, 0, 0, w, h);
       }
 
-      // 7. Free-falling heart-shaped, shade-varied, textured blossom petals
+      // 7. Free-falling realistic sakura blossom petals
       while (petals.length < target.targetPetals) {
         petals.push(makePetal(true, target.surge));
       }
 
       for (let i = petals.length - 1; i >= 0; i--) {
         const p = petals[i];
-        const breezeBoost = target.surge * (0.055 + p.depth * 0.075);
+        const breezeBoost = target.surge * (0.045 + p.depth * 0.065);
         p.x +=
           (p.vx * target.speedScale +
             breezeBoost +
@@ -794,61 +781,63 @@ export default function TreeSitView({
         const px = (p.x + Math.cos(turn) * p.swirl) * w;
         const py = (p.y + Math.sin(turn) * p.swirl * 0.55) * h;
 
-        // Check if this petal gently lands on the grassy ground or the guy's lap/body
+        // Land accurately using the petal's ACTUAL horizontal position so petals never rest on water
         if (p.willLand) {
           const sceneU = (px - ox) / drawW;
           const sceneV = (py - oy) / drawH;
-          if (sceneU >= 0.01 && sceneU <= 0.99 && sceneV >= p.landV) {
-            const surface: 'ground' | 'guy' = isOnGuyBody(sceneU, sceneV)
-              ? 'guy'
-              : 'ground';
-            const rp: RestingPetal = {
-              u: sceneU,
-              v: sceneV,
-              angle: Math.random() * Math.PI * 2,
-              flat: surface === 'guy' ? 0.52 + Math.random() * 0.28 : 0.36 + Math.random() * 0.32,
-              size: p.size * (0.78 + Math.random() * 0.22),
-              styleIdx: p.styleIdx,
-              texture: p.texture,
-              shadeShift: p.shadeShift,
-              surface,
-            };
-            resting.push(rp);
+          if (sceneU >= 0.02 && sceneU <= 0.98) {
+            const actualBank = bankYAt(sceneU) + 0.022;
+            const actualLandV = actualBank + p.landDepth * (0.982 - actualBank);
+            if (sceneV >= actualLandV) {
+              const surface: 'ground' | 'guy' = isOnGuyBody(sceneU, sceneV)
+                ? 'guy'
+                : 'ground';
+              const rp: RestingPetal = {
+                u: sceneU,
+                v: sceneV,
+                angle: Math.random() * Math.PI * 2,
+                flat: surface === 'guy' ? 0.56 + Math.random() * 0.28 : 0.42 + Math.random() * 0.30,
+                size: p.size * (0.82 + Math.random() * 0.20),
+                variant: p.variant,
+                surface,
+              };
+              resting.push(rp);
 
-            // Keep ground and guy counts cleanly bounded independently
-            let needRepaint = false;
-            let groundCount = 0;
-            let guyCount = 0;
-            for (let j = 0; j < resting.length; j++) {
-              if (resting[j].surface === 'guy') guyCount++;
-              else groundCount++;
-            }
-            if (guyCount > MAX_RESTING_GUY) {
-              const idx = resting.findIndex((item) => item.surface === 'guy');
-              if (idx >= 0) {
-                resting.splice(idx, 1);
-                needRepaint = true;
+              // Keep ground and guy counts cleanly bounded independently
+              let needRepaint = false;
+              let groundCount = 0;
+              let guyCount = 0;
+              for (let j = 0; j < resting.length; j++) {
+                if (resting[j].surface === 'guy') guyCount++;
+                else groundCount++;
               }
-            }
-            if (groundCount > MAX_RESTING_GROUND) {
-              const idx = resting.findIndex((item) => item.surface === 'ground');
-              if (idx >= 0) {
-                resting.splice(idx, 1);
-                needRepaint = true;
+              if (guyCount > MAX_RESTING_GUY) {
+                const idx = resting.findIndex((item) => item.surface === 'guy');
+                if (idx >= 0) {
+                  resting.splice(idx, 1);
+                  needRepaint = true;
+                }
               }
-            }
-            if (needRepaint) {
-              repaintPile(smNightMix);
-            } else {
-              drawSingleResting(rp, smNightMix);
-            }
+              if (groundCount > MAX_RESTING_GROUND) {
+                const idx = resting.findIndex((item) => item.surface === 'ground');
+                if (idx >= 0) {
+                  resting.splice(idx, 1);
+                  needRepaint = true;
+                }
+              }
+              if (needRepaint) {
+                repaintPile(smNightMix);
+              } else {
+                drawSingleResting(rp, smNightMix);
+              }
 
-            if (petals.length > target.targetPetals) {
-              petals.splice(i, 1);
-            } else {
-              petals[i] = makePetal(true, target.surge);
+              if (petals.length > target.targetPetals) {
+                petals.splice(i, 1);
+              } else {
+                petals[i] = makePetal(true, target.surge);
+              }
+              continue;
             }
-            continue;
           }
         }
 
@@ -865,17 +854,9 @@ export default function TreeSitView({
         ctx.save();
         ctx.globalAlpha = p.alpha;
         ctx.translate(px, py);
-        ctx.rotate(turn * 0.72);
-        ctx.scale(0.36 + Math.abs(Math.cos(turn * 1.2)) * 0.64, 1);
-        drawHeartPetal(
-          ctx,
-          p.size,
-          p.styleIdx,
-          p.texture,
-          smNightMix,
-          p.shadeShift,
-          true,
-        );
+        ctx.rotate(turn * 0.68);
+        ctx.scale(0.34 + Math.abs(Math.cos(turn * 1.15)) * 0.66, 1);
+        drawSakuraPetal(ctx, p.size, p.variant, smNightMix);
         ctx.restore();
       }
 
