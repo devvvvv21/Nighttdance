@@ -38,7 +38,7 @@ const IMAGE_H = 1344;
 const GROUND: Array<[number, number]> = [
   [0, 0.865], [0.2, 0.875], [0.4, 0.9], [0.6, 0.922], [0.8, 0.935], [1.2, 0.945],
 ];
-const MAX_RESTING = 450; // oldest petals make way for new ones after this
+const MAX_RESTING = 300; // oldest petals make way for new ones after this
 
 function groundAt(x: number) {
   const i = GROUND.findIndex(([gx]) => gx >= x);
@@ -284,7 +284,7 @@ function Blossoms({
     window.addEventListener('resize', resize);
 
     // start with petals already in the air, at different heights
-    const petals = Array.from({ length: 55 }, () => {
+    const petals = Array.from({ length: 32 }, () => {
       const p = newPetal();
       // high enough that none lands the moment the screen appears
       const t = Math.random() * ((0.72 - p.y) / p.fall);
@@ -316,8 +316,8 @@ function Blossoms({
       gustRef.current = Math.max(0, gust - dt * 0.8);
       const breeze = sound.breeze(t);
       // stronger wind shakes more petals loose
-      owed = breeze > 0.2 ? owed + breeze * 5 * dt : 0;
-      if (owed >= 1 && petals.length < COUNT + 30) {
+      owed = breeze > 0.2 ? owed + breeze * 2.5 * dt : 0;
+      if (owed >= 1 && petals.length < COUNT + 14) {
         petals.push(newPetal());
         owed -= 1;
       }

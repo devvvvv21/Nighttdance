@@ -156,6 +156,8 @@ const BACK_BLOSSOMS: Array<[number, number]> = [
   [0.38, 0.33], [0.38, 0.41], [0.38, 0.48], [0.45, 0.18], [0.45, 0.37], [0.52, 0.33],
 ];
 
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+
 /** A new petal leaving a blossom; `w`/`h` are the on-screen size of the scene. */
 function makePetal(pov: boolean, w: number, h: number): FreePetal {
   const depth = Math.pow(Math.random(), 0.85);
@@ -378,7 +380,7 @@ export default function TreeSitView({
     window.addEventListener('resize', resize);
 
     let shownPov = povRef.current;
-    let petals = prewarmPetals(40, shownPov, w, h);
+    let petals = prewarmPetals(shownPov ? 28 : 22, shownPov, w, h);
     let spawnDebt = 0;
     const stars: Star[] = makeStars(74);
     const motes: GoldenMote[] = makeGoldenMotes(42);
@@ -614,11 +616,13 @@ export default function TreeSitView({
       // 7. Free-falling realistic sakura blossom petals
       if (povRef.current !== shownPov) {
         shownPov = povRef.current;
-        petals = prewarmPetals(40, shownPov, w, h);
+        petals = prewarmPetals(shownPov ? 28 : 22, shownPov, w, h);
       }
-      // a few at a time, so even a gust never pops a crowd into the air
-      spawnDebt = Math.min(2, spawnDebt + dt * Math.min(14, target.targetPetals / 11));
-      while (spawnDebt >= 1 && petals.length < target.targetPetals) {
+      // a few at a time, so even a gust never pops a crowd into the air.
+      // Fewer in the back view, where they fade sooner and gather up top.
+      const maxPetals = Math.round(target.targetPetals * (shownPov ? 0.7 : 0.52));
+      spawnDebt = Math.min(2, spawnDebt + dt * Math.min(10, maxPetals / 11));
+      while (spawnDebt >= 1 && petals.length < maxPetals) {
         petals.push(makePetal(shownPov, w, h));
         spawnDebt -= 1;
       }
@@ -697,13 +701,15 @@ export default function TreeSitView({
         }
 
         // Recycle petals that float past the screen edge
-        if (p.y > 1.08 || p.x > 1.12 || p.x < -0.12) {
+        // in the back view petals melt away around the middle of the screen
+        const fadeOut = shownPov ? 1 : clamp01((0.66 - py / h) / 0.18);
+        if (p.y > 1.08 || p.x > 1.12 || p.x < -0.12 || fadeOut <= 0) {
           petals.splice(i, 1);
           continue;
         }
 
         ctx.save();
-        ctx.globalAlpha = p.alpha * Math.min(1, p.age / 0.9);
+        ctx.globalAlpha = p.alpha * Math.min(1, p.age / 0.9) * fadeOut;
         ctx.translate(px, py);
         ctx.rotate(turn * 0.68);
         ctx.scale(0.34 + Math.abs(Math.cos(turn * 1.15)) * 0.66, 1);
