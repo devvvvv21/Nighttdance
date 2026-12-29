@@ -84,6 +84,7 @@ function getCoverTransform(w: number, h: number) {
 interface FreePetal {
   x: number; // 0..1 viewport fraction
   y: number; // 0..1 viewport fraction
+  age: number; // seconds since it left its blossom
   vx: number;
   vy: number;
   swirl: number;
@@ -140,40 +141,62 @@ interface MistRibbon {
 const MAX_RESTING_GROUND = 120;
 const MAX_RESTING_GUY = 36;
 
-function makePetal(spawnTopOrLeft = false, surge = 0): FreePetal {
-  const depth = Math.pow(Math.random(), 0.85);
-  const fromBranch = surge > 0.25 ? Math.random() < 0.72 : Math.random() < 0.48;
-  const variant = pickPetalVariant();
+// Where the painted blossoms are, in image coordinates: petals are only born here.
+const POV_BLOSSOMS: Array<[number, number]> = [
+  [0.04, 0.02], [0.04, 0.06], [0.04, 0.1], [0.04, 0.17], [0.1, 0.02], [0.1, 0.1],
+  [0.11, 0.21], [0.17, 0.02], [0.17, 0.06], [0.24, 0.03], [0.31, 0.02], [0.31, 0.06],
+  [0.31, 0.1], [0.38, 0.02], [0.38, 0.06], [0.38, 0.1], [0.45, 0.02], [0.45, 0.13],
+  [0.52, 0.13], [0.59, 0.03], [0.66, 0.02], [0.66, 0.06], [0.72, 0.05],
+];
+const BACK_BLOSSOMS: Array<[number, number]> = [
+  [0.04, 0.06], [0.04, 0.18], [0.04, 0.3], [0.1, 0.1], [0.1, 0.25], [0.1, 0.33],
+  [0.17, 0.1], [0.17, 0.17], [0.17, 0.25], [0.24, 0.14], [0.24, 0.3], [0.24, 0.37],
+  [0.24, 0.48], [0.31, 0.1], [0.31, 0.21], [0.31, 0.33], [0.31, 0.48], [0.38, 0.22],
+  [0.38, 0.33], [0.38, 0.41], [0.38, 0.48], [0.45, 0.18], [0.45, 0.37], [0.52, 0.33],
+];
 
-  // ~44% of petals gently settle on the grass or guy's lap/body
-  const willLand = Math.random() < 0.44;
-  // Spread across full grass depth without clumping near the bottom edge
-  const landDepth = Math.pow(Math.random(), 0.88);
+/** A new petal leaving a blossom; `w`/`h` are the on-screen size of the scene. */
+function makePetal(pov: boolean, w: number, h: number): FreePetal {
+  const depth = Math.pow(Math.random(), 0.85);
+  const points = pov ? POV_BLOSSOMS : BACK_BLOSSOMS;
+  const [u, v] = points[Math.floor(Math.random() * points.length)];
+  const { ox, oy, drawW, drawH } = getCoverTransform(w, h);
+  // the back view is pinned bottom-left, the close look bottom-centre
+  const px = (pov ? ox : 0) + (u + (Math.random() - 0.5) * 0.06) * drawW;
+  const py = oy + (v + (Math.random() - 0.5) * 0.035) * drawH;
 
   return {
-    x: spawnTopOrLeft
-      ? fromBranch
-        ? -0.04 + Math.random() * 0.58
-        : Math.random() * 1.04
-      : Math.random(),
-    y: spawnTopOrLeft
-      ? fromBranch
-        ? -0.06 + Math.random() * 0.34
-        : -0.08 - Math.random() * 0.14
-      : Math.random(),
-    // Balanced gentle breeze so petals scatter evenly left-to-right instead of piling on right
-    vx: -0.012 + Math.random() * 0.046 + depth * 0.014,
-    vy: 0.038 + depth * 0.042 + Math.random() * 0.02,
-    swirl: 0.008 + Math.random() * 0.02,
+    // on wide screens the branches are cropped away, so fall in from just above
+    x: Math.min(1, Math.max(-0.05, px / w)),
+    y: Math.max(-0.04, py / h),
+    age: 0,
+    vx: 0.004 + Math.random() * 0.055 + depth * 0.012,
+    vy: 0.038 + depth * 0.04 + Math.random() * 0.02,
+    swirl: 0.006 + Math.random() * 0.016,
     spin: (Math.random() < 0.5 ? -1 : 1) * (0.55 + Math.random() * 1.45),
     phase: Math.random() * Math.PI * 2,
-    size: 4.5 + depth * 4.8,
-    variant,
+    size: 3.1 + depth * 3.4,
+    variant: pickPetalVariant(),
     depth,
-    alpha: 0.68 + depth * 0.3,
-    willLand,
-    landDepth,
+    alpha: 0.72 + depth * 0.26,
+    // ~44% of petals gently settle on the grass or the guy's lap
+    willLand: Math.random() < 0.44,
+    landDepth: Math.pow(Math.random(), 0.88),
   };
+}
+
+/** Petals already part of the way down, so the scene doesn't start empty. */
+function prewarmPetals(count: number, pov: boolean, w: number, h: number): FreePetal[] {
+  const petals: FreePetal[] = [];
+  for (let i = 0; i < count; i++) {
+    const p = makePetal(pov, w, h);
+    p.age = Math.random() * 11;
+    p.x += p.vx * p.age * 0.8;
+    p.y += p.vy * p.age * 0.8;
+    // ones that would already be low down are left to arrive naturally
+    if (p.x < 1.05 && p.y < 0.6) petals.push(p);
+  }
+  return petals;
 }
 
 function makeStars(count: number): Star[] {
@@ -344,6 +367,8 @@ export default function TreeSitView({
 
   const storyPhaseRef = useRef(storyPhase);
   storyPhaseRef.current = storyPhase;
+  const povRef = useRef(pov);
+  povRef.current = pov;
   const fogClearedRef = useRef(fogCleared);
   fogClearedRef.current = fogCleared;
 
@@ -456,7 +481,9 @@ export default function TreeSitView({
     resize();
     window.addEventListener('resize', resize);
 
-    const petals: FreePetal[] = Array.from({ length: 34 }, () => makePetal(false, 0));
+    let shownPov = povRef.current;
+    let petals = prewarmPetals(40, shownPov, w, h);
+    let spawnDebt = 0;
     const stars: Star[] = makeStars(74);
     const motes: GoldenMote[] = makeGoldenMotes(42);
     const mistRibbons: MistRibbon[] = makeMistRibbons();
@@ -758,31 +785,42 @@ export default function TreeSitView({
       if (Math.abs(smNightMix - lastPileNightMix) > 0.03 && resting.length > 0) {
         repaintPile(smNightMix);
       }
-      if (resting.length > 0) {
+      // the settled petals belong to the close look only
+      if (povRef.current && resting.length > 0) {
         ctx.drawImage(pileCanvas, 0, 0, w, h);
       }
 
       // 7. Free-falling realistic sakura blossom petals
-      while (petals.length < target.targetPetals) {
-        petals.push(makePetal(true, target.surge));
+      if (povRef.current !== shownPov) {
+        shownPov = povRef.current;
+        petals = prewarmPetals(40, shownPov, w, h);
+      }
+      // a few at a time, so even a gust never pops a crowd into the air
+      spawnDebt = Math.min(2, spawnDebt + dt * Math.min(14, target.targetPetals / 11));
+      while (spawnDebt >= 1 && petals.length < target.targetPetals) {
+        petals.push(makePetal(shownPov, w, h));
+        spawnDebt -= 1;
       }
 
       for (let i = petals.length - 1; i >= 0; i--) {
         const p = petals[i];
         const breezeBoost = target.surge * (0.045 + p.depth * 0.065);
+        p.age += dt;
+        // let go gently: a slow start, then the breeze takes over
+        const drop = Math.min(1, 0.2 + p.age / 2);
         p.x +=
           (p.vx * target.speedScale +
             breezeBoost +
             Math.sin(t * 0.55 + p.phase) * 0.008) *
           dt;
-        p.y += p.vy * target.speedScale * dt;
+        p.y += p.vy * target.speedScale * drop * dt;
 
         const turn = t * p.spin + p.phase;
         const px = (p.x + Math.cos(turn) * p.swirl) * w;
         const py = (p.y + Math.sin(turn) * p.swirl * 0.55) * h;
 
         // Land accurately using the petal's ACTUAL horizontal position so petals never rest on water
-        if (p.willLand) {
+        if (shownPov && p.willLand) {
           const sceneU = (px - ox) / drawW;
           const sceneV = (py - oy) / drawH;
           if (sceneU >= 0.02 && sceneU <= 0.98) {
@@ -831,11 +869,7 @@ export default function TreeSitView({
                 drawSingleResting(rp, smNightMix);
               }
 
-              if (petals.length > target.targetPetals) {
-                petals.splice(i, 1);
-              } else {
-                petals[i] = makePetal(true, target.surge);
-              }
+              petals.splice(i, 1);
               continue;
             }
           }
@@ -843,16 +877,12 @@ export default function TreeSitView({
 
         // Recycle petals that float past the screen edge
         if (p.y > 1.08 || p.x > 1.12 || p.x < -0.12) {
-          if (petals.length > target.targetPetals) {
-            petals.splice(i, 1);
-            continue;
-          }
-          petals[i] = makePetal(true, target.surge);
+          petals.splice(i, 1);
           continue;
         }
 
         ctx.save();
-        ctx.globalAlpha = p.alpha;
+        ctx.globalAlpha = p.alpha * Math.min(1, p.age / 0.9);
         ctx.translate(px, py);
         ctx.rotate(turn * 0.68);
         ctx.scale(0.34 + Math.abs(Math.cos(turn * 1.15)) * 0.66, 1);

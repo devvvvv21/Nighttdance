@@ -15,12 +15,12 @@ const MOON_GAIN: [number, number, number] = [0.80, 0.72, 0.88];
 
 // Gentle fallback rose shades used only during the first frames before atlas decode
 const FALLBACK_COLORS = [
-  '#df8ca9',
-  '#d27799',
-  '#e4919e',
-  '#c9779d',
-  '#c16b8d',
-  '#e69ab2',
+  '#ee96b0',
+  '#f3a0b8',
+  '#f8b0c2',
+  '#e88aaa',
+  '#fabccb',
+  '#f09cb4',
 ];
 
 export interface PetalVariant {
@@ -35,7 +35,7 @@ export function pickPetalVariant(): PetalVariant {
     spriteIdx: Math.floor(Math.random() * PETAL_SPRITE_COUNT),
     flipX: Math.random() < 0.5 ? 1 : -1,
     // Strictly <= 1.0 so petals keep rich authentic sakura color and never clip white
-    shade: 0.80 + Math.random() * 0.20,
+    shade: 0.84 + Math.random() * 0.16,
     aspect: 0.90 + Math.random() * 0.20,
   };
 }
@@ -168,7 +168,7 @@ export function drawSakuraPetal(
   const ready = ensurePetalAtlas();
   // Use slightly dimmer atlas for half the petals to create rich layered depth
   const useShaded = variant.shade < 0.89;
-  const atlas = ready ? getGradedAtlas(nightMix, useShaded ? 0.85 : 1.0) : null;
+  const atlas = ready ? getGradedAtlas(nightMix, useShaded ? 0.94 : 1.0) : null;
 
   if (!atlas) {
     ctx.save();
