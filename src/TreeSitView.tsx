@@ -511,8 +511,8 @@ export default function TreeSitView({
         }
         moonCtx.globalAlpha = 1;
         if (moonVisible && moonSprite.complete && moonSprite.naturalWidth) {
-          // Soft visibility ramp right as the first sliver clears the canopy
-          const glowScale = Math.min(1, Math.max(0.08, (0.361 - target.moonV) / 0.075));
+          // Soft visibility ramp right as the first sliver clears the canopy (starts at 0 for zero pop)
+          const glowScale = Math.min(1, Math.max(0, (0.361 - target.moonV) / 0.055));
           const breathe = 0.96 + 0.04 * Math.sin(t * 0.65);
           const gK = glowScale * breathe;
 

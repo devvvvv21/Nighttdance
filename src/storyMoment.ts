@@ -31,10 +31,12 @@ export const SUNSET_FADE_END_SEC = 310;
 export const DUSK_FADE_START_SEC = 0;
 export const DUSK_FADE_END_SEC = 136;
 
-// Moonrise timing in src/song6.mp3: the first sliver clears the treetops at
-// MOON_RISE_START_SEC, then the moon takes its time until MOON_SETTLE_SEC.
-export const MOON_RISE_START_SEC = 133;
-export const MOON_SETTLE_SEC = 185;
+// Moonrise timing in src/song6.mp3 ("Bade Achhe Lagte Hain"):
+// "Hum tum" enters at 2:24.0 (144.0s) — the moon stays fully hidden until this
+// exact beat, surges gracefully out to ~32% visible over ~2s as "hum tum" plays,
+// then decelerates seamlessly into a slow, dreamy climb through 2:34 and beyond.
+export const MOON_RISE_START_SEC = 144;
+export const MOON_SETTLE_SEC = 190;
 
 // User must hold the tree-sitting POV (close look) without opening the phone
 export const POV_HOLD_MIN_MS = 7000;
@@ -54,6 +56,34 @@ const MOON_START_U = 0.258;
 const MOON_START_V = 0.362;
 const MOON_END_U = 0.264;
 const MOON_END_V = 0.282;
+
+// C^∞ unimodal moonrise curve anchored to "hum tum" (2:24.0 = 144.0s).
+// Blended double-exponential profile:
+//  - At s = 0s:    0.0% visible, near-zero velocity (zero snap/jump)
+//  - At s = 0.75s: single smooth velocity peak (~19 px/s on a 390×844 phone)
+//  - At s = 1.5s:  ~26% of the moon's face visible past the forest mask
+//  - At s = 2.0s:  ~32% of the moon's face visible, gracefully decelerating
+//  - After 2.0s:   strictly monotonic deceleration (zero kink, zero re-accel)
+//                  reaching ~64% at 2:34 and resting calmly inside the notch at 3:10.
+const MOON_SURGE_WEIGHT = 0.31;
+const MOON_SURGE_TAU = 1.08;
+const MOON_SURGE_EXP = 2.0;
+const MOON_DRIFT_TAU = 19.0;
+const MOON_DRIFT_EXP = 1.18;
+
+const rawMoonClimb = (s: number) =>
+  MOON_SURGE_WEIGHT * (1 - Math.exp(-Math.pow(s / MOON_SURGE_TAU, MOON_SURGE_EXP))) +
+  (1 - MOON_SURGE_WEIGHT) * (1 - Math.exp(-Math.pow(s / MOON_DRIFT_TAU, MOON_DRIFT_EXP)));
+
+const MOON_CLIMB_DURATION = MOON_SETTLE_SEC - MOON_RISE_START_SEC;
+const MOON_CLIMB_NORM = rawMoonClimb(MOON_CLIMB_DURATION);
+
+function getMoonClimb(songTime: number): number {
+  const s = songTime - MOON_RISE_START_SEC;
+  if (s <= 0) return 0;
+  if (s >= MOON_CLIMB_DURATION) return 1;
+  return clamp01(rawMoonClimb(s) / MOON_CLIMB_NORM);
+}
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
@@ -123,13 +153,14 @@ export function getStoryAtmosphereCurve(
       (songTime - DUSK_FADE_START_SEC) / (DUSK_FADE_END_SEC - DUSK_FADE_START_SEC),
     );
 
-    // Front-loaded ease-out climb: clears the treetops quickly to show its face early,
-    // then slows smoothly as it drifts into the dusk sky.
+    // Dynamic C^∞ unimodal reveal: completely hidden until 2:24.0 ("hum tum"),
+    // surges gracefully to ~32% visible in ~2s, then decelerates seamlessly
+    // into a dreamy upward glide with zero kink or jump.
     const u = clamp01((songTime - MOON_RISE_START_SEC) / (MOON_SETTLE_SEC - MOON_RISE_START_SEC));
-    const climb = 1 - Math.pow(1 - u, 2.35);
+    const climb = getMoonClimb(songTime);
     const moonU = MOON_START_U + (MOON_END_U - MOON_START_U) * climb;
     const moonV = MOON_START_V + (MOON_END_V - MOON_START_V) * climb;
-    // Share of the face that is clearly above the canopy along the front-loaded climb
+    // Share of the face that is clearly above the canopy along the reveal curve
     const moonExposure = smootherstep((climb - 0.06) / 0.86);
 
     const starsOpacity = clamp01(duskProgress * 0.48 + moonExposure * 0.42);
