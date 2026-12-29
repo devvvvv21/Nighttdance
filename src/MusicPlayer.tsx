@@ -9,7 +9,7 @@ import song4 from './song4.webp';
 import song5 from './song5.webp';
 import song6 from './song6.webp';
 import { getAssetUrl } from './preloadRegistry';
-import { AAJ_DIN_CHADHEYA_INDEX, type StoryPhase } from './storyMoment';
+import { AAJ_DIN_CHADHEYA_INDEX, BADE_ACHHE_INDEX, type StoryPhase } from './storyMoment';
 
 // Put song1.mp3 ... song6.mp3 next to this file. They are picked up by themselves.
 const audioFiles = import.meta.glob('./song*.mp3', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
@@ -76,6 +76,7 @@ export default function MusicPlayer({
   onPlayingChange,
   storyPhase = 'idle',
   onStoryAwaitClose,
+  onStoryAdvanceNext,
   onStoryEnded,
   onStoryTime,
 }: {
@@ -88,6 +89,7 @@ export default function MusicPlayer({
   onPlayingChange?: (playing: boolean) => void;
   storyPhase?: StoryPhase;
   onStoryAwaitClose?: () => void;
+  onStoryAdvanceNext?: () => void;
   onStoryEnded?: () => void;
   onStoryTime?: (seconds: number) => void;
 }) {
@@ -106,7 +108,10 @@ export default function MusicPlayer({
   const draggingSeek = useRef(false);
   const song = SONGS[index];
   const storyLockedControls =
-    storyPhase === 'notified' || storyPhase === 'awaiting_close' || storyPhase === 'playing';
+    storyPhase === 'notified' ||
+    storyPhase === 'awaiting_close' ||
+    storyPhase === 'playing' ||
+    storyPhase === 'playing_next';
   const showClosePrompt = storyPhase === 'awaiting_close' && shown && !loading;
 
   useEffect(() => onShown(shown), [shown, onShown]);
@@ -239,6 +244,24 @@ export default function MusicPlayer({
         audio.current.play().catch(() => undefined);
       }
     }
+    if (prev !== 'playing_next' && storyPhase === 'playing_next') {
+      setIndex(BADE_ACHHE_INDEX);
+      setMode('autoplay');
+      setTime(0);
+      setLength(0);
+      setPlaying(true);
+      if (audio.current) {
+        try {
+          audio.current.currentTime = 0;
+        } catch {
+          // ignore
+        }
+        // Delay play slightly if src hasn't updated yet; the [playing, powerOn, song] effect also calls play()
+        window.setTimeout(() => {
+          audio.current?.play().catch(() => undefined);
+        }, 30);
+      }
+    }
   }, [storyPhase]);
 
   // Keep the progress bar moving smoothly even on browsers that throttle timeupdate
@@ -249,7 +272,7 @@ export default function MusicPlayer({
       if (!a) return;
       syncDuration(a);
       setTime(a.currentTime);
-      if (storyPhase === 'playing') onStoryTime?.(a.currentTime);
+      if (storyPhase === 'playing' || storyPhase === 'playing_next') onStoryTime?.(a.currentTime);
     }, 100);
     return () => window.clearInterval(id);
   }, [playing, seeking, syncDuration, storyPhase, onStoryTime]);
@@ -264,6 +287,14 @@ export default function MusicPlayer({
   // when a song finishes: repeat it, go to the next one, or stop
   const ended = () => {
     if (storyPhase === 'playing') {
+      // Autoplay is locked On: smoothly queue Bade Achhe Lagte Hain without stopping music or waking birds!
+      setTime(0);
+      setLength(0);
+      setIndex(BADE_ACHHE_INDEX);
+      onStoryAdvanceNext?.();
+      return;
+    }
+    if (storyPhase === 'playing_next') {
       setPlaying(false);
       onStoryEnded?.();
       return;
@@ -345,7 +376,9 @@ export default function MusicPlayer({
         onTimeUpdate={(e) => {
           syncDuration(e.currentTarget);
           if (!draggingSeek.current) setTime(e.currentTarget.currentTime);
-          if (storyPhase === 'playing') onStoryTime?.(e.currentTarget.currentTime);
+          if (storyPhase === 'playing' || storyPhase === 'playing_next') {
+            onStoryTime?.(e.currentTarget.currentTime);
+          }
         }}
         onEnded={ended}
       />
