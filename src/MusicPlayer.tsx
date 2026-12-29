@@ -7,10 +7,11 @@ import song2 from './song2.webp';
 import song3 from './song3.webp';
 import song4 from './song4.webp';
 import song5 from './song5.webp';
+import song6 from './song6.webp';
 import { getAssetUrl } from './preloadRegistry';
 import { AAJ_DIN_CHADHEYA_INDEX, type StoryPhase } from './storyMoment';
 
-// Put song1.mp3 ... song5.mp3 next to this file. They are picked up by themselves.
+// Put song1.mp3 ... song6.mp3 next to this file. They are picked up by themselves.
 const audioFiles = import.meta.glob('./song*.mp3', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 
 // Songs play in this order (controls: height of the buttons in that picture)
@@ -20,6 +21,7 @@ const SONGS = [
   { title: 'Finding Her', picture: song3, controls: 1285, audio: audioFiles['./song3.mp3'] },
   { title: 'Apa Fer Milaange', picture: song4, controls: 1285, audio: audioFiles['./song4.mp3'] },
   { title: 'Aaj Din Chadheya', picture: song5, controls: 1285, audio: audioFiles['./song5.mp3'] },
+  { title: 'Bade Achhe Lagte Hain', picture: song6, controls: 1291, audio: audioFiles['./song6.mp3'] },
 ];
 
 // a spot on the picture, in the picture's own pixels (796 x 1536)
@@ -199,11 +201,11 @@ export default function MusicPlayer({
     }
   }, [playing, powerOn, song, syncDuration]);
 
-  // When notified and user opens Sakura, auto-select Aaj Din Chadheya with loop & autoplay off
+  // When notified and user opens Sakura, auto-select Aaj Din Chadheya with autoplay locked on & loop off
   useEffect(() => {
     if (!shown || (storyPhase !== 'notified' && storyPhase !== 'awaiting_close')) return;
     setIndex(AAJ_DIN_CHADHEYA_INDEX);
-    setMode('off');
+    setMode('autoplay');
     setPlaying(false);
     setTime(0);
     setLength(0);
@@ -225,7 +227,7 @@ export default function MusicPlayer({
     lastStoryPhase.current = storyPhase;
     if (prev !== 'playing' && storyPhase === 'playing') {
       setIndex(AAJ_DIN_CHADHEYA_INDEX);
-      setMode('off');
+      setMode('autoplay');
       setTime(0);
       setPlaying(true);
       if (audio.current) {
@@ -427,7 +429,7 @@ export default function MusicPlayer({
             </span>
 
             {toggles.map(({ name, value, Icon, x }) => {
-              const on = !storyLockedControls && mode === value;
+              const on = storyLockedControls ? value === 'autoplay' : mode === value;
               return (
                 <button
                   key={name}
@@ -442,7 +444,9 @@ export default function MusicPlayer({
                   style={spot(x, song.controls, 100, 90)}
                   className={`flex items-center justify-center ${
                     storyLockedControls
-                      ? 'cursor-not-allowed text-white/35'
+                      ? on
+                        ? 'cursor-not-allowed text-[#ff5fa2]/85'
+                        : 'cursor-not-allowed text-white/35'
                       : on
                         ? 'text-[#ff5fa2] active:scale-90'
                         : 'text-white active:scale-90'
