@@ -217,16 +217,18 @@ export default function Journey({
 
       {ready && level === 1 && !sitting && (
         <div style={lookFrame} className="pointer-events-none">
-          <button
-            type="button"
-            aria-label="दूरबीन से देखो"
-            onClick={onLook}
-            className="pointer-events-auto absolute flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white bg-white/70 text-[#8a3f5c] shadow-[0_6px_20px_rgba(80,40,70,0.35)] backdrop-blur active:scale-90"
-            style={{ left: `${BUTTON[0] * 100}%`, top: `${BUTTON[1] * 100}%` }}
-          >
-            <span className="absolute inset-0 animate-ping rounded-full border-2 border-white" />
-            <Search size={22} aria-hidden="true" />
-          </button>
+          {phoneTaken && (
+            <button
+              type="button"
+              aria-label="दूरबीन से देखो"
+              onClick={onLook}
+              className="pointer-events-auto absolute flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white bg-white/70 text-[#8a3f5c] shadow-[0_6px_20px_rgba(80,40,70,0.35)] backdrop-blur active:scale-90"
+              style={{ left: `${BUTTON[0] * 100}%`, top: `${BUTTON[1] * 100}%` }}
+            >
+              <span className="absolute inset-0 animate-ping rounded-full border-2 border-white" />
+              <Search size={22} aria-hidden="true" />
+            </button>
+          )}
           {!phoneTaken && (
             <button
               type="button"

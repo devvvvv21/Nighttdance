@@ -9,6 +9,8 @@ import {
   POV_HOLD_MAX_MS,
   POV_HOLD_MIN_MS,
   PRE_NOTIFY_PAUSE_MS,
+  TRANSITION_RISE_SEC,
+  TRANSITION_SETTLE_SEC,
   type StoryPhase,
 } from '@/storyMoment';
 
@@ -25,6 +27,9 @@ export default function App() {
   const [treePov, setTreePov] = useState(false);
   const [storyPhase, setStoryPhase] = useState<StoryPhase>('idle');
   const [fogCleared, setFogCleared] = useState(false);
+
+  // Updated at 10Hz by MusicPlayer so TreeSitView can animate at 60fps with zero extra re-renders
+  const storyTimeRef = useRef(0);
 
   const povTargetMs = useRef(
     POV_HOLD_MIN_MS + Math.random() * (POV_HOLD_MAX_MS - POV_HOLD_MIN_MS),
@@ -52,25 +57,30 @@ export default function App() {
     setEntered(true);
   }, []);
   const handleToggleTreePov = useCallback(() => {
+    // Once the notification has arrived, the user is locked in POV mode
+    if (storyPhase !== 'idle') return;
     setTreePov((p) => !p);
-  }, []);
+  }, [storyPhase]);
   const handleStoryAwaitClose = useCallback(() => {
     setStoryPhase('awaiting_close');
   }, []);
   const handleStoryEnded = useCallback(() => {
     setStoryPhase('done');
+    setFogCleared(true);
   }, []);
   const handleStoryTime = useCallback((seconds: number) => {
-    if (seconds >= AAJ_DIN_CHADHEYA_VOCAL_AT) {
+    storyTimeRef.current = seconds;
+    if (seconds >= AAJ_DIN_CHADHEYA_VOCAL_AT + TRANSITION_RISE_SEC + TRANSITION_SETTLE_SEC) {
       setFogCleared(true);
     }
   }, []);
 
   const noop = useRef(() => undefined).current;
 
-  // Trigger helper: pause any currently playing Sakura song ~2.5s before showing notification
+  // Trigger helper: lock into POV and pause any playing Sakura song ~2.5s before notification
   const triggerPreNotify = useCallback(() => {
     setPowered(true);
+    setTreePov(true);
     if (sakuraPlayingRef.current) {
       setStoryPhase('pausing');
       pauseSakura();
@@ -83,12 +93,12 @@ export default function App() {
   useEffect(() => {
     if (storyPhase !== 'pausing') return;
     if (phoneOpen) {
-      // Wait until the user closes the phone again
       phoneInterruptedRef.current = true;
       return;
     }
     const id = window.setTimeout(() => {
       setPowered(true);
+      setTreePov(true);
       setStoryPhase('notified');
     }, PRE_NOTIFY_PAUSE_MS);
     return () => window.clearTimeout(id);
@@ -146,9 +156,11 @@ export default function App() {
   }, [storyPhase, treeSitting, treePov, phoneOpen, triggerPreNotify]);
 
   // Once the user taps Play on Aaj Din Chadheya (one-time prompt) and closes the phone,
-  // immediately start playing the song and lock Sakura until it finishes.
+  // immediately start playing the song and lock both phone & Sakura until it finishes.
   useEffect(() => {
     if (storyPhase === 'awaiting_close' && !phoneOpen) {
+      storyTimeRef.current = 0;
+      setTreePov(true);
       setStoryPhase('playing');
     }
   }, [storyPhase, phoneOpen]);
@@ -166,8 +178,10 @@ export default function App() {
         onUnlock={noop}
         onPhone={openPhone}
         phoneTaken={powered}
-        treePov={treePov}
+        treePov={storyPhase === 'idle' ? treePov : true}
         fogCleared={fogCleared}
+        storyPhase={storyPhase}
+        storyTimeRef={storyTimeRef}
         onToggleTreePov={handleToggleTreePov}
         onTreeSitChange={setTreeSitting}
       />
