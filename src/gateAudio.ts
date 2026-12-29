@@ -427,8 +427,6 @@ export function createGateAudio() {
       const t = ctx.currentTime;
       [5, 6, 7, 8, 9].forEach((n, i) => bell(NOTES[n], t + 0.15 + i * 0.11, 0.11, -0.6 + i * 0.3));
       bell(NOTES[6] * 2, t + 0.75, 0.08);
-      // then fade away, as the second page's sound takes over
-      out.gain.setTargetAtTime(0, t + 1.2, 0.5);
     },
     close() {
       setBirds(false);

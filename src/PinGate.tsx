@@ -5,11 +5,13 @@ import { createGateAudio, type GateAudio } from './gateAudio';
 import Journey, { TRAVEL } from './Journey';
 import ZoomSlider from './ZoomSlider';
 import BenchView from './BenchView';
+import TreeSitView from './TreeSitView';
 import { startFlute, stopFlute, warmFlute } from './fluteAudio';
 import { getAssetUrl } from './preloadRegistry';
 
 const HOLD = 1200; // ms you must stay on a zoom step before the next one
 const PIN_DELAY = 2000; // ms of quiet under the tree before the PIN appears
+const TREE_SIT_DELAY = 4500; // ms after the PIN fades before "Sit under the tree" appears
 
 // ✏️ Change your PIN here (digits only, any length)
 const PIN = '1234';
@@ -416,6 +418,9 @@ export default function PinGate({
   const [showPin, setShowPin] = useState(false);
   const [opened, setOpened] = useState(false); // slider stays once shown
   const [sitting, setSitting] = useState(false);
+  const [unlocked, setUnlocked] = useState(false); // right PIN entered; scene stays open
+  const [showSitButton, setShowSitButton] = useState(false);
+  const [sittingUnderTree, setSittingUnderTree] = useState(false);
   const [flutePlaying, setFlutePlaying] = useState(false);
   const [sakuraNotice, setSakuraNotice] = useState(0);
   const prevSakuraRef = useRef(sakuraPlaying);
@@ -493,14 +498,14 @@ export default function PinGate({
 
   useEffect(() => {
     const unlock = window.setTimeout(() => setReady(true), TRAVEL + HOLD);
-    if (level !== 4) return () => window.clearTimeout(unlock);
+    if (level !== 4 || unlocked) return () => window.clearTimeout(unlock);
     setVisited(true);
     const pin = window.setTimeout(() => setShowPin(true), TRAVEL + PIN_DELAY);
     return () => {
       window.clearTimeout(unlock);
       window.clearTimeout(pin);
     };
-  }, [level]);
+  }, [level, unlocked]);
 
   // the first tap or key press anywhere starts the breeze and birds
   useEffect(() => {
@@ -521,7 +526,7 @@ export default function PinGate({
 
   const press = useCallback(
     (digit: string) => {
-      if (!showPin || state !== 'idle' || entry.length >= PIN.length) return;
+      if (!showPin || unlocked || state !== 'idle' || entry.length >= PIN.length) return;
       const next = entry + digit;
       setEntry(next);
       sound.wake();
@@ -529,14 +534,14 @@ export default function PinGate({
       // start the music right on this tap, because browsers only allow it then
       if (next === PIN) onCorrect();
     },
-    [showPin, state, entry, onCorrect, sound],
+    [showPin, unlocked, state, entry, onCorrect, sound],
   );
   const erase = useCallback(() => {
-    if (state === 'idle') setEntry((e) => e.slice(0, -1));
-  }, [state]);
+    if (state === 'idle' && !unlocked) setEntry((e) => e.slice(0, -1));
+  }, [state, unlocked]);
 
   useEffect(() => {
-    if (entry.length !== PIN.length) return;
+    if (entry.length !== PIN.length || unlocked) return;
     const id = window.setTimeout(() => {
       // wrong PIN: a gust of petals carries the entry away
       gustRef.current = 1;
@@ -545,22 +550,33 @@ export default function PinGate({
       else sound.wrong();
     }, 250);
     return () => window.clearTimeout(id);
-  }, [entry, sound]);
+  }, [entry, unlocked, sound]);
 
   useEffect(() => {
     if (state === 'idle') return;
-    const id = window.setTimeout(
-      () => {
-        if (state === 'open') onUnlock();
-        else {
-          setEntry('');
-          setState('idle');
-        }
-      },
-      state === 'open' ? 1500 : 1100,
-    );
+    if (state === 'open') {
+      // Keep the scene exactly the same — only fade out the PIN box
+      setShowPin(false);
+      setUnlocked(true);
+      onUnlock();
+      return;
+    }
+    const id = window.setTimeout(() => {
+      setEntry('');
+      setState('idle');
+    }, 1100);
     return () => window.clearTimeout(id);
   }, [state, onUnlock]);
+
+  // After 4.5s under the tree following unlock, gently reveal the sit button
+  useEffect(() => {
+    if (!unlocked || level !== 4 || sittingUnderTree) {
+      setShowSitButton(false);
+      return;
+    }
+    const id = window.setTimeout(() => setShowSitButton(true), TREE_SIT_DELAY);
+    return () => window.clearTimeout(id);
+  }, [unlocked, level, sittingUnderTree]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -580,9 +596,7 @@ export default function PinGate({
       role="dialog"
       aria-label="Enter PIN"
       data-shot="gate"
-      className={`fixed inset-0 z-50 overflow-hidden touch-none transition-all duration-[1400ms] ease-in ${
-        state === 'open' ? 'opacity-0 scale-110 pointer-events-none' : 'opacity-100'
-      }`}
+      className="fixed inset-0 z-50 overflow-hidden touch-none opacity-100"
       style={{
         background:
           'linear-gradient(180deg, #dee0ed 0%, #ecebf0 20%, #f5e6e3 40%, #fbf5e9 60%, #fcf6ea 93%, #e7e0c4 100%)',
@@ -629,20 +643,38 @@ export default function PinGate({
         onStand={handleStand}
         onToggleFlute={handleToggleFlute}
       />
-      {opened && state !== 'open' && !sitting && (
+      <TreeSitView open={sittingUnderTree} />
+      {opened && !sitting && !sittingUnderTree && (
         <ZoomSlider level={level} ready={ready} onStep={go} />
       )}
-      {entered && !sitting && (
+      {entered && !sitting && !sittingUnderTree && (
         <p className="pointer-events-none absolute left-1/2 top-[max(1.25rem,env(safe-area-inset-top))] z-30 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-white/70 bg-white/40 px-4 py-2 text-sm text-[#8a3f5c] shadow-[0_4px_14px_rgba(190,80,120,0.18)] backdrop-blur">
           <Volume2 size={16} aria-hidden="true" />
           आवाज़ बढ़ाकर सुनिए
         </p>
       )}
+      {unlocked && level === 4 && !sittingUnderTree && (
+        <button
+          type="button"
+          onClick={() => {
+            sound.wake();
+            sound.birds(true);
+            setSittingUnderTree(true);
+          }}
+          className={`absolute bottom-[16%] left-[22%] z-30 flex items-center gap-2 rounded-full border border-white/80 bg-white/55 px-5 py-2.5 text-sm font-medium text-[#7a3350] shadow-[0_10px_30px_rgba(190,80,120,0.28)] backdrop-blur-md transition-all duration-[1200ms] ease-out active:scale-95 ${
+            showSitButton
+              ? 'visible translate-y-0 opacity-100'
+              : 'pointer-events-none invisible translate-y-3 opacity-0'
+          }`}
+        >
+          Sit under the tree
+        </button>
+      )}
       <div
         className={`absolute inset-0 z-20 flex items-center justify-center p-6 [@media(max-height:600px)]:pt-16 transition-all ease-out ${
           showPin
             ? 'visible translate-y-0 opacity-100 blur-0 duration-[1800ms]'
-            : 'pointer-events-none invisible translate-y-4 opacity-0 blur-sm duration-500'
+            : 'pointer-events-none invisible translate-y-4 opacity-0 blur-sm duration-[1400ms]'
         }`}
       >
         <div
