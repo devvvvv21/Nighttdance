@@ -495,8 +495,13 @@ export default function PinGate({
     sound.wind(level === 4);
   }, [level, sound]);
 
-  // birds sing once the user interacts with the looking glass, phone, or bench
-  useEffect(() => sound.birds(level > 1 || phoneTaken || sitting), [level, phoneTaken, sitting, sound]);
+  // birds sing once the user interacts with the looking glass, phone, or bench,
+  // but stay quiet during the dusk/night story songs and moonlit night.
+  useEffect(() => {
+    const quietNight =
+      storyPhase === 'playing' || storyPhase === 'playing_next' || storyPhase === 'done';
+    sound.birds(!quietNight && (level > 1 || phoneTaken || sitting));
+  }, [level, phoneTaken, sitting, storyPhase, sound]);
 
   const go = useCallback(
     (next: number) => {

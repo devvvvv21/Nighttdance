@@ -64,16 +64,24 @@ export default function App() {
   const handleStoryAwaitClose = useCallback(() => {
     setStoryPhase('awaiting_close');
   }, []);
+  const handleStoryAdvanceNext = useCallback(() => {
+    storyTimeRef.current = 0;
+    setFogCleared(true);
+    setStoryPhase('playing_next');
+  }, []);
   const handleStoryEnded = useCallback(() => {
     setStoryPhase('done');
     setFogCleared(true);
   }, []);
   const handleStoryTime = useCallback((seconds: number) => {
     storyTimeRef.current = seconds;
-    if (seconds >= AAJ_DIN_CHADHEYA_VOCAL_AT + TRANSITION_RISE_SEC + TRANSITION_SETTLE_SEC) {
+    if (
+      storyPhase === 'playing' &&
+      seconds >= AAJ_DIN_CHADHEYA_VOCAL_AT + TRANSITION_RISE_SEC + TRANSITION_SETTLE_SEC
+    ) {
       setFogCleared(true);
     }
-  }, []);
+  }, [storyPhase]);
 
   const noop = useRef(() => undefined).current;
 
@@ -195,6 +203,7 @@ export default function App() {
         onSakuraPlayingChange={setSakuraPlaying}
         storyPhase={storyPhase}
         onStoryAwaitClose={handleStoryAwaitClose}
+        onStoryAdvanceNext={handleStoryAdvanceNext}
         onStoryEnded={handleStoryEnded}
         onStoryTime={handleStoryTime}
       />

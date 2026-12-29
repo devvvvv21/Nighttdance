@@ -1,11 +1,37 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { Eye, User } from 'lucide-react';
+import { Eye, Music, User } from 'lucide-react';
 import treeSitImg from './tree-sit.webp';
 import treePovFog from './tree-pov-fog.webp';
 import treePovClear from './tree-pov-clear.webp';
-import { getVocalTransitionCurve, type StoryPhase } from './storyMoment';
+import treePovSunset from './tree-pov-sunset.webp';
+import treePovDusk from './tree-pov-dusk.webp';
+import treePovMoon from './tree-pov-moon.webp';
+import { getStoryAtmosphereCurve, type StoryPhase } from './storyMoment';
 
-const PETAL_COLORS = ['#f7bccb', '#f4a9bd', '#fbd3de', '#ef9bb2', '#ffe0e8'];
+const WARM_PETALS: [number, number, number][] = [
+  [247, 188, 203],
+  [244, 169, 189],
+  [251, 211, 222],
+  [239, 155, 178],
+  [255, 224, 232],
+];
+
+const MOON_PETALS: [number, number, number][] = [
+  [222, 208, 238],
+  [208, 198, 232],
+  [236, 224, 246],
+  [196, 188, 226],
+  [242, 234, 250],
+];
+
+const blendPetalColor = (idx: number, nightMix: number) => {
+  const a = WARM_PETALS[idx];
+  const b = MOON_PETALS[idx];
+  const r = Math.round(a[0] + (b[0] - a[0]) * nightMix);
+  const g = Math.round(a[1] + (b[1] - a[1]) * nightMix);
+  const bl = Math.round(a[2] + (b[2] - a[2]) * nightMix);
+  return `rgb(${r},${g},${bl})`;
+};
 
 interface FreePetal {
   x: number; // 0..1 viewport fraction
@@ -16,12 +42,19 @@ interface FreePetal {
   spin: number;
   phase: number;
   size: number;
-  color: string;
+  colorIdx: number;
   depth: number; // 0 = distant soft, 1 = close larger
   alpha: number;
 }
 
-const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
+interface Star {
+  x: number;
+  y: number;
+  r: number;
+  twinkleSpeed: number;
+  phase: number;
+  baseAlpha: number;
+}
 
 function makePetal(spawnTopOrLeft = false, surge = 0): FreePetal {
   const depth = Math.pow(Math.random(), 0.85);
@@ -43,10 +76,21 @@ function makePetal(spawnTopOrLeft = false, surge = 0): FreePetal {
     spin: (Math.random() < 0.5 ? -1 : 1) * (0.7 + Math.random() * 1.6),
     phase: Math.random() * Math.PI * 2,
     size: 3.4 + depth * 4.8,
-    color: pick(PETAL_COLORS),
+    colorIdx: Math.floor(Math.random() * WARM_PETALS.length),
     depth,
     alpha: 0.48 + depth * 0.44,
   };
+}
+
+function makeStars(count: number): Star[] {
+  return Array.from({ length: count }, () => ({
+    x: Math.random(),
+    y: Math.random() * 0.42, // upper sky only
+    r: 0.6 + Math.random() * 1.35,
+    twinkleSpeed: 0.7 + Math.random() * 1.8,
+    phase: Math.random() * Math.PI * 2,
+    baseAlpha: 0.28 + Math.random() * 0.62,
+  }));
 }
 
 // Same delicate notched sakura petal shape used in the entry scene
@@ -78,10 +122,15 @@ export default function TreeSitView({
 }) {
   const [mounted, setMounted] = useState(open);
   const [visible, setVisible] = useState(false);
+  const [queueToastVisible, setQueueToastVisible] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const sunsetRef = useRef<HTMLImageElement>(null);
+  const duskRef = useRef<HTMLImageElement>(null);
+  const moonRef = useRef<HTMLImageElement>(null);
   const fogRef = useRef<HTMLImageElement>(null);
   const bloomRef = useRef<HTMLDivElement>(null);
+  const moonHaloRef = useRef<HTMLDivElement>(null);
 
   const storyPhaseRef = useRef(storyPhase);
   storyPhaseRef.current = storyPhase;
@@ -102,15 +151,28 @@ export default function TreeSitView({
     return () => window.clearTimeout(id);
   }, [open]);
 
-  // Preload POV images smoothly once the tree-sit scene mounts
+  // Preload all pixel-aligned POV stages so zero flicker ever occurs across transitions
   useEffect(() => {
     if (!open) return;
-    new Image().src = treePovFog;
-    new Image().src = treePovClear;
+    [treePovFog, treePovClear, treePovSunset, treePovDusk, treePovMoon].forEach((src) => {
+      const img = new Image();
+      img.src = src;
+    });
   }, [open]);
 
-  // Single 60fps loop driving BOTH the free-floating petals and the fog/bloom
-  // along the exact same "Aaj Din Chadheya" vocal curve.
+  // Soft notification toast when Aaj Din Chadheya ends and auto-advances to Bade Achhe Lagte Hain
+  useEffect(() => {
+    if (storyPhase !== 'playing_next') {
+      setQueueToastVisible(false);
+      return;
+    }
+    setQueueToastVisible(true);
+    const id = window.setTimeout(() => setQueueToastVisible(false), 5400);
+    return () => window.clearTimeout(id);
+  }, [storyPhase]);
+
+  // Single 60fps loop driving ALL layers (fog, post-sunset, deep dusk, moonrise,
+  // ascending moonlight halo, twinkling stars, and color-shifting petals).
   useEffect(() => {
     if (!mounted) return;
     const canvas = canvasRef.current;
@@ -131,8 +193,10 @@ export default function TreeSitView({
     window.addEventListener('resize', resize);
 
     const petals: FreePetal[] = Array.from({ length: 34 }, () => makePetal(false, 0));
+    const stars: Star[] = makeStars(58);
     let raf = 0;
     let last = performance.now();
+    let lastPhase: StoryPhase = storyPhaseRef.current;
     let lastReportedTime = 0;
     let lastReportedAt = performance.now();
     let smoothSongTime = 0;
@@ -141,9 +205,18 @@ export default function TreeSitView({
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const t = now / 1000;
+      const phase = storyPhaseRef.current;
+
+      // Reset smooth audio clock cleanly when switching from song5 -> song6
+      if (phase !== lastPhase) {
+        lastPhase = phase;
+        lastReportedTime = 0;
+        lastReportedAt = now;
+        smoothSongTime = 0;
+      }
 
       let songTime = 0;
-      if (storyPhaseRef.current === 'playing') {
+      if (phase === 'playing' || phase === 'playing_next') {
         const rawTime = storyTimeRef.current ?? 0;
         if (rawTime !== lastReportedTime) {
           lastReportedTime = rawTime;
@@ -157,31 +230,55 @@ export default function TreeSitView({
           smoothSongTime = 0;
         }
         songTime = smoothSongTime;
-      } else {
-        lastReportedTime = 0;
-        lastReportedAt = now;
-        smoothSongTime = 0;
       }
 
-      const curve = getVocalTransitionCurve(
+      const curve = getStoryAtmosphereCurve(
+        phase,
         songTime,
-        fogClearedRef.current || storyPhaseRef.current === 'done',
+        fogClearedRef.current || phase === 'done',
       );
 
-      // Update fog opacity & warm golden bloom directly for butter-smooth sync
+      // Update stacked pixel-aligned scene layers directly for silky 60fps dissolves
+      if (sunsetRef.current) {
+        sunsetRef.current.style.opacity = curve.sunsetOpacity.toFixed(4);
+      }
+      if (duskRef.current) {
+        duskRef.current.style.opacity = curve.duskOpacity.toFixed(4);
+      }
+      if (moonRef.current) {
+        moonRef.current.style.opacity = curve.moonOpacity.toFixed(4);
+      }
       if (fogRef.current) {
         fogRef.current.style.opacity = curve.fogOpacity.toFixed(4);
       }
       if (bloomRef.current) {
         bloomRef.current.style.opacity = (curve.bloom * 0.42).toFixed(4);
       }
+      if (moonHaloRef.current) {
+        moonHaloRef.current.style.opacity = curve.moonGlow.toFixed(4);
+        moonHaloRef.current.style.background = `radial-gradient(circle at 76% ${(curve.moonGlowY * 100).toFixed(2)}%, rgba(226, 236, 255, 0.92) 0%, rgba(164, 192, 245, 0.42) 28%, rgba(105, 136, 204, 0) 68%)`;
+      }
+
+      ctx.clearRect(0, 0, w, h);
+
+      // Delicate twinkling stars fade in gently through late dusk & moonlight
+      if (curve.starsOpacity > 0.01) {
+        for (let i = 0; i < stars.length; i++) {
+          const s = stars[i];
+          const twinkle = 0.55 + 0.45 * Math.sin(t * s.twinkleSpeed + s.phase);
+          ctx.globalAlpha = curve.starsOpacity * s.baseAlpha * twinkle;
+          ctx.fillStyle = '#f2f6ff';
+          ctx.beginPath();
+          ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
 
       // Gently spawn more petals during the vocal surge (all stay free in the air)
       while (petals.length < curve.targetPetals) {
         petals.push(makePetal(true, curve.surge));
       }
-
-      ctx.clearRect(0, 0, w, h);
 
       for (let i = petals.length - 1; i >= 0; i--) {
         const p = petals[i];
@@ -208,7 +305,7 @@ export default function TreeSitView({
         ctx.translate(px, py);
         ctx.rotate(turn * 0.72);
         ctx.scale(0.32 + Math.abs(Math.cos(turn * 1.25)) * 0.68, 1);
-        drawPetal(ctx, p.size, p.color);
+        drawPetal(ctx, p.size, blendPetalColor(p.colorIdx, curve.nightMix));
         ctx.restore();
       }
 
@@ -227,7 +324,7 @@ export default function TreeSitView({
   return (
     <div
       data-shot="tree-sit"
-      className={`fixed inset-0 z-30 overflow-hidden bg-[#f5e6e3] transition-opacity duration-[1400ms] ease-out ${
+      className={`fixed inset-0 z-30 overflow-hidden bg-[#171d36] transition-opacity duration-[1400ms] ease-out ${
         visible ? 'opacity-100' : 'pointer-events-none opacity-0'
       }`}
     >
@@ -242,7 +339,7 @@ export default function TreeSitView({
         }`}
       />
 
-      {/* POV (close look): clear sunset lake underneath, foggy layer lifted along the vocal curve */}
+      {/* POV (close look): 5 pixel-aligned layers transitioning from fog -> sunset -> post-sunset -> deep dusk -> moonlit night */}
       <div
         className={`absolute inset-0 transition-opacity duration-[900ms] ease-in-out ${
           pov ? 'opacity-100' : 'opacity-0 pointer-events-none'
@@ -256,6 +353,36 @@ export default function TreeSitView({
           className="absolute inset-0 h-full w-full select-none object-cover object-bottom"
         />
         <img
+          ref={sunsetRef}
+          src={treePovSunset}
+          data-shot
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className="absolute inset-0 h-full w-full select-none object-cover object-bottom will-change-[opacity]"
+          style={{ opacity: storyPhase === 'playing_next' || storyPhase === 'done' ? 1 : 0 }}
+        />
+        <img
+          ref={duskRef}
+          src={treePovDusk}
+          data-shot
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className="absolute inset-0 h-full w-full select-none object-cover object-bottom will-change-[opacity]"
+          style={{ opacity: storyPhase === 'done' ? 1 : 0 }}
+        />
+        <img
+          ref={moonRef}
+          src={treePovMoon}
+          data-shot
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className="absolute inset-0 h-full w-full select-none object-cover object-bottom will-change-[opacity]"
+          style={{ opacity: storyPhase === 'done' ? 1 : 0 }}
+        />
+        <img
           ref={fogRef}
           src={treePovFog}
           data-shot
@@ -267,7 +394,7 @@ export default function TreeSitView({
         />
       </div>
 
-      {/* Subtle golden sunset bloom synced to the vocal swell */}
+      {/* Subtle golden sunset bloom synced to Aaj Din Chadheya's vocal swell */}
       <div
         ref={bloomRef}
         aria-hidden="true"
@@ -279,13 +406,39 @@ export default function TreeSitView({
         }}
       />
 
-      {/* Lush, free-floating cherry blossom petals synced to the vocal curve */}
+      {/* Ascending silvery moonlight halo synced to 2:24–2:34 of Bade Achhe Lagte Hain */}
+      <div
+        ref={moonHaloRef}
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 mix-blend-screen will-change-[opacity]"
+        style={{ opacity: 0 }}
+      />
+
+      {/* Twinkling stars & color-shifting free-floating cherry blossom petals */}
       <canvas
         ref={canvasRef}
         data-shot
         className="pointer-events-none absolute inset-0 h-full w-full"
         aria-hidden="true"
       />
+
+      {/* Soft floating queue notification when Bade Achhe Lagte Hain auto-starts */}
+      <div
+        aria-live="polite"
+        className={`pointer-events-none fixed inset-x-0 top-[max(1.25rem,env(safe-area-inset-top))] z-40 flex justify-center px-4 transition-all duration-[1200ms] ease-out ${
+          queueToastVisible ? 'translate-y-0 opacity-100' : '-translate-y-3 opacity-0'
+        }`}
+      >
+        <div className="flex items-center gap-2.5 rounded-full border border-white/35 bg-[#191d3a]/60 px-4 py-2 text-white shadow-[0_10px_32px_rgba(8,10,28,0.45)] backdrop-blur-md">
+          <Music size={14} className="shrink-0 text-[#f9b5cb]" aria-hidden="true" />
+          <div className="text-[11px] leading-tight sm:text-xs">
+            <span className="block font-medium text-white/95">Next song playing in queue</span>
+            <span className="block text-[10px] text-white/70 sm:text-[11px]">
+              Bade Achhe Lagte Hain
+            </span>
+          </div>
+        </div>
+      </div>
 
       {/* Toggle button between Back view and POV — fades out cleanly once notification arrives */}
       <button

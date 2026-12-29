@@ -185,7 +185,7 @@ export function buildAssetManifest(): AssetEntry[] {
 
   // Music player tracks stored as blob URLs (saves JS heap vs keeping raw ArrayBuffers)
   const songLabels = ['Dariya', 'Tu Hai Kahan', 'Finding Her', 'Apa Fer Milaange', 'Aaj Din Chadheya', 'Bade Achhe Lagte Hain'];
-  const songEstimates = [3_514_000, 4_222_000, 3_320_000, 3_421_000, 5_076_000, 4_900_000];
+  const songEstimates = [3_514_000, 4_222_000, 3_320_000, 3_421_000, 5_076_000, 5_000_000];
   SONG_AUDIO_URLS.forEach((url, idx) => {
     entries.push({
       url,

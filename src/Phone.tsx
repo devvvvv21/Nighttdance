@@ -98,6 +98,7 @@ export default function Phone({
   onSakuraPlayingChange,
   storyPhase = 'idle',
   onStoryAwaitClose,
+  onStoryAdvanceNext,
   onStoryEnded,
   onStoryTime,
 }: {
@@ -109,6 +110,7 @@ export default function Phone({
   onSakuraPlayingChange?: (playing: boolean) => void;
   storyPhase?: StoryPhase;
   onStoryAwaitClose?: () => void;
+  onStoryAdvanceNext?: () => void;
   onStoryEnded?: () => void;
   onStoryTime?: (seconds: number) => void;
 }) {
@@ -116,7 +118,7 @@ export default function Phone({
   const [activeApp, setActiveApp] = useState<AppId | null>(null);
   const [sakuraLockedToast, setSakuraLockedToast] = useState(false);
   const sakuraHasNotif = storyPhase === 'notified' || storyPhase === 'awaiting_close';
-  const sakuraLocked = storyPhase === 'playing';
+  const sakuraLocked = storyPhase === 'playing' || storyPhase === 'playing_next';
   const [pull, setPull] = useState(0); // how far the lock screen is dragged up, in px
   const [lockDragging, setLockDragging] = useState(false);
   const from = useRef<number | null>(null);
@@ -563,7 +565,9 @@ export default function Phone({
                     padding: 'calc(var(--p, 1cqw) * 1.2) calc(var(--p, 1cqw) * 3)',
                   }}
                 >
-                  Aaj Din Chadheya is playing…
+                  {storyPhase === 'playing_next'
+                    ? 'Bade Achhe Lagte Hain is playing…'
+                    : 'Aaj Din Chadheya is playing…'}
                 </p>
               </div>
             )}
@@ -578,6 +582,7 @@ export default function Phone({
               onPlayingChange={onSakuraPlayingChange}
               storyPhase={storyPhase}
               onStoryAwaitClose={onStoryAwaitClose}
+              onStoryAdvanceNext={onStoryAdvanceNext}
               onStoryEnded={onStoryEnded}
               onStoryTime={onStoryTime}
             />
