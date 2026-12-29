@@ -1,226 +1,212 @@
-// Shared heart-shaped, multi-shade, textured blossom petals used across the app.
+// Shared realistic cherry blossom (sakura) petal renderer backed by a real
+// botanical macro sprite atlas (6 distinct natural shapes & rich pink shades).
+import sakuraPetalsAtlasUrl from './sakura-petals-atlas.webp';
 
-export type PetalTexture = 'silk' | 'veined' | 'tipped' | 'dewy';
+export const PETAL_ATLAS_URL = sakuraPetalsAtlasUrl;
+export const PETAL_ATLAS_COLS = 3;
+export const PETAL_ATLAS_ROWS = 2;
+export const PETAL_SPRITE_COUNT = PETAL_ATLAS_COLS * PETAL_ATLAS_ROWS;
+const CELL_PX = 160;
 
-export interface PetalStyle {
-  base: [number, number, number]; // warm daylight/sunset RGB
-  edge: [number, number, number]; // deeper rim / tip RGB
-  moonBase: [number, number, number]; // cool moonlit RGB
-  moonEdge: [number, number, number]; // moonlit rim RGB
-  texture: PetalTexture;
-}
+// Subtle natural color-tone steps from warm twilight sakura pink (0)
+// to cool moonlit dusty-rose sakura (1). Never washes out to white.
+const WARM_GAIN: [number, number, number] = [1.0, 1.0, 1.0];
+const MOON_GAIN: [number, number, number] = [0.80, 0.72, 0.88];
 
-// Rich, harmonious shade palette: pearl ivory, blush porcelain, rosewater,
-// coral-pink, dusty mauve-rose, petal peach, soft cherry, and deep berry-blush.
-export const PETAL_STYLES: PetalStyle[] = [
-  {
-    base: [255, 240, 244],
-    edge: [246, 190, 206],
-    moonBase: [232, 228, 248],
-    moonEdge: [192, 184, 226],
-    texture: 'silk',
-  },
-  {
-    base: [252, 214, 224],
-    edge: [233, 146, 174],
-    moonBase: [218, 206, 238],
-    moonEdge: [172, 158, 210],
-    texture: 'veined',
-  },
-  {
-    base: [255, 228, 220],
-    edge: [240, 166, 164],
-    moonBase: [224, 212, 236],
-    moonEdge: [178, 168, 214],
-    texture: 'tipped',
-  },
-  {
-    base: [248, 196, 212],
-    edge: [218, 126, 158],
-    moonBase: [212, 198, 234],
-    moonEdge: [162, 148, 204],
-    texture: 'dewy',
-  },
-  {
-    base: [253, 232, 240],
-    edge: [228, 158, 184],
-    moonBase: [228, 220, 246],
-    moonEdge: [182, 174, 222],
-    texture: 'silk',
-  },
-  {
-    base: [246, 182, 200],
-    edge: [204, 112, 144],
-    moonBase: [204, 190, 228],
-    moonEdge: [152, 138, 196],
-    texture: 'veined',
-  },
-  {
-    base: [255, 222, 232],
-    edge: [238, 148, 178],
-    moonBase: [226, 214, 242],
-    moonEdge: [176, 164, 216],
-    texture: 'tipped',
-  },
-  {
-    base: [244, 198, 218],
-    edge: [210, 132, 168],
-    moonBase: [210, 202, 238],
-    moonEdge: [160, 154, 210],
-    texture: 'dewy',
-  },
+// Gentle fallback rose shades used only during the first frames before atlas decode
+const FALLBACK_COLORS = [
+  '#df8ca9',
+  '#d27799',
+  '#e4919e',
+  '#c9779d',
+  '#c16b8d',
+  '#e69ab2',
 ];
 
-const TEXTURES: PetalTexture[] = ['silk', 'veined', 'tipped', 'dewy'];
-
-export function pickPetalVariant(): { styleIdx: number; texture: PetalTexture; shadeShift: number } {
-  const styleIdx = Math.floor(Math.random() * PETAL_STYLES.length);
-  const texture = TEXTURES[Math.floor(Math.random() * TEXTURES.length)];
-  // Per-petal micro lightness variation (-18..+14) so no two petals look identical
-  const shadeShift = Math.round((Math.random() - 0.54) * 30);
-  return { styleIdx, texture, shadeShift };
+export interface PetalVariant {
+  spriteIdx: number; // 0..5 distinct natural sakura petal shape/shade
+  flipX: 1 | -1;     // horizontal mirror for 12 natural silhouettes
+  shade: number;     // 0.78..1.00 subtle natural brightness multiplier (never >1)
+  aspect: number;    // 0.90..1.10 gentle organic proportion variation
 }
 
-const clamp255 = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
-
-function mixRgb(
-  a: [number, number, number],
-  b: [number, number, number],
-  t: number,
-  shift = 0,
-): [number, number, number] {
-  return [
-    clamp255(a[0] + (b[0] - a[0]) * t + shift),
-    clamp255(a[1] + (b[1] - a[1]) * t + shift * 0.92),
-    clamp255(a[2] + (b[2] - a[2]) * t + shift * 0.85),
-  ];
+export function pickPetalVariant(): PetalVariant {
+  return {
+    spriteIdx: Math.floor(Math.random() * PETAL_SPRITE_COUNT),
+    flipX: Math.random() < 0.5 ? 1 : -1,
+    // Strictly <= 1.0 so petals keep rich authentic sakura color and never clip white
+    shade: 0.80 + Math.random() * 0.20,
+    aspect: 0.90 + Math.random() * 0.20,
+  };
 }
 
-const rgb = (c: [number, number, number], a = 1) =>
-  a >= 0.999 ? `rgb(${c[0]},${c[1]},${c[2]})` : `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
+let sourceImg: HTMLImageElement | null = null;
+let sourceLoaded = false;
+let sourceData: ImageData | null = null;
+const readyListeners = new Set<() => void>();
 
-// Defines a delicate heart-shaped blossom petal path centered around (0, 0).
-// Twin softly rounded upper lobes dip gently into a sweet heart notch at the top,
-// curving gracefully downward into a soft rounded tip.
-export function traceHeartPetalPath(ctx: CanvasRenderingContext2D, s: number) {
-  ctx.beginPath();
-  ctx.moveTo(0, s * 1.08);
-  // Left curve sweeping up to the outer left heart lobe
-  ctx.bezierCurveTo(-s * 0.56, s * 0.66, -s * 1.06, s * 0.04, -s * 0.88, -s * 0.54);
-  // Upper left lobe crest rounding down into the center heart notch
-  ctx.bezierCurveTo(-s * 0.72, -s * 1.02, -s * 0.14, -s * 1.02, 0, -s * 0.54);
-  // Center heart notch rising into the upper right lobe crest
-  ctx.bezierCurveTo(s * 0.14, -s * 1.02, s * 0.72, -s * 1.02, s * 0.88, -s * 0.54);
-  // Right curve sweeping gracefully back to the rounded bottom tip
-  ctx.bezierCurveTo(s * 1.06, s * 0.04, s * 0.56, s * 0.66, 0, s * 1.08);
-  ctx.closePath();
-}
+// Single cached night-graded offscreen atlas (480x320) so rendering 100+ petals is instant
+let tintedCanvas: HTMLCanvasElement | null = null;
+let tintedCtx: CanvasRenderingContext2D | null = null;
+let lastBakedNightMix = -1;
 
-export function drawHeartPetal(
-  ctx: CanvasRenderingContext2D,
-  s: number,
-  styleIdx: number,
-  texture: PetalTexture,
-  nightMix: number,
-  shadeShift = 0,
-  withRim = true,
-) {
-  const st = PETAL_STYLES[styleIdx % PETAL_STYLES.length];
-  const baseCol = mixRgb(st.base, st.moonBase, nightMix, shadeShift);
-  const edgeCol = mixRgb(st.edge, st.moonEdge, nightMix, shadeShift * 0.75);
-  const coreCol: [number, number, number] = [
-    clamp255(baseCol[0] + 18),
-    clamp255(baseCol[1] + 16),
-    clamp255(baseCol[2] + 18),
-  ];
+// Slightly darker variant atlas (shade <= 0.86) for natural per-petal depth
+let shadedCanvas: HTMLCanvasElement | null = null;
+let shadedCtx: CanvasRenderingContext2D | null = null;
+let lastBakedShadedMix = -1;
 
-  traceHeartPetalPath(ctx, s);
-
-  // Fill with per-texture painterly gradient
-  if (texture === 'tipped') {
-    const grad = ctx.createLinearGradient(0, s * 1.05, 0, -s * 0.95);
-    grad.addColorStop(0, rgb(coreCol));
-    grad.addColorStop(0.45, rgb(baseCol));
-    grad.addColorStop(1, rgb(edgeCol));
-    ctx.fillStyle = grad;
-  } else if (texture === 'silk') {
-    const grad = ctx.createRadialGradient(-s * 0.18, s * 0.25, s * 0.08, 0, -s * 0.1, s * 1.25);
-    grad.addColorStop(0, rgb(coreCol));
-    grad.addColorStop(0.6, rgb(baseCol));
-    grad.addColorStop(1, rgb(edgeCol));
-    ctx.fillStyle = grad;
-  } else if (texture === 'dewy') {
-    const grad = ctx.createLinearGradient(-s * 0.75, -s * 0.65, s * 0.7, s * 0.85);
-    grad.addColorStop(0, rgb(edgeCol));
-    grad.addColorStop(0.48, rgb(baseCol));
-    grad.addColorStop(1, rgb(coreCol));
-    ctx.fillStyle = grad;
-  } else {
-    // veined
-    const grad = ctx.createRadialGradient(0, s * 0.55, s * 0.05, 0, -s * 0.1, s * 1.25);
-    grad.addColorStop(0, rgb(coreCol));
-    grad.addColorStop(0.55, rgb(baseCol));
-    grad.addColorStop(1, rgb(edgeCol));
-    ctx.fillStyle = grad;
+export function ensurePetalAtlas(onReady?: () => void): boolean {
+  if (onReady && !sourceLoaded) {
+    readyListeners.add(onReady);
   }
-  ctx.fill();
+  if (!sourceImg && typeof Image !== 'undefined') {
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      sourceLoaded = true;
+      try {
+        const scratch = document.createElement('canvas');
+        scratch.width = img.naturalWidth || PETAL_ATLAS_COLS * CELL_PX;
+        scratch.height = img.naturalHeight || PETAL_ATLAS_ROWS * CELL_PX;
+        const sctx = scratch.getContext('2d');
+        if (sctx) {
+          sctx.drawImage(img, 0, 0);
+          sourceData = sctx.getImageData(0, 0, scratch.width, scratch.height);
+        }
+      } catch {
+        sourceData = null;
+      }
+      lastBakedNightMix = -1;
+      lastBakedShadedMix = -1;
+      readyListeners.forEach((fn) => fn());
+      readyListeners.clear();
+    };
+    img.src = sakuraPetalsAtlasUrl;
+    sourceImg = img;
+  }
+  return sourceLoaded;
+}
 
-  // Subtle internal surface texture clipped to the heart silhouette
-  if (s >= 3.2) {
-    ctx.save();
-    ctx.clip();
+function getGradedAtlas(nightMix: number, extraDim: number): HTMLCanvasElement | null {
+  if (!sourceLoaded || !sourceImg) return null;
+  const clampedMix = Math.max(0, Math.min(1, nightMix));
 
-    if (texture === 'veined') {
-      ctx.strokeStyle = rgb(edgeCol, 0.36);
-      ctx.lineWidth = Math.max(0.4, s * 0.07);
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      // Center rib
-      ctx.moveTo(0, s * 0.92);
-      ctx.quadraticCurveTo(0, s * 0.1, 0, -s * 0.45);
-      // Left delicate fan vein
-      ctx.moveTo(0, s * 0.62);
-      ctx.quadraticCurveTo(-s * 0.34, s * 0.12, -s * 0.52, -s * 0.48);
-      // Right delicate fan vein
-      ctx.moveTo(0, s * 0.62);
-      ctx.quadraticCurveTo(s * 0.34, s * 0.12, s * 0.52, -s * 0.48);
-      ctx.stroke();
-    } else if (texture === 'dewy') {
-      // Soft luminous pearl sheen on upper-left lobe + tiny dew highlight
-      ctx.fillStyle = rgb([255, 252, 255], 0.38 - nightMix * 0.12);
-      ctx.beginPath();
-      ctx.ellipse(-s * 0.34, -s * 0.28, s * 0.26, s * 0.14, -0.55, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = rgb([255, 255, 255], 0.55 - nightMix * 0.15);
-      ctx.beginPath();
-      ctx.arc(-s * 0.22, -s * 0.44, Math.max(0.45, s * 0.09), 0, Math.PI * 2);
-      ctx.fill();
-    } else if (texture === 'tipped') {
-      // Soft velvet crease dipping from the center heart notch
-      const crease = ctx.createLinearGradient(0, -s * 0.6, 0, s * 0.45);
-      crease.addColorStop(0, rgb(edgeCol, 0.42));
-      crease.addColorStop(1, rgb(edgeCol, 0));
-      ctx.strokeStyle = crease;
-      ctx.lineWidth = Math.max(0.6, s * 0.12);
-      ctx.beginPath();
-      ctx.moveTo(0, -s * 0.54);
-      ctx.lineTo(0, s * 0.42);
-      ctx.stroke();
+  const isShaded = extraDim < 0.99;
+  let canvas = isShaded ? shadedCanvas : tintedCanvas;
+  let ctx = isShaded ? shadedCtx : tintedCtx;
+  const lastMix = isShaded ? lastBakedShadedMix : lastBakedNightMix;
+
+  if (!canvas) {
+    canvas = document.createElement('canvas');
+    canvas.width = sourceImg.naturalWidth || PETAL_ATLAS_COLS * CELL_PX;
+    canvas.height = sourceImg.naturalHeight || PETAL_ATLAS_ROWS * CELL_PX;
+    ctx = canvas.getContext('2d');
+    if (isShaded) {
+      shadedCanvas = canvas;
+      shadedCtx = ctx;
     } else {
-      // silk: whisper-soft highlight curve near right lobe
-      ctx.fillStyle = rgb([255, 252, 254], 0.28 - nightMix * 0.08);
-      ctx.beginPath();
-      ctx.ellipse(s * 0.28, -s * 0.15, s * 0.22, s * 0.36, 0.35, 0, Math.PI * 2);
-      ctx.fill();
+      tintedCanvas = canvas;
+      tintedCtx = ctx;
+    }
+  }
+  if (!ctx) return null;
+
+  // Only re-bake when lighting actually shifts enough to perceive
+  if (Math.abs(clampedMix - lastMix) > 0.03) {
+    const gr = (WARM_GAIN[0] + (MOON_GAIN[0] - WARM_GAIN[0]) * clampedMix) * extraDim;
+    const gg = (WARM_GAIN[1] + (MOON_GAIN[1] - WARM_GAIN[1]) * clampedMix) * extraDim;
+    const gb = (WARM_GAIN[2] + (MOON_GAIN[2] - WARM_GAIN[2]) * clampedMix) * extraDim;
+
+    if (sourceData) {
+      const out = ctx.createImageData(sourceData.width, sourceData.height);
+      const src = sourceData.data;
+      const dst = out.data;
+      for (let i = 0; i < src.length; i += 4) {
+        const a = src[i + 3];
+        if (a === 0) {
+          dst[i + 3] = 0;
+          continue;
+        }
+        dst[i] = Math.min(255, Math.round(src[i] * gr));
+        dst[i + 1] = Math.min(255, Math.round(src[i + 1] * gg));
+        dst[i + 2] = Math.min(255, Math.round(src[i + 2] * gb));
+        dst[i + 3] = a;
+      }
+      ctx.putImageData(out, 0, 0);
+    } else {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(sourceImg, 0, 0);
     }
 
-    ctx.restore();
+    if (isShaded) lastBakedShadedMix = clampedMix;
+    else lastBakedNightMix = clampedMix;
   }
 
-  if (withRim) {
-    traceHeartPetalPath(ctx, s);
-    ctx.strokeStyle = rgb(edgeCol, 0.36);
-    ctx.lineWidth = Math.max(0.45, s * 0.08);
-    ctx.stroke();
+  return canvas;
+}
+
+// Crisp fallback obovate sakura silhouette (never a heart, never pure white)
+function drawFallbackSakura(ctx: CanvasRenderingContext2D, s: number, spriteIdx: number) {
+  ctx.fillStyle = FALLBACK_COLORS[spriteIdx % FALLBACK_COLORS.length];
+  ctx.beginPath();
+  ctx.moveTo(0, s * 1.15);
+  ctx.bezierCurveTo(-s * 0.48, s * 0.65, -s * 0.66, -s * 0.35, -s * 0.24, -s * 0.96);
+  ctx.quadraticCurveTo(-s * 0.08, -s * 1.05, 0, -s * 0.78);
+  ctx.quadraticCurveTo(s * 0.08, -s * 1.05, s * 0.28, -s * 0.94);
+  ctx.bezierCurveTo(s * 0.64, -s * 0.32, s * 0.42, s * 0.62, 0, s * 1.15);
+  ctx.closePath();
+  ctx.fill();
+}
+
+export function drawSakuraPetal(
+  ctx: CanvasRenderingContext2D,
+  size: number,
+  variant: PetalVariant,
+  nightMix: number,
+  options?: { resting?: boolean },
+) {
+  const ready = ensurePetalAtlas();
+  // Use slightly dimmer atlas for half the petals to create rich layered depth
+  const useShaded = variant.shade < 0.89;
+  const atlas = ready ? getGradedAtlas(nightMix, useShaded ? 0.85 : 1.0) : null;
+
+  if (!atlas) {
+    ctx.save();
+    ctx.scale(variant.flipX, variant.aspect);
+    drawFallbackSakura(ctx, size, variant.spriteIdx);
+    ctx.restore();
+    return;
   }
+
+  const col = variant.spriteIdx % PETAL_ATLAS_COLS;
+  const row = Math.floor(variant.spriteIdx / PETAL_ATLAS_COLS);
+  const cellW = atlas.width / PETAL_ATLAS_COLS;
+  const cellH = atlas.height / PETAL_ATLAS_ROWS;
+  const sx = col * cellW;
+  const sy = row * cellH;
+
+  // Match the visual scale of the painted sakura petals in the scene artwork
+  const drawSize = size * 2.7;
+
+  ctx.save();
+  if (options?.resting) {
+    // Whisper-soft contact shadow so resting petals sit naturally ON grass/clothes/shoes
+    ctx.fillStyle = 'rgba(18, 10, 22, 0.24)';
+    ctx.beginPath();
+    ctx.ellipse(0, drawSize * 0.08, drawSize * 0.36, drawSize * 0.22, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.scale(variant.flipX, variant.aspect);
+  ctx.drawImage(
+    atlas,
+    sx,
+    sy,
+    cellW,
+    cellH,
+    -drawSize / 2,
+    -drawSize / 2,
+    drawSize,
+    drawSize,
+  );
+  ctx.restore();
 }

@@ -3,6 +3,7 @@ import { Eye, PersonStanding, User } from 'lucide-react';
 import benchPov from './bench-pov.webp';
 import benchBack from './bench-back.webp';
 import { getAssetUrl } from './preloadRegistry';
+import { PETAL_ATLAS_COLS, PETAL_ATLAS_ROWS, PETAL_ATLAS_URL } from './petals';
 
 const SCENE_W = 941;
 const SCENE_H = 1672;
@@ -50,14 +51,14 @@ function SoundWave() {
   );
 }
 
-// Delicate ambient heart-shaped blossom petals drifting from the upper-left sakura branch
+// Delicate ambient real sakura petals drifting from the upper-left branch
 const PETALS = [
-  { left: '8%', delay: '0s', dur: '11s', size: 11, drift: 48, from: '#fff0f4', to: '#f29eb9' },
-  { left: '16%', delay: '3.2s', dur: '13s', size: 9, drift: 62, from: '#ffdbe6', to: '#e48ba8' },
-  { left: '4%', delay: '6.1s', dur: '12s', size: 10, drift: 55, from: '#ffe4dc', to: '#eea0a2' },
-  { left: '22%', delay: '8.4s', dur: '14s', size: 8.5, drift: 42, from: '#f9d4e4', to: '#d47ea2' },
-  { left: '12%', delay: '1.8s', dur: '15s', size: 9.5, drift: 70, from: '#ffeaf0', to: '#eb96b4' },
-  { left: '28%', delay: '5.0s', dur: '12.5s', size: 8, drift: 46, from: '#ffd6e2', to: '#dc82a4' },
+  { left: '8%', delay: '0s', dur: '11s', size: 22, drift: 48, spriteIdx: 0 },
+  { left: '16%', delay: '3.2s', dur: '13s', size: 18, drift: 62, spriteIdx: 1 },
+  { left: '4%', delay: '6.1s', dur: '12s', size: 20, drift: 55, spriteIdx: 2 },
+  { left: '22%', delay: '8.4s', dur: '14s', size: 17, drift: 42, spriteIdx: 3 },
+  { left: '12%', delay: '1.8s', dur: '15s', size: 19, drift: 70, spriteIdx: 4 },
+  { left: '28%', delay: '5.0s', dur: '12.5s', size: 16, drift: 46, spriteIdx: 5 },
 ];
 
 function useBoxSize(ref: RefObject<HTMLDivElement>) {
@@ -199,39 +200,32 @@ export default function BenchView({
           }`}
         />
 
-        {/* Soft drifting heart-shaped sakura petals matching the branch in the upper-left corner */}
+        {/* Soft drifting real sakura petals matching the branch in the upper-left corner */}
         <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-          {PETALS.map((p, idx) => (
-            <svg
-              key={idx}
-              viewBox="-12 -12 24 24"
-              className="bench-petal absolute -top-4"
-              style={
-                {
-                  left: p.left,
-                  width: p.size,
-                  height: p.size,
-                  ['--drift' as string]: `${p.drift}px`,
-                  filter: 'drop-shadow(0 0 4px rgba(255, 200, 216, 0.38))',
-                  animation: `benchPetal ${p.dur} linear ${p.delay} infinite`,
-                } as CSSProperties
-              }
-            >
-              <defs>
-                <linearGradient id={`bp-${idx}`} x1="0" y1="1" x2="0" y2="0">
-                  <stop offset="0%" stopColor={p.from} />
-                  <stop offset="100%" stopColor={p.to} />
-                </linearGradient>
-              </defs>
-              <path
-                d="M0 10.5 C-5.5 6.4 -10.2 0.4 -8.5 -5.2 C-7 -9.8 -1.4 -9.8 0 -5.2 C1.4 -9.8 7 -9.8 8.5 -5.2 C10.2 0.4 5.5 6.4 0 10.5 Z"
-                fill={`url(#bp-${idx})`}
-                stroke={p.to}
-                strokeWidth="0.6"
-                strokeOpacity="0.45"
+          {PETALS.map((p, idx) => {
+            const col = p.spriteIdx % PETAL_ATLAS_COLS;
+            const row = Math.floor(p.spriteIdx / PETAL_ATLAS_COLS);
+            const posX = (col / (PETAL_ATLAS_COLS - 1)) * 100;
+            const posY = (row / (PETAL_ATLAS_ROWS - 1)) * 100;
+            return (
+              <span
+                key={idx}
+                className="bench-petal absolute -top-6 bg-no-repeat"
+                style={
+                  {
+                    left: p.left,
+                    width: p.size,
+                    height: p.size,
+                    backgroundImage: `url(${PETAL_ATLAS_URL})`,
+                    backgroundSize: `${PETAL_ATLAS_COLS * 100}% ${PETAL_ATLAS_ROWS * 100}%`,
+                    backgroundPosition: `${posX}% ${posY}%`,
+                    ['--drift' as string]: `${p.drift}px`,
+                    animation: `benchPetal ${p.dur} linear ${p.delay} infinite`,
+                  } as CSSProperties
+                }
               />
-            </svg>
-          ))}
+            );
+          })}
         </div>
       </div>
 
