@@ -9,6 +9,7 @@ import TreeSitView from './TreeSitView';
 import type { StoryPhase } from './storyMoment';
 import { startFlute, stopFlute, warmFlute } from './fluteAudio';
 import { getAssetUrl } from './preloadRegistry';
+import { drawHeartPetal, pickPetalVariant, type PetalTexture } from './petals';
 
 const HOLD = 1200; // ms you must stay on a zoom step before the next one
 const PIN_DELAY = 2000; // ms of quiet under the tree before the PIN appears
@@ -25,7 +26,6 @@ const BLOSSOMS: Array<[number, number]> = [
   [0.4, 0.47], [0.62, 0.48], [0.18, 0.47], [0.48, 0.5], [0.66, 0.51], [0.33, 0.56],
   [0.42, 0.6], [0.14, 0.36],
 ];
-const PETAL_COLORS = ['#f6b8c6', '#f3a9bb', '#f9ccd5', '#ee9bb1'];
 const IMAGE_W = 756;
 const IMAGE_H = 1344;
 
@@ -52,7 +52,9 @@ interface Petal {
   spin: number;
   phase: number;
   size: number;
-  color: string;
+  styleIdx: number;
+  texture: PetalTexture;
+  shadeShift: number;
   depth: number; // how far down into the grass it will settle
   age: number;
 }
@@ -63,13 +65,16 @@ interface Resting {
   angle: number;
   flat: number;
   size: number;
-  color: string;
+  styleIdx: number;
+  texture: PetalTexture;
+  shadeShift: number;
 }
 
 const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
 
 function newPetal(): Petal {
   const [bx, by] = pick(BLOSSOMS);
+  const variant = pickPetalVariant();
   return {
     x: bx + (Math.random() - 0.5) * 0.08,
     y: by + (Math.random() - 0.5) * 0.04,
@@ -79,14 +84,23 @@ function newPetal(): Petal {
     swirl: 0.012 + Math.random() * 0.035,
     spin: (Math.random() < 0.5 ? -1 : 1) * (0.8 + Math.random() * 1.8),
     phase: Math.random() * Math.PI * 2,
-    size: 4 + Math.random() * 4,
-    color: pick(PETAL_COLORS),
+    size: 4.2 + Math.random() * 4.2,
+    styleIdx: variant.styleIdx,
+    texture: variant.texture,
+    shadeShift: variant.shadeShift,
     depth: Math.pow(Math.random(), 0.8),
     age: 0,
   };
 }
 
-function settle(x: number, depth: number, size: number, color: string): Resting {
+function settle(
+  x: number,
+  depth: number,
+  size: number,
+  styleIdx: number,
+  texture: PetalTexture,
+  shadeShift: number,
+): Resting {
   const top = groundAt(x);
   return {
     x,
@@ -94,23 +108,21 @@ function settle(x: number, depth: number, size: number, color: string): Resting 
     angle: Math.random() * Math.PI * 2,
     flat: 0.35 + Math.random() * 0.35,
     size: size * (0.8 + Math.random() * 0.2),
-    color,
+    styleIdx,
+    texture,
+    shadeShift,
   };
 }
 
-// one long, curved sakura petal with a tiny nick at its tip
-function petalShape(ctx: CanvasRenderingContext2D, s: number, color: string) {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.moveTo(0, s * 1.25);
-  ctx.bezierCurveTo(-s * 0.8, s * 0.5, -s * 0.85, -s * 0.7, -s * 0.22, -s);
-  ctx.lineTo(0, -s * 0.82);
-  ctx.lineTo(s * 0.22, -s);
-  ctx.bezierCurveTo(s * 0.7, -s * 0.6, s * 0.55, s * 0.55, 0, s * 1.25);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(214, 108, 134, 0.45)';
-  ctx.lineWidth = 0.7;
-  ctx.stroke();
+// Heart-shaped sakura petal with rich shade & procedural texture variation
+function petalShape(
+  ctx: CanvasRenderingContext2D,
+  s: number,
+  styleIdx: number,
+  texture: PetalTexture,
+  shadeShift: number,
+) {
+  drawHeartPetal(ctx, s, styleIdx, texture, 0, shadeShift, true);
 }
 
 // Wind drawn as in animated films: a few fine streams flowing together.
@@ -253,7 +265,7 @@ function Blossoms({
       pileCtx.translate(r.x * iw, h - ih + r.y * ih);
       pileCtx.scale(1, r.flat); // lying flat on the ground
       pileCtx.rotate(r.angle);
-      petalShape(pileCtx, r.size, r.color);
+      petalShape(pileCtx, r.size, r.styleIdx, r.texture, r.shadeShift);
       pileCtx.restore();
     };
     const repaintPile = () => {
@@ -349,7 +361,7 @@ function Blossoms({
 
         if (v >= top + p.depth * (0.995 - top)) {
           // touched down: it stays here
-          resting.push({ ...settle(u, p.depth, p.size, p.color), y: v });
+          resting.push({ ...settle(u, p.depth, p.size, p.styleIdx, p.texture, p.shadeShift), y: v });
           if (resting.length > MAX_RESTING) {
             resting.shift();
             repaintPile();
@@ -371,7 +383,7 @@ function Blossoms({
         ctx.translate(x, h - ih + v * ih);
         ctx.rotate(turn * 0.7);
         ctx.scale(0.3 + Math.abs(Math.cos(turn * 1.3)) * 0.7, 1); // flips as it turns
-        petalShape(ctx, p.size, p.color);
+        petalShape(ctx, p.size, p.styleIdx, p.texture, p.shadeShift);
         ctx.restore();
       }
       for (const g of gusts) {
