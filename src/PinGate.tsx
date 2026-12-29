@@ -398,6 +398,10 @@ export default function PinGate({
   onAudioReady,
   sakuraPlaying = false,
   onPauseSakura,
+  treePov = false,
+  fogCleared = false,
+  onToggleTreePov,
+  onTreeSitChange,
 }: {
   phoneTaken: boolean;
   onPhone: () => void;
@@ -407,6 +411,10 @@ export default function PinGate({
   onAudioReady?: (ready: Promise<void>) => void;
   sakuraPlaying?: boolean;
   onPauseSakura?: () => void;
+  treePov?: boolean;
+  fogCleared?: boolean;
+  onToggleTreePov?: () => void;
+  onTreeSitChange?: (sitting: boolean) => void;
 }) {
   const [entry, setEntry] = useState('');
   const [state, setState] = useState<'idle' | 'wrong' | 'open'>('idle');
@@ -643,7 +651,12 @@ export default function PinGate({
         onStand={handleStand}
         onToggleFlute={handleToggleFlute}
       />
-      <TreeSitView open={sittingUnderTree} />
+      <TreeSitView
+        open={sittingUnderTree}
+        pov={treePov}
+        fogCleared={fogCleared}
+        onTogglePov={() => onToggleTreePov?.()}
+      />
       {opened && !sitting && !sittingUnderTree && (
         <ZoomSlider level={level} ready={ready} onStep={go} />
       )}
@@ -660,6 +673,7 @@ export default function PinGate({
             sound.wake();
             sound.birds(true);
             setSittingUnderTree(true);
+            onTreeSitChange?.(true);
           }}
           className={`absolute bottom-[16%] left-[22%] z-30 flex items-center gap-2 rounded-full border border-white/80 bg-white/55 px-5 py-2.5 text-sm font-medium text-[#7a3350] shadow-[0_10px_30px_rgba(190,80,120,0.28)] backdrop-blur-md transition-all duration-[1200ms] ease-out active:scale-95 ${
             showSitButton
