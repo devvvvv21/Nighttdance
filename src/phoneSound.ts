@@ -1,10 +1,16 @@
 // The phone's own sounds: tactile side-button click, power-on chime, and power-off tone.
 import chimeFile from './sounds/power-on.mp3';
 
-const chimeBytes = fetch(chimeFile)
-  .then((r) => r.arrayBuffer())
-  .catch(() => null);
-export const chimeReady: Promise<void> = chimeBytes.then(() => undefined);
+import { getOrFetchAudioBuffer } from './preloadRegistry';
+
+let chimePromise: Promise<ArrayBuffer | null> | null = null;
+function getChimeBytes(): Promise<ArrayBuffer | null> {
+  if (!chimePromise) {
+    chimePromise = getOrFetchAudioBuffer(chimeFile);
+  }
+  return chimePromise;
+}
+export const chimeReady: Promise<void> = Promise.resolve();
 let ctx: AudioContext | null = null;
 let noiseBuf: AudioBuffer | null = null;
 let pendingPowerOn: { cancelled: boolean; source: AudioBufferSourceNode | null } | null = null;
@@ -69,7 +75,7 @@ export function playPowerOn(chimeIn: number) {
   const at = c.currentTime + chimeIn;
   const handle = { cancelled: false, source: null as AudioBufferSourceNode | null };
   pendingPowerOn = handle;
-  chimeBytes.then((bytes) => {
+  getChimeBytes().then((bytes) => {
     if (!bytes || handle.cancelled) return;
     // the callback form also works on older iPhones
     c.decodeAudioData(bytes.slice(0), (buffer) => {

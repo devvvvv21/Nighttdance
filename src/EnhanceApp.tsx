@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { addPhoto, usePhotos, type Photo } from './photos';
 import sakuraSample from './sakura.webp';
+import { getAssetUrl } from './preloadRegistry';
 import {
   downloadDataUrl,
   formatBytesApprox,
@@ -259,12 +260,13 @@ export default function EnhanceApp({
   // Creates a small, soft sample from the bundled sakura backdrop so anyone can
   // test true neural-network upscaling immediately even before taking a photo.
   const loadDemoSample = async () => {
+    const sampleUrl = getAssetUrl(sakuraSample);
     try {
-      const { img, width, height } = await loadImageElement(sakuraSample);
+      const { img, width, height } = await loadImageElement(sampleUrl);
       const sample = prepareCanvas(img, width, height, 220);
       pickPhoto(sample.canvas.toDataURL('image/jpeg', 0.72));
     } catch {
-      pickPhoto(sakuraSample);
+      pickPhoto(sampleUrl);
     }
   };
 

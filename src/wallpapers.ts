@@ -158,6 +158,10 @@ function read(): WallpaperId {
 let activeId: WallpaperId = read();
 const listeners = new Set<() => void>();
 
+export function getActiveWallpaperId(): WallpaperId {
+  return activeId;
+}
+
 export function getWallpaperById(id: WallpaperId): WallpaperCollection {
   return WALLPAPERS.find((w) => w.id === id) ?? WALLPAPERS[0];
 }

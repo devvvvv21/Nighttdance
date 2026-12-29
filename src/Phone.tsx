@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type R
 import { ChevronUp, Smartphone, Sparkles } from 'lucide-react';
 import phoneImg from './phone.webp';
 import sideButton from './side-button.webp';
-import sakuraLogo from './sakura-logo.webp';
 import { cancelPowerOn, playPowerOff, playPowerOn, playSideClick } from './phoneSound';
 import MusicPlayer from './MusicPlayer';
 import CameraApp from './CameraApp';
@@ -12,6 +11,7 @@ import EnhanceApp from './EnhanceApp';
 import { ThemedAppIcon, type HomeAppId } from './HomeIcons';
 import { cancelEnhance, etaText, useEnhanceJob } from './upscaler/job';
 import { useWallpaper } from './wallpapers';
+import { getAssetUrl } from './preloadRegistry';
 
 const BOOT = 9500; // ms from pressing the side button to the lock screen
 const SHUTDOWN = 1600; // ms for the screen-off animation
@@ -19,12 +19,7 @@ const SHUTDOWN = 1600; // ms for the screen-off animation
 type PhoneStage = 'off' | 'boot' | 'lock' | 'home' | 'shutdown';
 type AppId = HomeAppId;
 
-// fetch and unpack the pictures before anyone asks for the phone
-const preload = new Image();
-preload.src = phoneImg;
-preload.decode().catch(() => undefined);
-new Image().src = sideButton;
-new Image().src = sakuraLogo;
+// phone assets are preloaded, decoded, and verified by preloadRegistry
 
 // the real time, updated the moment the minute changes
 function useClock() {
@@ -415,7 +410,7 @@ export default function Phone({
             </svg>
           )}
           <img
-            src={phoneImg}
+            src={getAssetUrl(phoneImg)}
             alt=""
             className="relative h-full w-full select-none"
             draggable={false}
@@ -427,7 +422,7 @@ export default function Phone({
             {(stage === 'lock' || stage === 'home') && (
               <>
                 <img
-                  src={wallpaper.home.src}
+                  src={getAssetUrl(wallpaper.home.src)}
                   alt=""
                   draggable={false}
                   className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover"
@@ -553,7 +548,7 @@ export default function Phone({
               }}
             >
               <img
-                src={wallpaper.lock.src}
+                src={getAssetUrl(wallpaper.lock.src)}
                 alt=""
                 draggable={false}
                 className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover"
@@ -808,7 +803,7 @@ export default function Phone({
           {/* side button: sinks in when pressed, switches the phone on or off */}
           <span className="pointer-events-none absolute left-[85.76%] top-[28.61%] h-[7.54%] w-[1.275%] overflow-hidden">
             <img
-              src={sideButton}
+              src={getAssetUrl(sideButton)}
               alt=""
               draggable={false}
               className={`h-full w-full transition-transform duration-100 ${pressed ? '-translate-x-[55%] brightness-75' : ''}`}

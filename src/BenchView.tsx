@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 
 import { Eye, PersonStanding, User } from 'lucide-react';
 import benchPov from './bench-pov.webp';
 import benchBack from './bench-back.webp';
+import { getAssetUrl } from './preloadRegistry';
 
 const SCENE_W = 941;
 const SCENE_H = 1672;
@@ -178,7 +179,7 @@ export default function BenchView({
       {/* Optimized WebP scenes framed seamlessly for instant decode on all phones */}
       <div style={frame} className="overflow-hidden">
         <img
-          src={benchPov}
+          src={getAssetUrl(benchPov)}
           data-shot={!backView ? '' : undefined}
           alt="Looking out over the valley from the bench at sunset"
           draggable={false}
@@ -188,7 +189,7 @@ export default function BenchView({
           }`}
         />
         <img
-          src={benchBack}
+          src={getAssetUrl(benchBack)}
           data-shot={backView ? '' : undefined}
           alt="Back view sitting on the bench facing the sunset"
           draggable={false}

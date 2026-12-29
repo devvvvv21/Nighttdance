@@ -8,6 +8,7 @@ import cemeteryWind from './wind/dragon-studio-cemetery-wind-467488.mp3';
 import winterWind from './wind/dragon-studio-winter-wind-402331.mp3';
 import harshWind from './wind/dragon-studio-harsh-wind-515272.mp3';
 import { duckable } from './duck';
+import { getOrFetchAudioBuffer } from './preloadRegistry';
 
 // strength: how hard the petals are pushed (0 to 1)
 // volume: evens out the recordings, which are very different in loudness
@@ -81,19 +82,11 @@ export function createGateAudio() {
   let birdBuffer: AudioBuffer | undefined;
   let birdNow: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
   let birdTimer = 0;
-  const birdFile = fetch(chirping)
-    .then((r) => r.arrayBuffer())
-    .catch(() => null);
-  const koelFile = fetch(koelCall)
-    .then((r) => r.arrayBuffer())
-    .catch(() => null);
+  const birdFile = getOrFetchAudioBuffer(chirping);
+  const koelFile = getOrFetchAudioBuffer(koelCall);
 
-  // fetch the recordings straight away, so they are ready by the first tap
-  const files = BREEZES.map((b) =>
-    fetch(b.url)
-      .then((r) => r.arrayBuffer())
-      .catch(() => null),
-  );
+  // reuse verified buffers from the central preloader (or fetch with retry if absent)
+  const files = BREEZES.map((b) => getOrFetchAudioBuffer(b.url));
   const clips: Array<{ buffer: AudioBuffer; shape: number[] } | undefined> = [];
   let bag: number[] = [];
   let previous = -1;

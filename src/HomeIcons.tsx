@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { Camera, Image as ImageIcon, Sparkles, Wallpaper } from 'lucide-react';
 import sakuraLogo from './sakura-logo.webp';
+import { getAssetUrl } from './preloadRegistry';
 import type { WallpaperId } from './wallpapers';
 
 export type HomeAppId = 'music' | 'camera' | 'gallery' | 'wallpapers' | 'enhance';
@@ -222,7 +223,7 @@ export function ThemedAppIcon({
     return (
       <span className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-[26%] bg-black shadow-lg">
         <img
-          src={sakuraLogo}
+          src={getAssetUrl(sakuraLogo)}
           alt=""
           draggable={false}
           className="h-full w-full select-none object-cover"

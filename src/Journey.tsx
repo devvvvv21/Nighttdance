@@ -4,6 +4,7 @@ import lookoutPhone from './lookout-phone.webp';
 import lookoutEmpty from './lookout-empty.webp';
 import farView from './view-far.webp';
 import nearView from './view-near.webp';
+import { getAssetUrl } from './preloadRegistry';
 
 export const TRAVEL = 1400; // ms for one zoom step
 
@@ -121,10 +122,7 @@ export default function Journey({
   const [ready, setReady] = useState(false);
   const [empty, setEmpty] = useState(phoneTaken);
 
-  // load the empty bench early; swap it in once the phone covers the view
-  useEffect(() => {
-    new Image().src = lookoutEmpty;
-  }, []);
+  // empty bench is already preloaded & verified by preloadRegistry
   useEffect(() => {
     if (!phoneTaken) return;
     const id = window.setTimeout(() => setEmpty(true), 700);
@@ -196,7 +194,7 @@ export default function Journey({
         <img
           ref={lookRef}
           data-shot
-          src={empty ? lookoutEmpty : lookoutPhone}
+          src={getAssetUrl(empty ? lookoutEmpty : lookoutPhone)}
           alt="A lookout with binoculars facing a blossom tree on a distant hill"
           onLoad={() => setReady(true)}
           onError={() => setReady(true)}
@@ -205,10 +203,10 @@ export default function Journey({
         />
       </div>
       <div style={frame} className="pointer-events-none">
-        <img ref={farRef} data-shot src={farView} alt="" className={picture} style={{ transformOrigin: at(FAR_TREE), opacity: 0 }} />
+        <img ref={farRef} data-shot src={getAssetUrl(farView)} alt="" className={picture} style={{ transformOrigin: at(FAR_TREE), opacity: 0 }} />
       </div>
       <div style={frame} className="pointer-events-none">
-        <img ref={nearRef} data-shot src={nearView} alt="" className={picture} style={{ transformOrigin: at(NEAR_TREE), opacity: 0 }} />
+        <img ref={nearRef} data-shot src={getAssetUrl(nearView)} alt="" className={picture} style={{ transformOrigin: at(NEAR_TREE), opacity: 0 }} />
       </div>
       <div
         ref={washRef}
