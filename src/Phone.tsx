@@ -1007,8 +1007,11 @@ export default function Phone({
                 className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border border-white bg-[#ff4d8d] shadow-[0_0_10px_rgba(255,77,141,0.95)] animate-pulse"
               />
             )}
-            {!sakuraHasNotif && (jobRunning || jobReady) && (
-              <span className="absolute -right-2 -top-1 rounded-full bg-[#e8799f] px-1.5 text-[10px] font-semibold leading-4 text-white">
+            {(jobRunning || jobReady) && (
+              <span
+                aria-label={jobRunning ? `Photo enhancing ${job.percent}%` : 'Enhanced photo ready'}
+                className="absolute -left-2 -top-1 rounded-full bg-[#e8799f] px-1.5 text-[10px] font-semibold leading-4 text-white shadow-sm"
+              >
                 {jobRunning ? `${job.percent}%` : '✓'}
               </span>
             )}

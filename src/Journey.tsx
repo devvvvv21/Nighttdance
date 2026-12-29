@@ -96,9 +96,11 @@ export default function Journey({
   onPhone,
   onSit,
   phoneTaken,
+  phoneOpen = false,
   sitting = false,
 }: {
   phoneTaken: boolean; // the bench is empty once the phone is picked up
+  phoneOpen?: boolean; // pause button ping animations while the phone overlay is open
   onPhone: () => void;
   onSit?: () => void;
   sitting?: boolean;
@@ -225,7 +227,7 @@ export default function Journey({
               className="pointer-events-auto absolute flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white bg-white/70 text-[#8a3f5c] shadow-[0_6px_20px_rgba(80,40,70,0.35)] backdrop-blur active:scale-90"
               style={{ left: `${BUTTON[0] * 100}%`, top: `${BUTTON[1] * 100}%` }}
             >
-              <span className="absolute inset-0 animate-ping rounded-full border-2 border-white" />
+              {!phoneOpen && <span className="absolute inset-0 animate-ping rounded-full border-2 border-white" />}
               <Search size={22} aria-hidden="true" />
             </button>
           )}
@@ -248,7 +250,7 @@ export default function Journey({
               className="pointer-events-auto absolute flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/95 bg-white/75 text-[#8a3f5c] shadow-[0_6px_22px_rgba(80,40,70,0.35)] backdrop-blur transition-transform duration-200 hover:bg-white/90 active:scale-90"
               style={{ left: `${BENCH_BUTTON[0] * 100}%`, top: `${BENCH_BUTTON[1] * 100}%` }}
             >
-              <span className="absolute inset-0 animate-ping rounded-full border-2 border-white/90" />
+              {!phoneOpen && <span className="absolute inset-0 animate-ping rounded-full border-2 border-white/90" />}
               <BenchIcon className="h-5 w-5" />
             </button>
           )}
