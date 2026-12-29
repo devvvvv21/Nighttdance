@@ -178,6 +178,7 @@ export default function App() {
         onUnlock={noop}
         onPhone={openPhone}
         phoneTaken={powered}
+        phoneOpen={phoneOpen}
         treePov={storyPhase === 'idle' ? treePov : true}
         fogCleared={fogCleared}
         storyPhase={storyPhase}

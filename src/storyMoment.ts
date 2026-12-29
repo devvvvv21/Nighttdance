@@ -21,12 +21,12 @@ export const TRANSITION_RISE_SEC = 2.8;
 export const TRANSITION_SETTLE_SEC = 11.5;
 
 // User must hold the tree-sitting POV (close look) without opening the phone
-export const POV_HOLD_MIN_MS = 22000;
-export const POV_HOLD_MAX_MS = 25000;
+export const POV_HOLD_MIN_MS = 7000;
+export const POV_HOLD_MAX_MS = 10000;
 
 // If the user opened the phone before the notification fired, wait this long
 // after closing the phone before sending the notification.
-export const POST_CLOSE_DELAY_MS = 5000;
+export const POST_CLOSE_DELAY_MS = 2500;
 
 // Pause any currently playing Sakura song this long before the notification shows
 export const PRE_NOTIFY_PAUSE_MS = 2500;

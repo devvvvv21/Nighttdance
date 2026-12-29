@@ -395,6 +395,7 @@ export default function PinGate({
   onUnlock,
   onPhone,
   phoneTaken,
+  phoneOpen = false,
   entered = true,
   onAudioReady,
   sakuraPlaying = false,
@@ -407,6 +408,7 @@ export default function PinGate({
   onTreeSitChange,
 }: {
   phoneTaken: boolean;
+  phoneOpen?: boolean;
   onPhone: () => void;
   onCorrect: () => void;
   onUnlock: () => void;
@@ -649,6 +651,7 @@ export default function PinGate({
         }}
         sitting={sitting}
         phoneTaken={phoneTaken}
+        phoneOpen={phoneOpen}
       />
       <BenchView
         open={sitting}
