@@ -49,7 +49,7 @@ export const END_DIALOG_CONFIRM_LABEL = 'OK';
 export const INK_REVEAL_TEXT = 'THANK YOU';
 export const INK_REVEAL_DURATION_MS = 11500;
 // Vertical center (0 = top, 1 = bottom) of the resist lettering.
-// 0.37 sits over the warmest cream/sunlit band of src/cafe.webp.
+// 0.37 sits over the warmest cream/sunlit band of the café pictures.
 export const INK_REVEAL_CENTER_Y = 0.37;
 // Subtle warm ivory brightening inside the letter mask once surrounded by ink
 // (0 = 100% pure unmodified photo, 0.35 = gentle luminous cream highlight).

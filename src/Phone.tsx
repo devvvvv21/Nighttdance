@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
-import { ChevronUp, Smartphone, Sparkles } from 'lucide-react';
+import { ChevronUp, Smartphone, Sparkles, Coffee, Hand } from 'lucide-react';
+import { CAFE_GLASS, CAFE_GOLD, CAFE_QUIET, CAFE_TRAY } from './cafeStyles';
 import phoneImg from './phone.webp';
 import sideButton from './side-button.webp';
 import { cancelPowerOn, playPowerOff, playPowerOn, playSideClick } from './phoneSound';
@@ -1003,29 +1004,27 @@ export default function Phone({
       </div>
       {inCafe && open && (
         <div
-          className="fixed bottom-[max(1.1rem,env(safe-area-inset-bottom))] left-1/2 z-[62] flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-[#f5e3c9]/35 bg-[#23170e]/75 p-1 shadow-[0_10px_28px_rgba(12,6,3,0.45)] backdrop-blur-md"
+          className={`${CAFE_TRAY} fixed bottom-[max(1.1rem,env(safe-area-inset-bottom))] left-1/2 z-[62] flex -translate-x-1/2 items-center gap-1 whitespace-nowrap`}
           onClick={(e) => e.stopPropagation()}
         >
-          <button
-            type="button"
-            onClick={() => {
-              onPlaceOnTable?.();
-              onClose();
-            }}
-            className="rounded-full px-3.5 py-1.5 text-xs font-medium text-[#f6e8d2] transition hover:bg-white/10 active:scale-95"
-          >
-            Place on table
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              onKeepInHand?.();
-              onClose();
-            }}
-            className="rounded-full border border-[#e7c9a1]/35 bg-[#6b472d]/90 px-3.5 py-1.5 text-xs font-medium text-[#fbf2e4] transition hover:brightness-110 active:scale-95"
-          >
-            Keep with me
-          </button>
+          {[
+            { label: 'Place on table', Icon: Coffee, chosen: phoneOnTable, pick: onPlaceOnTable },
+            { label: 'Keep with me', Icon: Hand, chosen: !phoneOnTable, pick: onKeepInHand },
+          ].map(({ label, Icon, chosen, pick }) => (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={chosen}
+              onClick={() => {
+                pick?.();
+                onClose();
+              }}
+              className={`${chosen ? CAFE_GOLD : CAFE_QUIET} h-9 px-4 text-xs`}
+            >
+              <Icon size={14} strokeWidth={1.7} aria-hidden="true" />
+              {label}
+            </button>
+          ))}
         </div>
       )}
       {taken && !open && !(inCafe && phoneOnTable) && (
@@ -1048,9 +1047,11 @@ export default function Phone({
               }
               onOpen();
             }}
-            className={`fixed bottom-[max(1.5rem,env(safe-area-inset-bottom))] left-4 z-[55] flex h-11 w-11 items-center justify-center rounded-full border border-white/60 bg-white/30 text-[#8a3f5c] shadow-lg backdrop-blur-xl transition active:scale-90 ${
-              sakuraLocked ? 'opacity-70' : ''
-            }`}
+            className={`fixed bottom-[max(1.5rem,env(safe-area-inset-bottom))] left-4 z-[55] h-11 w-11 ${
+              inCafe
+                ? CAFE_GLASS
+                : 'flex items-center justify-center rounded-full border border-white/60 bg-white/30 text-[#8a3f5c] shadow-lg backdrop-blur-xl transition active:scale-90'
+            } ${sakuraLocked ? 'opacity-70' : ''}`}
           >
             <Smartphone size={19} strokeWidth={1.6} />
             {sakuraHasNotif && (

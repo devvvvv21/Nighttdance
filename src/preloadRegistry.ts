@@ -21,7 +21,10 @@ import viewFar from './view-far.webp';
 import viewNear from './view-near.webp';
 import benchPov from './bench-pov.webp';
 import benchBack from './bench-back.webp';
-import cafeImg from './cafe.webp';
+import cafePovPhone from './cafe-pov-phone.webp';
+import cafePov from './cafe-pov.webp';
+import cafeBackPhone from './cafe-back-phone.webp';
+import cafeBack from './cafe-back.webp';
 import phoneImg from './phone.webp';
 import sideButton from './side-button.webp';
 import sakuraLogo from './sakura-logo.webp';
@@ -64,7 +67,10 @@ export const SCENE_IMAGE_URLS: string[] = [
   viewNear,
   benchPov,
   benchBack,
-  cafeImg,
+  cafePovPhone,
+  cafePov,
+  cafeBackPhone,
+  cafeBack,
 ];
 
 export const UI_IMAGE_URLS: string[] = [
@@ -123,7 +129,10 @@ const IMAGE_ESTIMATES = new Map<string, { label: string; category: AssetCategory
   [viewNear, { label: 'Near view', category: 'scene', bytes: 71_000 }],
   [benchPov, { label: 'Bench eye view', category: 'scene', bytes: 205_000 }],
   [benchBack, { label: 'Bench back view', category: 'scene', bytes: 187_000 }],
-  [cafeImg, { label: 'Cafe scene', category: 'scene', bytes: 138_000 }],
+  [cafePovPhone, { label: 'Cafe table', category: 'scene', bytes: 141516 }],
+  [cafePov, { label: 'Cafe, phone in hand', category: 'scene', bytes: 140590 }],
+  [cafeBackPhone, { label: 'Cafe back view', category: 'scene', bytes: 139986 }],
+  [cafeBack, { label: 'Cafe back, phone in hand', category: 'scene', bytes: 145962 }],
   [phoneImg, { label: 'Phone frame', category: 'app', bytes: 64_000 }],
   [sideButton, { label: 'Phone button', category: 'app', bytes: 2_000 }],
   [sakuraLogo, { label: 'App logo', category: 'app', bytes: 17_000 }],

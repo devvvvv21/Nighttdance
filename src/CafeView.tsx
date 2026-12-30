@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { DoorOpen } from 'lucide-react';
-import cafeImg from './cafe.webp';
+import { DoorOpen, Eye, User } from 'lucide-react';
+import cafePovPhone from './cafe-pov-phone.webp';
+import cafePov from './cafe-pov.webp';
+import cafeBackPhone from './cafe-back-phone.webp';
+import cafeBack from './cafe-back.webp';
+import { CAFE_GLASS, CAFE_GOLD } from './cafeStyles';
 import { getAssetUrl } from './preloadRegistry';
 import {
   END_DIALOG_BODY,
@@ -17,20 +21,39 @@ import song6 from './song6.webp';
 
 const SONG_ART = [song1, song2, song3, song4, song5, song6];
 
-const SCENE_W = 941;
-const SCENE_H = 1671;
-
 // Logical dimensions of the warped phone display (matches song*.webp 796x1536 ratio)
 const SCREEN_W = 210;
 const SCREEN_H = 405;
 
-// Measured inner display corners of the phone resting on the table in src/cafe.webp (941x1671)
-const PHONE_CORNERS: Array<[number, number]> = [
-  [678, 824], // top-left
-  [861, 837], // top-right
-  [779, 1112], // bottom-right
-  [570, 1084], // bottom-left
-];
+// The two views. `corners` are the screen of the phone on the table (top-left,
+// top-right, bottom-right, bottom-left) in that picture's pixels, and `focusX`
+// keeps the phone in frame when a tall screen crops the sides.
+type View = {
+  withPhone: string;
+  empty: string;
+  w: number;
+  h: number;
+  focusX: number;
+  corners: Array<[number, number]>;
+};
+const VIEWS: Record<'pov' | 'back', View> = {
+  pov: {
+    withPhone: cafePovPhone,
+    empty: cafePov,
+    w: 941,
+    h: 1672,
+    focusX: 0.62,
+    corners: [[713, 857], [842, 871], [785, 1076], [616, 1054]],
+  },
+  back: {
+    withPhone: cafeBackPhone,
+    empty: cafeBack,
+    w: 941,
+    h: 1671,
+    focusX: 0.58,
+    corners: [[771, 788], [866, 799], [820, 925], [708, 911]],
+  },
+};
 
 export type CafeTrackState = {
   index: number;
@@ -119,6 +142,8 @@ export default function CafeView({
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
+  const [viewName, setViewName] = useState<'pov' | 'back'>('pov');
+  const view = VIEWS[viewName];
 
   useEffect(() => {
     const el = containerRef.current;
@@ -136,13 +161,13 @@ export default function CafeView({
 
   const { matrix3d, ready } = useMemo(() => {
     if (!size.w || !size.h) return { matrix3d: 'none', ready: false };
-    const scale = Math.max(size.w / SCENE_W, size.h / SCENE_H);
-    const drawW = SCENE_W * scale;
-    const drawH = SCENE_H * scale;
-    const ox = (size.w - drawW) * 0.5;
-    const oy = (size.h - drawH) * 0.5; // matches object-cover object-center
+    const scale = Math.max(size.w / view.w, size.h / view.h);
+    const drawW = view.w * scale;
+    const drawH = view.h * scale;
+    const ox = (size.w - drawW) * view.focusX;
+    const oy = (size.h - drawH) * 0.5; // matches the pictures' object-position
 
-    const dst = PHONE_CORNERS.map(([px, py]): [number, number] => [
+    const dst = view.corners.map(([px, py]): [number, number] => [
       ox + px * scale,
       oy + py * scale,
     ]);
@@ -150,7 +175,7 @@ export default function CafeView({
       matrix3d: solveHomographyMatrix3d(SCREEN_W, SCREEN_H, dst),
       ready: true,
     };
-  }, [size.w, size.h]);
+  }, [size.w, size.h, view]);
 
   const progress =
     track.duration > 0 ? Math.min(100, Math.max(0, (track.time / track.duration) * 100)) : 0;
@@ -163,19 +188,27 @@ export default function CafeView({
   return (
     <div
       ref={containerRef}
-      className="fixed inset-0 z-[53] overflow-hidden bg-[#1b120c] transition-opacity duration-[1600ms] ease-out"
+      className="fixed inset-0 z-[53] overflow-hidden bg-[#1b120c] "
       aria-label="Cafe scene"
     >
-      {/* Golden-hour Cafe background */}
-      <img
-        src={getAssetUrl(cafeImg)}
-        alt="Warm sunlit cafe table with coffee and a phone"
-        draggable={false}
-        className="h-full w-full select-none object-cover object-center"
-      />
+      {/* Both views, with and without the phone, stacked so they cross-fade */}
+      {Object.entries(VIEWS).flatMap(([name, v]) =>
+        [true, false].map((withPhone) => (
+          <img
+            key={`${name}-${withPhone}`}
+            src={getAssetUrl(withPhone ? v.withPhone : v.empty)}
+            alt=""
+            draggable={false}
+            style={{ objectPosition: `${v.focusX * 100}% 50%` }}
+            className={`absolute inset-0 h-full w-full select-none object-cover transition-opacity duration-500 ${
+              name === viewName && withPhone === phoneOnTable ? 'opacity-100' : 'opacity-0'
+            }`}
+          />
+        )),
+      )}
 
       {/* Perspective-locked phone screen resting on the table */}
-      {ready && (
+      {ready && phoneOnTable && (
         <div
           className="absolute left-0 top-0 overflow-hidden"
           style={{
@@ -251,30 +284,7 @@ export default function CafeView({
                 className="pointer-events-none absolute left-1/2 top-0 h-[4.2%] w-[48%] -translate-x-1/2 rounded-b-[11px] bg-[#0b0908]/95"
               />
             </div>
-          ) : (
-            /* Sleek dark screen-off OLED glass with warm cafe window reflection */
-            <div
-              className="relative h-full w-full"
-              style={{
-                background:
-                  'linear-gradient(142deg, #1b1716 0%, #0e0c0d 48%, #070607 100%)',
-                boxShadow: 'inset 0 0 22px rgba(0, 0, 0, 0.85)',
-              }}
-            >
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0"
-                style={{
-                  background:
-                    'linear-gradient(118deg, rgba(255,222,178,0.14) 0%, rgba(255,222,178,0.05) 26%, transparent 48%, rgba(255,214,170,0.04) 76%, transparent 100%)',
-                }}
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute left-[12%] top-[8%] h-[42%] w-[24%] rotate-[18deg] rounded-full bg-white/[0.035] blur-[6px]"
-              />
-            </div>
-          )}
+          ) : null}
 
           {/* Invisible click target directly over the resting phone (no visible button) */}
           {!phoneOpen && !inkActive && (
@@ -288,16 +298,30 @@ export default function CafeView({
         </div>
       )}
 
-      {/* Subtle warm top-left exit button (available immediately upon entering the cafe) */}
       {!phoneOpen && !inkActive && (
-        <button
-          type="button"
-          onClick={onRequestFinish}
-          aria-label="Finish journey"
-          className="fixed left-4 top-[max(1.1rem,env(safe-area-inset-top))] z-[54] flex h-10 w-10 items-center justify-center rounded-full border border-[#f5e3c9]/45 bg-[#2d1e13]/45 text-[#f7e7cf] shadow-[0_8px_24px_rgba(18,10,6,0.34)] backdrop-blur-md transition hover:bg-[#3a2618]/65 active:scale-90"
-        >
-          <DoorOpen size={18} strokeWidth={1.7} aria-hidden="true" />
-        </button>
+        <>
+          <button
+            type="button"
+            onClick={onRequestFinish}
+            aria-label="Finish journey"
+            className={`${CAFE_GLASS} fixed left-4 top-[max(1.1rem,env(safe-area-inset-top))] z-[54] h-11 w-11`}
+          >
+            <DoorOpen size={18} strokeWidth={1.6} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewName((v) => (v === 'pov' ? 'back' : 'pov'))}
+            aria-label={viewName === 'pov' ? 'Switch to back view' : 'Switch to POV'}
+            className={`${CAFE_GLASS} fixed bottom-[max(1.5rem,env(safe-area-inset-bottom))] right-4 z-[54] h-11 px-5 text-xs`}
+          >
+            {viewName === 'pov' ? (
+              <User size={15} strokeWidth={1.6} aria-hidden="true" />
+            ) : (
+              <Eye size={15} strokeWidth={1.6} aria-hidden="true" />
+            )}
+            {viewName === 'pov' ? 'Back view' : 'POV'}
+          </button>
+        </>
       )}
 
       {/* Finish-journey confirmation dialog */}
@@ -329,17 +353,14 @@ export default function CafeView({
               <button
                 type="button"
                 onClick={onKeepGoing}
-                className="flex-1 rounded-full border border-[#7c5638]/35 bg-[#e6d3b6]/70 px-4 py-2 text-[0.85rem] font-medium text-[#4a311f] transition hover:bg-[#dec7a5] active:scale-95"
+                className={`${CAFE_GLASS} h-10 flex-1 text-[0.85rem]`}
               >
                 {END_DIALOG_KEEP_LABEL}
               </button>
               <button
                 type="button"
                 onClick={onConfirmFinish}
-                className="flex-1 rounded-full border border-[#4a2e1b]/40 px-4 py-2 text-[0.85rem] font-medium text-[#fbf3e6] shadow-[0_6px_16px_rgba(58,35,18,0.3)] transition hover:brightness-110 active:scale-95"
-                style={{
-                  background: 'linear-gradient(180deg, #69452c 0%, #482d1a 100%)',
-                }}
+                className={`${CAFE_GOLD} h-10 flex-1 text-[0.85rem]`}
               >
                 {END_DIALOG_CONFIRM_LABEL}
               </button>

@@ -5,6 +5,7 @@ import {
   LETTER_FADE_DURATION_MS,
   LETTER_HEADING,
 } from './cafeContent';
+import { CAFE_GLASS } from './cafeStyles';
 
 export default function LetterOverlay({
   visible,
@@ -126,11 +127,7 @@ export default function LetterOverlay({
           <button
             type="button"
             onClick={onWannaDrink}
-            className="mx-auto mt-6 inline-flex items-center justify-center gap-2 rounded-full border border-[#5d3d25]/40 px-7 py-2.5 text-[0.92rem] font-medium tracking-[0.04em] text-[#fbf3e6] shadow-[0_8px_22px_rgba(62,38,20,0.34)] transition duration-200 hover:brightness-110 active:scale-95"
-            style={{
-              background: 'linear-gradient(180deg, #6b472d 0%, #4b301d 100%)',
-              fontFamily: "'Jost', sans-serif",
-            }}
+            className={`${CAFE_GLASS} mx-auto mt-6 px-8 py-3 text-[0.92rem]`}
           >
             <Coffee size={15} strokeWidth={1.8} className="opacity-90" aria-hidden="true" />
             {LETTER_BUTTON_LABEL}
