@@ -31,12 +31,17 @@ export const SUNSET_FADE_END_SEC = 310;
 export const DUSK_FADE_START_SEC = 0;
 export const DUSK_FADE_END_SEC = 136;
 
-// Moonrise timing in src/song6.mp3 ("Bade Achhe Lagte Hain"):
-// "Hum tum" enters at 2:24.0 (144.0s) — the moon stays fully hidden until this
-// exact beat, surges gracefully out to ~32% visible over ~2s as "hum tum" plays,
-// then decelerates seamlessly into a slow, dreamy climb through 2:34 and beyond.
-export const MOON_RISE_START_SEC = 144;
-export const MOON_SETTLE_SEC = 190;
+// Moonrise timing in src/song6.mp3 ("Bade Achhe Lagte Hain"), anchored to the
+// measured vocal phrase envelopes:
+//  - 2:22.8 - 2:24.0: hushed breath -> faint twilight pre-glow kisses the treeline notch
+//  - 2:24.0 - 2:25.6: "hum tum" -> regal, unhurried entrance peeking ~12–15% of the moon
+//  - 2:25.6 - 2:26.5: "tum" elongates into a -45 dB pause -> slow-mo breath linger (~2 px/s)
+//  - 2:26.75 - 2:28.2: "KITNE" (+7 dB vocal swell) -> second smooth velocity + aura bloom (~22–25%)
+//  - 2:28.2 - 2:32.5: glides softly through ~40% of the disc
+//  - 2:32.5 - 3:27.5: drifts even slower until resting weightlessly in the open sky gap
+export const MOON_PRE_GLOW_SEC = 142.8;
+export const MOON_RISE_START_SEC = 143.55;
+export const MOON_SETTLE_SEC = 211.55;
 
 // User must hold the tree-sitting POV (close look) without opening the phone
 export const POV_HOLD_MIN_MS = 7000;
@@ -57,32 +62,49 @@ const MOON_START_V = 0.362;
 const MOON_END_U = 0.264;
 const MOON_END_V = 0.282;
 
-// C^∞ unimodal moonrise curve anchored to "hum tum" (2:24.0 = 144.0s).
-// Blended double-exponential profile:
-//  - At s = 0s:    0.0% visible, near-zero velocity (zero snap/jump)
-//  - At s = 0.75s: single smooth velocity peak (~19 px/s on a 390×844 phone)
-//  - At s = 1.5s:  ~26% of the moon's face visible past the forest mask
-//  - At s = 2.0s:  ~32% of the moon's face visible, gracefully decelerating
-//  - After 2.0s:   strictly monotonic deceleration (zero kink, zero re-accel)
-//                  reaching ~64% at 2:34 and resting calmly inside the notch at 3:10.
-const MOON_SURGE_WEIGHT = 0.31;
-const MOON_SURGE_TAU = 1.08;
-const MOON_SURGE_EXP = 2.0;
-const MOON_DRIFT_TAU = 19.0;
-const MOON_DRIFT_EXP = 1.18;
-
-const rawMoonClimb = (s: number) =>
-  MOON_SURGE_WEIGHT * (1 - Math.exp(-Math.pow(s / MOON_SURGE_TAU, MOON_SURGE_EXP))) +
-  (1 - MOON_SURGE_WEIGHT) * (1 - Math.exp(-Math.pow(s / MOON_DRIFT_TAU, MOON_DRIFT_EXP)));
-
+// Velocity-synced moonrise curve: define a strictly smooth, non-negative velocity
+// profile v(s) matching the song's breathing phrasing, then integrate it once at
+// module load into a normalized lookup table. Result: zero snap, zero kink,
+// heavy cinematic momentum, and effortless deceleration into rest.
 const MOON_CLIMB_DURATION = MOON_SETTLE_SEC - MOON_RISE_START_SEC;
-const MOON_CLIMB_NORM = rawMoonClimb(MOON_CLIMB_DURATION);
+const MOON_LUT_SAMPLES = 340;
+
+const moonVelocityRaw = (s: number): number => {
+  if (s <= 0 || s >= MOON_CLIMB_DURATION) return 0;
+  // Soft zero-slope onset so movement breathes in rather than launching abruptly
+  const onset = 1 - Math.exp(-Math.pow(s / 0.45, 2));
+  // Beat 1 ("hum"): gentle, dignified entry peaking around 2:24.55 (~7 px/s on phone)
+  const humWave = 0.088 * Math.exp(-Math.pow((s - 0.95) / 0.65, 2));
+  // Beat 2 ("KITNE" +7 dB vocal swell): second smooth velocity bloom peaking around 2:27.15
+  const kitneWave = 0.064 * Math.exp(-Math.pow((s - 3.55) / 0.92, 2));
+  // Long, serene exponential drift taking over smoothly past ~40% with no flat bump
+  const glideIn = 1 - Math.exp(-Math.pow(s / 4.2, 2));
+  const tailTaper = Math.pow(Math.max(0, 1 - s / MOON_CLIMB_DURATION), 1.45);
+  const drift = 0.036 * glideIn * Math.exp(-s / 33.0) * tailTaper;
+  return onset * (humWave + kitneWave + drift);
+};
+
+const MOON_CLIMB_LUT: number[] = (() => {
+  const ds = MOON_CLIMB_DURATION / MOON_LUT_SAMPLES;
+  const raw: number[] = [0];
+  let prevV = moonVelocityRaw(0);
+  for (let i = 1; i <= MOON_LUT_SAMPLES; i++) {
+    const curV = moonVelocityRaw(i * ds);
+    raw.push(raw[i - 1] + 0.5 * (prevV + curV) * ds);
+    prevV = curV;
+  }
+  const total = raw[raw.length - 1] || 1;
+  return raw.map((v) => v / total);
+})();
 
 function getMoonClimb(songTime: number): number {
   const s = songTime - MOON_RISE_START_SEC;
   if (s <= 0) return 0;
   if (s >= MOON_CLIMB_DURATION) return 1;
-  return clamp01(rawMoonClimb(s) / MOON_CLIMB_NORM);
+  const pos = (s / MOON_CLIMB_DURATION) * MOON_LUT_SAMPLES;
+  const i = Math.min(MOON_LUT_SAMPLES - 1, Math.floor(pos));
+  const frac = pos - i;
+  return clamp01(MOON_CLIMB_LUT[i] + (MOON_CLIMB_LUT[i + 1] - MOON_CLIMB_LUT[i]) * frac);
 }
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
@@ -100,6 +122,7 @@ export interface VocalCurve {
   sunsetOpacity: number; // 0 = sun visible, 1 = sun just dipped below ridge
   duskOpacity: number;   // 0 = rose afterglow, 1 = deep velvety twilight
   moonExposure: number;  // 0..1 how much of the moon's face has emerged past the trees
+  moonAura: number;      // 0..~1.12 atmospheric moonlight glow (begins softly before the disc peeks)
   moonU: number;         // normalized X position on the 940x1672 scene
   moonV: number;         // normalized Y position on the 940x1672 scene
   starsOpacity: number;  // 0..1 delicate twinkling stars overhead
@@ -131,6 +154,7 @@ export function getStoryAtmosphereCurve(
       sunsetOpacity: 1,
       duskOpacity: 1,
       moonExposure: 1,
+      moonAura: 1,
       moonU: MOON_END_U,
       moonV: MOON_END_V,
       starsOpacity: 0.92,
@@ -147,21 +171,24 @@ export function getStoryAtmosphereCurve(
     };
   }
 
-  // Phase 2: "Bade Achhe Lagte Hain" (post-sunset -> velvety dusk -> front-loaded slow moonrise)
+  // Phase 2: "Bade Achhe Lagte Hain" (post-sunset -> velvety dusk -> velocity-synced moonrise)
   if (phase === 'playing_next') {
     const duskProgress = smootherstep(
       (songTime - DUSK_FADE_START_SEC) / (DUSK_FADE_END_SEC - DUSK_FADE_START_SEC),
     );
 
-    // Dynamic C^∞ unimodal reveal: completely hidden until 2:24.0 ("hum tum"),
-    // surges gracefully to ~32% visible in ~2s, then decelerates seamlessly
-    // into a dreamy upward glide with zero kink or jump.
-    const u = clamp01((songTime - MOON_RISE_START_SEC) / (MOON_SETTLE_SEC - MOON_RISE_START_SEC));
     const climb = getMoonClimb(songTime);
     const moonU = MOON_START_U + (MOON_END_U - MOON_START_U) * climb;
     const moonV = MOON_START_V + (MOON_END_V - MOON_START_V) * climb;
     // Share of the face that is clearly above the canopy along the reveal curve
     const moonExposure = smootherstep((climb - 0.06) / 0.86);
+
+    // Anticipation aura: soft pale haze wakes behind the treeline notch ~0.8s before "hum",
+    // swells delicately on "KITNE" (+7 dB vocal bloom at 2:27.15), then rests at natural lofi glow.
+    const preGlow = smootherstep((songTime - MOON_PRE_GLOW_SEC) / 2.2) * 0.24;
+    const riseGlow = smootherstep((climb - 0.02) / 0.52) * 0.76;
+    const kitneBloom = 0.20 * Math.exp(-Math.pow((songTime - 147.2) / 1.45, 2));
+    const moonAura = Math.min(1.12, preGlow + riseGlow + kitneBloom);
 
     const starsOpacity = clamp01(duskProgress * 0.48 + moonExposure * 0.42);
     const nightMix = clamp01(0.28 + duskProgress * 0.38 + moonExposure * 0.34);
@@ -173,8 +200,8 @@ export function getStoryAtmosphereCurve(
     const contrast = 1.0 - duskProgress * 0.06 + moonExposure * 0.02;
     const saturation = 1.0 - duskProgress * 0.07 - moonExposure * 0.01;
 
-    // Gentle hushed slow-motion float right as the moon peeks ("Hum tum kitne paas hain...")
-    const peekHush = Math.sin(clamp01(u / 0.45) * Math.PI);
+    // Gentle hushed slow-motion float right as the moon arrives ("Hum tum kitne paas hain...")
+    const peekHush = Math.sin(clamp01((songTime - MOON_PRE_GLOW_SEC) / 16.0) * Math.PI);
     const speedScale = 0.72 - duskProgress * 0.08 - peekHush * 0.18 - moonExposure * 0.06;
     const targetPetals = Math.round(46 - moonExposure * 2 + peekHush * 10);
 
@@ -185,11 +212,12 @@ export function getStoryAtmosphereCurve(
       sunsetOpacity: 1,
       duskOpacity: duskProgress,
       moonExposure,
+      moonAura,
       moonU,
       moonV,
       starsOpacity,
       nightMix,
-      surge: peekHush * 0.14,
+      surge: peekHush * 0.14 + kitneBloom * 0.22,
       speedScale,
       targetPetals,
       bloom: 0,
@@ -210,6 +238,7 @@ export function getStoryAtmosphereCurve(
       sunsetOpacity: 0,
       duskOpacity: 0,
       moonExposure: 0,
+      moonAura: 0,
       moonU: MOON_START_U,
       moonV: MOON_START_V,
       starsOpacity: 0,
@@ -242,6 +271,7 @@ export function getStoryAtmosphereCurve(
       sunsetOpacity: 0,
       duskOpacity: 0,
       moonExposure: 0,
+      moonAura: 0,
       moonU: MOON_START_U,
       moonV: MOON_START_V,
       starsOpacity: 0,
@@ -323,6 +353,7 @@ export function getStoryAtmosphereCurve(
     sunsetOpacity: sunsetProgress,
     duskOpacity: 0,
     moonExposure: 0,
+    moonAura: 0,
     moonU: MOON_START_U,
     moonV: MOON_START_V,
     starsOpacity: 0,
