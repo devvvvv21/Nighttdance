@@ -3,7 +3,13 @@ import { Eye, PersonStanding, User } from 'lucide-react';
 import benchPov from './bench-pov.webp';
 import benchBack from './bench-back.webp';
 import { getAssetUrl } from './preloadRegistry';
-import { PETAL_ATLAS_COLS, PETAL_ATLAS_ROWS, PETAL_ATLAS_URL } from './petals';
+import {
+  drawSakuraPetal,
+  ensurePetalAtlas,
+  petalSizeForScale,
+  pickPetalVariant,
+  type PetalVariant,
+} from './petals';
 
 const SCENE_W = 941;
 const SCENE_H = 1672;
@@ -51,15 +57,163 @@ function SoundWave() {
   );
 }
 
-// Delicate ambient real sakura petals drifting from the upper-left branch
-const PETALS = [
-  { left: '8%', delay: '0s', dur: '11s', size: 22, drift: 48, spriteIdx: 0 },
-  { left: '16%', delay: '3.2s', dur: '13s', size: 18, drift: 62, spriteIdx: 1 },
-  { left: '4%', delay: '6.1s', dur: '12s', size: 20, drift: 55, spriteIdx: 2 },
-  { left: '22%', delay: '8.4s', dur: '14s', size: 17, drift: 42, spriteIdx: 3 },
-  { left: '12%', delay: '1.8s', dur: '15s', size: 19, drift: 70, spriteIdx: 4 },
-  { left: '28%', delay: '5.0s', dur: '12.5s', size: 16, drift: 46, spriteIdx: 5 },
+// Painted blossom anchor positions in normalized image coords (941x1672)
+const BENCH_BACK_BLOSSOMS: Array<[number, number]> = [
+  [0.03, 0.03], [0.09, 0.03], [0.16, 0.03], [0.24, 0.03], [0.33, 0.03], [0.42, 0.02],
+  [0.04, 0.08], [0.12, 0.07], [0.21, 0.08], [0.30, 0.07], [0.36, 0.09],
+  [0.06, 0.13], [0.15, 0.12], [0.24, 0.12], [0.32, 0.14],
+  [0.04, 0.18], [0.12, 0.17], [0.21, 0.17], [0.06, 0.22], [0.14, 0.21],
 ];
+
+const BENCH_POV_BLOSSOMS: Array<[number, number]> = [
+  [0.02, 0.02], [0.08, 0.02], [0.14, 0.02],
+  [0.03, 0.05], [0.09, 0.05], [0.16, 0.05],
+  [0.04, 0.08], [0.11, 0.07], [0.19, 0.07], [0.25, 0.08],
+  [0.06, 0.10], [0.14, 0.10], [0.21, 0.10],
+  [0.03, 0.12], [0.08, 0.13], [0.15, 0.12], [0.11, 0.15],
+];
+
+interface BenchPetal {
+  x: number; // normalized frame X (0..1)
+  y: number; // normalized frame Y (0..1)
+  vx: number;
+  vy: number;
+  swirl: number;
+  spin: number;
+  phase: number;
+  srcSize: number; // painted petal length in source-image px (941x1672)
+  variant: PetalVariant;
+  alpha: number;
+  age: number;
+  fadeStartY: number; // gracefully melt away at 65%..80% down
+}
+
+function makeBenchPetal(backView: boolean): BenchPetal {
+  const anchors = backView ? BENCH_BACK_BLOSSOMS : BENCH_POV_BLOSSOMS;
+  const [ax, ay] = anchors[Math.floor(Math.random() * anchors.length)];
+  const depth = Math.random();
+  return {
+    x: ax + (Math.random() - 0.5) * 0.035,
+    y: ay + (Math.random() - 0.5) * 0.02,
+    vx: 0.012 + Math.random() * 0.032 + depth * 0.01,
+    vy: 0.032 + depth * 0.028 + Math.random() * 0.014,
+    swirl: 0.008 + Math.random() * 0.014,
+    spin: (Math.random() < 0.5 ? -1 : 1) * (0.65 + Math.random() * 1.25),
+    phase: Math.random() * Math.PI * 2,
+    // Calibrated to the delicate upper-left twigs in each bench painting
+    srcSize: backView ? 10 + depth * 5 : 11 + depth * 6,
+    variant: pickPetalVariant(),
+    alpha: 0.72 + depth * 0.24,
+    age: 0,
+    fadeStartY: 0.65 + Math.random() * 0.15,
+  };
+}
+
+function BenchPetals({ backView, open }: { backView: boolean; open: boolean }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const backRef = useRef(backView);
+  backRef.current = backView;
+
+  useEffect(() => {
+    if (!open) return;
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    let w = 0;
+    let h = 0;
+    let imgScale = 1;
+
+    const resize = () => {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      w = canvas.clientWidth || 1;
+      h = canvas.clientHeight || 1;
+      imgScale = w / SCENE_W;
+      canvas.width = Math.max(1, Math.floor(w * dpr));
+      canvas.height = Math.max(1, Math.floor(h * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
+    ro?.observe(canvas);
+    window.addEventListener('resize', resize);
+
+    ensurePetalAtlas();
+
+    const COUNT = 10;
+    let shownBack = backRef.current;
+    const seed = (isBack: boolean) =>
+      Array.from({ length: COUNT }, () => {
+        const p = makeBenchPetal(isBack);
+        const warm = Math.random() * 11;
+        p.x += p.vx * warm;
+        p.y += p.vy * warm;
+        p.age = warm;
+        return p;
+      });
+    let petals = seed(shownBack);
+
+    let raf = 0;
+    let last = performance.now();
+    const frame = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const t = now / 1000;
+
+      if (backRef.current !== shownBack) {
+        shownBack = backRef.current;
+        petals = seed(shownBack);
+      }
+      const palette = shownBack ? 'bench-back' : 'bench-pov';
+
+      ctx.clearRect(0, 0, w, h);
+
+      for (let i = 0; i < petals.length; i++) {
+        const p = petals[i];
+        p.age += dt;
+        const drop = Math.min(1, 0.25 + p.age / 1.8);
+        p.x += (p.vx + Math.sin(t * 0.6 + p.phase) * 0.008) * dt;
+        p.y += p.vy * drop * dt;
+
+        const turn = t * p.spin + p.phase;
+        const u = p.x + Math.cos(turn) * p.swirl;
+        const v = p.y + Math.sin(turn) * p.swirl * 0.55;
+        const fadeOut = Math.max(0, Math.min(1, (p.fadeStartY + 0.14 - v) / 0.14));
+
+        if (u > 1.08 || u < -0.08 || v > 0.96 || fadeOut <= 0) {
+          petals[i] = makeBenchPetal(shownBack);
+          continue;
+        }
+
+        ctx.save();
+        ctx.globalAlpha = p.alpha * Math.min(1, p.age / 0.9) * fadeOut;
+        ctx.translate(u * w, v * h);
+        ctx.rotate(turn * 0.68);
+        ctx.scale(0.34 + Math.abs(Math.cos(turn * 1.15)) * 0.66, 1);
+        drawSakuraPetal(ctx, petalSizeForScale(p.srcSize, imgScale), p.variant, 0, { palette });
+        ctx.restore();
+      }
+
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      ro?.disconnect();
+      window.removeEventListener('resize', resize);
+    };
+  }, [open]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      className="pointer-events-none absolute inset-0 h-full w-full"
+      aria-hidden="true"
+    />
+  );
+}
 
 function useBoxSize(ref: RefObject<HTMLDivElement>) {
   const measure = () => {
@@ -166,15 +320,6 @@ export default function BenchView({
           0%, 100% { opacity: 0.35; transform: scale(1); }
           50% { opacity: 0.75; transform: scale(1.06); }
         }
-        @keyframes benchPetal {
-          0% { transform: translate3d(0, -5vh, 0) rotate(0deg); opacity: 0; }
-          12% { opacity: 0.72; }
-          85% { opacity: 0.55; }
-          100% { transform: translate3d(var(--drift, 50px), 82vh, 0) rotate(240deg); opacity: 0; }
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .bench-petal { display: none; }
-        }
       `}</style>
 
       {/* Optimized WebP scenes framed seamlessly for instant decode on all phones */}
@@ -200,33 +345,8 @@ export default function BenchView({
           }`}
         />
 
-        {/* Soft drifting real sakura petals matching the branch in the upper-left corner */}
-        <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-          {PETALS.map((p, idx) => {
-            const col = p.spriteIdx % PETAL_ATLAS_COLS;
-            const row = Math.floor(p.spriteIdx / PETAL_ATLAS_COLS);
-            const posX = (col / (PETAL_ATLAS_COLS - 1)) * 100;
-            const posY = (row / (PETAL_ATLAS_ROWS - 1)) * 100;
-            return (
-              <span
-                key={idx}
-                className="bench-petal absolute -top-6 bg-no-repeat"
-                style={
-                  {
-                    left: p.left,
-                    width: p.size,
-                    height: p.size,
-                    backgroundImage: `url(${PETAL_ATLAS_URL})`,
-                    backgroundSize: `${PETAL_ATLAS_COLS * 100}% ${PETAL_ATLAS_ROWS * 100}%`,
-                    backgroundPosition: `${posX}% ${posY}%`,
-                    ['--drift' as string]: `${p.drift}px`,
-                    animation: `benchPetal ${p.dur} linear ${p.delay} infinite`,
-                  } as CSSProperties
-                }
-              />
-            );
-          })}
-        </div>
+        {/* Dynamic scale-aware sakura petals matching each bench view's blossom tree */}
+        <BenchPetals backView={backView} open={open} />
       </div>
 
       {/* Subtle warm darkening at bottom edge so controls always read cleanly */}

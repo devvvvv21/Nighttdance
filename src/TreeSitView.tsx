@@ -10,6 +10,7 @@ import moonImg from './moon.webp';
 import {
   drawSakuraPetal,
   ensurePetalAtlas,
+  petalSizeForScale,
   pickPetalVariant,
   type PetalVariant,
 } from './petals';
@@ -79,6 +80,7 @@ function getCoverTransform(w: number, h: number) {
     oy: h - drawH, // matches CSS object-bottom
     drawW,
     drawH,
+    scale,
   };
 }
 
@@ -91,13 +93,15 @@ interface FreePetal {
   swirl: number;
   spin: number;
   phase: number;
-  size: number;
+  srcSize: number; // painted petal length in source-image px (940x1672)
   variant: PetalVariant;
   depth: number; // 0 = distant soft, 1 = close larger
   alpha: number;
   // Landing destination depth relative to the shoreline at the petal's ACTUAL x
   willLand: boolean;
   landDepth: number;
+  // Non-landing POV petals gently fade away around 65%..80% down the viewport
+  fadeStartY: number;
 }
 
 export interface RestingPetal {
@@ -105,7 +109,7 @@ export interface RestingPetal {
   v: number; // normalized scene image Y (0..1)
   angle: number;
   flat: number;
-  size: number;
+  srcSize: number; // painted petal length in source-image px
   variant: PetalVariant;
   surface: 'ground' | 'guy';
 }
@@ -139,8 +143,8 @@ interface MistRibbon {
   dir: number;
 }
 
-const MAX_RESTING_GROUND = 120;
-const MAX_RESTING_GUY = 36;
+const MAX_RESTING_GROUND = 48;
+const MAX_RESTING_GUY = 14;
 
 // Where the painted blossoms are, in image coordinates: petals are only born here.
 const POV_BLOSSOMS: Array<[number, number]> = [
@@ -178,13 +182,15 @@ function makePetal(pov: boolean, w: number, h: number): FreePetal {
     swirl: 0.006 + Math.random() * 0.016,
     spin: (Math.random() < 0.5 ? -1 : 1) * (0.55 + Math.random() * 1.45),
     phase: Math.random() * Math.PI * 2,
-    size: 3.1 + depth * 3.4,
+    // Calibrated to the painted petals on each tree (src px): smaller in back view
+    srcSize: pov ? 12 + depth * 10 : 10 + depth * 8,
     variant: pickPetalVariant(),
     depth,
     alpha: 0.72 + depth * 0.26,
-    // ~44% of petals gently settle on the grass or the guy's lap
-    willLand: Math.random() < 0.44,
+    // Only ~20% of POV petals settle so the grass & lap stay lightly scattered
+    willLand: Math.random() < 0.20,
     landDepth: Math.pow(Math.random(), 0.88),
+    fadeStartY: 0.65 + Math.random() * 0.15,
   };
 }
 
@@ -390,14 +396,17 @@ export default function TreeSitView({
     const resting: RestingPetal[] = [];
 
     const drawSingleResting = (r: RestingPetal, nightMix: number) => {
-      const { ox, oy, drawW, drawH } = getCoverTransform(w, h);
+      const { ox, oy, drawW, drawH, scale } = getCoverTransform(w, h);
       const px = ox + r.u * drawW;
       const py = oy + r.v * drawH;
       pileCtx.save();
       pileCtx.translate(px, py);
       pileCtx.scale(1, r.flat); // lying gently flat in perspective
       pileCtx.rotate(r.angle);
-      drawSakuraPetal(pileCtx, r.size, r.variant, nightMix, { resting: true });
+      drawSakuraPetal(pileCtx, petalSizeForScale(r.srcSize, scale), r.variant, nightMix, {
+        resting: true,
+        palette: 'tree-pov',
+      });
       pileCtx.restore();
     };
 
@@ -768,6 +777,9 @@ export default function TreeSitView({
         spawnDebt -= 1;
       }
 
+      const coverScale = drawW / SCENE_W;
+      const activePalette = shownPov ? 'tree-pov' : 'tree-sit';
+
       for (let i = petals.length - 1; i >= 0; i--) {
         const p = petals[i];
         const breezeBoost = target.surge * (0.045 + p.depth * 0.065);
@@ -801,7 +813,7 @@ export default function TreeSitView({
                 v: sceneV,
                 angle: Math.random() * Math.PI * 2,
                 flat: surface === 'guy' ? 0.56 + Math.random() * 0.28 : 0.42 + Math.random() * 0.30,
-                size: p.size * (0.82 + Math.random() * 0.20),
+                srcSize: p.srcSize * (0.82 + Math.random() * 0.20),
                 variant: p.variant,
                 surface,
               };
@@ -841,9 +853,14 @@ export default function TreeSitView({
           }
         }
 
-        // Recycle petals that float past the screen edge
-        // in the back view petals melt away around the middle of the screen
-        const fadeOut = shownPov ? 1 : clamp01((0.66 - py / h) / 0.18);
+        // Recycle petals that float past the screen edge.
+        // Back view melts away mid-screen; non-landing POV petals softly fade at 65%–80%.
+        const pyFrac = py / h;
+        const fadeOut = shownPov
+          ? p.willLand
+            ? 1
+            : clamp01((p.fadeStartY + 0.14 - pyFrac) / 0.14)
+          : clamp01((0.66 - pyFrac) / 0.18);
         if (p.y > 1.08 || p.x > 1.12 || p.x < -0.12 || fadeOut <= 0) {
           petals.splice(i, 1);
           continue;
@@ -854,7 +871,9 @@ export default function TreeSitView({
         ctx.translate(px, py);
         ctx.rotate(turn * 0.68);
         ctx.scale(0.34 + Math.abs(Math.cos(turn * 1.15)) * 0.66, 1);
-        drawSakuraPetal(ctx, p.size, p.variant, smNightMix);
+        drawSakuraPetal(ctx, petalSizeForScale(p.srcSize, coverScale), p.variant, smNightMix, {
+          palette: activePalette,
+        });
         ctx.restore();
       }
 
