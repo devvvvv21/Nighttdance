@@ -498,7 +498,8 @@ export default function TreeSitView({
       // moon nor its soft atmospheric scatter ever bleeds across the trees.
       const moonShows = povRef.current && moonMaskReady;
       const moonVisible = target.moonV < 0.361;
-      if (moonShows && (smStars > 0.01 || moonVisible)) {
+      const glowVisible = target.moonAura > 0.005;
+      if (moonShows && (smStars > 0.01 || moonVisible || glowVisible)) {
         moonCtx.clearRect(0, 0, w, h);
         for (let i = 0; i < stars.length; i++) {
           const s = stars[i];
@@ -510,55 +511,60 @@ export default function TreeSitView({
           moonCtx.fill();
         }
         moonCtx.globalAlpha = 1;
-        if (moonVisible && moonSprite.complete && moonSprite.naturalWidth) {
-          // Soft visibility ramp right as the first sliver clears the canopy (starts at 0 for zero pop)
-          const glowScale = Math.min(1, Math.max(0, (0.361 - target.moonV) / 0.055));
+        if (glowVisible || (moonVisible && moonSprite.complete && moonSprite.naturalWidth)) {
+          // Anticipation aura awakens softly behind the treeline notch ~0.8s before "hum",
+          // breathes gently on "kitne", then settles into a calm lofi lunar glow.
           const breathe = 0.96 + 0.04 * Math.sin(t * 0.65);
-          const gK = glowScale * breathe;
+          const gK = target.moonAura * breathe;
 
-          moonCtx.save();
-          moonCtx.globalCompositeOperation = 'screen';
+          if (gK > 0.004) {
+            moonCtx.save();
+            moonCtx.globalCompositeOperation = 'screen';
 
-          // Layer A: whisper-soft wide sky scatter kissing nearby dusk clouds
-          const wideR = moonR * 4.6;
-          const wideGrad = moonCtx.createRadialGradient(moonPxX, moonPxY, moonR * 0.65, moonPxX, moonPxY, wideR);
-          wideGrad.addColorStop(0, `rgba(182, 204, 242, ${(0.1 * gK).toFixed(4)})`);
-          wideGrad.addColorStop(0.45, `rgba(148, 174, 224, ${(0.04 * gK).toFixed(4)})`);
-          wideGrad.addColorStop(1, 'rgba(130, 156, 212, 0)');
-          moonCtx.fillStyle = wideGrad;
-          moonCtx.beginPath();
-          moonCtx.arc(moonPxX, moonPxY, wideR, 0, Math.PI * 2);
-          moonCtx.fill();
+            // Layer A: whisper-soft wide sky scatter kissing nearby dusk clouds
+            const wideR = moonR * 4.6;
+            const wideGrad = moonCtx.createRadialGradient(moonPxX, moonPxY, moonR * 0.65, moonPxX, moonPxY, wideR);
+            wideGrad.addColorStop(0, `rgba(182, 204, 242, ${(0.1 * gK).toFixed(4)})`);
+            wideGrad.addColorStop(0.45, `rgba(148, 174, 224, ${(0.04 * gK).toFixed(4)})`);
+            wideGrad.addColorStop(1, 'rgba(130, 156, 212, 0)');
+            moonCtx.fillStyle = wideGrad;
+            moonCtx.beginPath();
+            moonCtx.arc(moonPxX, moonPxY, wideR, 0, Math.PI * 2);
+            moonCtx.fill();
 
-          // Layer B: soft mid atmospheric glow (natural lofi lunar haze, no hard halo ring)
-          const midR = moonR * 2.55;
-          const midGrad = moonCtx.createRadialGradient(moonPxX, moonPxY, moonR * 0.72, moonPxX, moonPxY, midR);
-          midGrad.addColorStop(0, `rgba(214, 228, 252, ${(0.2 * gK).toFixed(4)})`);
-          midGrad.addColorStop(0.48, `rgba(176, 198, 240, ${(0.075 * gK).toFixed(4)})`);
-          midGrad.addColorStop(1, 'rgba(150, 174, 222, 0)');
-          moonCtx.fillStyle = midGrad;
-          moonCtx.beginPath();
-          moonCtx.arc(moonPxX, moonPxY, midR, 0, Math.PI * 2);
-          moonCtx.fill();
+            // Layer B: soft mid atmospheric glow (natural lofi lunar haze, no hard halo ring)
+            const midR = moonR * 2.55;
+            const midGrad = moonCtx.createRadialGradient(moonPxX, moonPxY, moonR * 0.72, moonPxX, moonPxY, midR);
+            midGrad.addColorStop(0, `rgba(214, 228, 252, ${(0.2 * gK).toFixed(4)})`);
+            midGrad.addColorStop(0.48, `rgba(176, 198, 240, ${(0.075 * gK).toFixed(4)})`);
+            midGrad.addColorStop(1, 'rgba(150, 174, 222, 0)');
+            moonCtx.fillStyle = midGrad;
+            moonCtx.beginPath();
+            moonCtx.arc(moonPxX, moonPxY, midR, 0, Math.PI * 2);
+            moonCtx.fill();
 
-          // Layer C: delicate tight inner corona hugging the feathered limb
-          const innerR = moonR * 1.44;
-          const innerGrad = moonCtx.createRadialGradient(moonPxX, moonPxY, moonR * 0.78, moonPxX, moonPxY, innerR);
-          innerGrad.addColorStop(0, `rgba(242, 246, 255, ${(0.3 * gK).toFixed(4)})`);
-          innerGrad.addColorStop(0.55, `rgba(218, 230, 252, ${(0.1 * gK).toFixed(4)})`);
-          innerGrad.addColorStop(1, 'rgba(200, 216, 248, 0)');
-          moonCtx.fillStyle = innerGrad;
-          moonCtx.beginPath();
-          moonCtx.arc(moonPxX, moonPxY, innerR, 0, Math.PI * 2);
-          moonCtx.fill();
+            // Layer C: delicate tight inner corona hugging the feathered limb
+            const innerR = moonR * 1.44;
+            const innerGrad = moonCtx.createRadialGradient(moonPxX, moonPxY, moonR * 0.78, moonPxX, moonPxY, innerR);
+            innerGrad.addColorStop(0, `rgba(242, 246, 255, ${(0.3 * gK).toFixed(4)})`);
+            innerGrad.addColorStop(0.55, `rgba(218, 230, 252, ${(0.1 * gK).toFixed(4)})`);
+            innerGrad.addColorStop(1, 'rgba(200, 216, 248, 0)');
+            moonCtx.fillStyle = innerGrad;
+            moonCtx.beginPath();
+            moonCtx.arc(moonPxX, moonPxY, innerR, 0, Math.PI * 2);
+            moonCtx.fill();
 
-          moonCtx.restore();
+            moonCtx.restore();
+          }
 
           // Textured moon disc with feathered limb blended gently into dusk sky
-          moonCtx.save();
-          moonCtx.globalAlpha = 0.94;
-          moonCtx.drawImage(moonSprite, moonPxX - moonR, moonPxY - moonR, moonR * 2, moonR * 2);
-          moonCtx.restore();
+          if (moonVisible && moonSprite.complete && moonSprite.naturalWidth) {
+            const discAlpha = Math.min(1, Math.max(0, (0.361 - target.moonV) / 0.009)) * 0.94;
+            moonCtx.save();
+            moonCtx.globalAlpha = discAlpha;
+            moonCtx.drawImage(moonSprite, moonPxX - moonR, moonPxY - moonR, moonR * 2, moonR * 2);
+            moonCtx.restore();
+          }
         }
         moonCtx.globalCompositeOperation = 'destination-out';
         moonCtx.drawImage(moonMaskImg, ox, oy, drawW, drawH * 0.48);
