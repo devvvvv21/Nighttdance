@@ -21,6 +21,7 @@ import viewFar from './view-far.webp';
 import viewNear from './view-near.webp';
 import benchPov from './bench-pov.webp';
 import benchBack from './bench-back.webp';
+import cafeImg from './cafe.webp';
 import phoneImg from './phone.webp';
 import sideButton from './side-button.webp';
 import sakuraLogo from './sakura-logo.webp';
@@ -63,6 +64,7 @@ export const SCENE_IMAGE_URLS: string[] = [
   viewNear,
   benchPov,
   benchBack,
+  cafeImg,
 ];
 
 export const UI_IMAGE_URLS: string[] = [
@@ -121,6 +123,7 @@ const IMAGE_ESTIMATES = new Map<string, { label: string; category: AssetCategory
   [viewNear, { label: 'Near view', category: 'scene', bytes: 71_000 }],
   [benchPov, { label: 'Bench eye view', category: 'scene', bytes: 205_000 }],
   [benchBack, { label: 'Bench back view', category: 'scene', bytes: 187_000 }],
+  [cafeImg, { label: 'Cafe scene', category: 'scene', bytes: 138_000 }],
   [phoneImg, { label: 'Phone frame', category: 'app', bytes: 64_000 }],
   [sideButton, { label: 'Phone button', category: 'app', bytes: 2_000 }],
   [sakuraLogo, { label: 'App logo', category: 'app', bytes: 17_000 }],

@@ -79,6 +79,9 @@ export default function MusicPlayer({
   onStoryAdvanceNext,
   onStoryEnded,
   onStoryTime,
+  onTrackState,
+  cafeEntrySignal,
+  volumeScale = 1,
 }: {
   open: boolean;
   powerOn: boolean;
@@ -92,6 +95,9 @@ export default function MusicPlayer({
   onStoryAdvanceNext?: () => void;
   onStoryEnded?: () => void;
   onStoryTime?: (seconds: number) => void;
+  onTrackState?: (state: { index: number; playing: boolean; time: number; duration: number }) => void;
+  cafeEntrySignal?: { seq: number; targetIndex: number | null; fallbackIndex: number };
+  volumeScale?: number;
 }) {
   const [shown, setShown] = useState(false);
   const [loading, setLoading] = useState(false); // the logo screen
@@ -263,6 +269,57 @@ export default function MusicPlayer({
       }
     }
   }, [storyPhase]);
+
+  // Sync audio volume with optional fade multiplier (e.g. during ink reveal)
+  useEffect(() => {
+    if (!audio.current) return;
+    audio.current.volume = Math.max(0, Math.min(1, volumeScale));
+  }, [volumeScale]);
+
+  // Keep cafe table phone display in sync with active song, play state, and progress
+  useEffect(() => {
+    onTrackState?.({ index, playing, time, duration: length });
+  }, [index, playing, time, length, onTrackState]);
+
+  // Handle entering the cafe: switch to configured song or keep playing current (falling back if stopped)
+  const lastCafeSeq = useRef(cafeEntrySignal?.seq ?? 0);
+  useEffect(() => {
+    if (!cafeEntrySignal || cafeEntrySignal.seq === lastCafeSeq.current) return;
+    lastCafeSeq.current = cafeEntrySignal.seq;
+    const { targetIndex, fallbackIndex } = cafeEntrySignal;
+    if (targetIndex !== null && targetIndex >= 0 && targetIndex < SONGS.length) {
+      setIndex(targetIndex);
+      setTime(0);
+      setLength(0);
+      setPlaying(true);
+      if (audio.current) {
+        try {
+          audio.current.currentTime = 0;
+        } catch {
+          // ignore
+        }
+        window.setTimeout(() => {
+          audio.current?.play().catch(() => undefined);
+        }, 30);
+      }
+    } else if (!playing) {
+      const nextIdx = Math.max(0, Math.min(SONGS.length - 1, fallbackIndex));
+      setIndex(nextIdx);
+      setTime(0);
+      setLength(0);
+      setPlaying(true);
+      if (audio.current) {
+        try {
+          audio.current.currentTime = 0;
+        } catch {
+          // ignore
+        }
+        window.setTimeout(() => {
+          audio.current?.play().catch(() => undefined);
+        }, 30);
+      }
+    }
+  }, [cafeEntrySignal, playing]);
 
   // Keep the progress bar moving smoothly even on browsers that throttle timeupdate
   useEffect(() => {
