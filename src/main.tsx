@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
 
+// loads the testing skip buttons only if DevSkip.tsx exists
+import.meta.glob('./DevSkip.tsx', { eager: true });
+
 // Prevent copying, dragging, selecting text, or saving images via context menu
 const prevent = (e: Event) => e.preventDefault();
 document.addEventListener('copy', prevent);
