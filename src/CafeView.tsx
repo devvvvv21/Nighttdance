@@ -40,18 +40,18 @@ const VIEWS: Record<'pov' | 'back', View> = {
   pov: {
     withPhone: cafePovPhone,
     empty: cafePov,
-    w: 941,
-    h: 1672,
+    w: 1080,
+    h: 1920,
     focusX: 0.62,
-    corners: [[713, 857], [842, 871], [785, 1076], [616, 1054]],
+    corners: [[818, 984], [966, 1000], [901, 1235], [707, 1210]],
   },
   back: {
     withPhone: cafeBackPhone,
     empty: cafeBack,
-    w: 941,
-    h: 1671,
+    w: 1080,
+    h: 1920,
     focusX: 0.58,
-    corners: [[771, 788], [866, 799], [820, 925], [708, 911]],
+    corners: [[885, 904], [994, 917], [941, 1062], [813, 1046]],
   },
 };
 
