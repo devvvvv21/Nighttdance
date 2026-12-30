@@ -101,6 +101,13 @@ export default function Phone({
   onStoryAdvanceNext,
   onStoryEnded,
   onStoryTime,
+  inCafe = false,
+  phoneOnTable = false,
+  onKeepInHand,
+  onPlaceOnTable,
+  onTrackState,
+  cafeEntrySignal,
+  volumeScale = 1,
 }: {
   taken: boolean;
   open: boolean;
@@ -113,6 +120,13 @@ export default function Phone({
   onStoryAdvanceNext?: () => void;
   onStoryEnded?: () => void;
   onStoryTime?: (seconds: number) => void;
+  inCafe?: boolean;
+  phoneOnTable?: boolean;
+  onKeepInHand?: () => void;
+  onPlaceOnTable?: () => void;
+  onTrackState?: (state: { index: number; playing: boolean; time: number; duration: number }) => void;
+  cafeEntrySignal?: { seq: number; targetIndex: number | null; fallbackIndex: number };
+  volumeScale?: number;
 }) {
   const [stage, setStage] = useState<PhoneStage>('off');
   const [activeApp, setActiveApp] = useState<AppId | null>(null);
@@ -224,9 +238,12 @@ export default function Phone({
     setBarActive(false);
     setPull(0);
     setActiveApp(null);
-    setStage((s) => (s === 'home' ? 'lock' : s));
+    setStage((s) => {
+      if (inCafe && s === 'off') return 'home';
+      return s === 'home' ? 'lock' : s;
+    });
     setVisit((v) => v + 1);
-  }, [open]);
+  }, [open, inCafe]);
 
   // clear activeApp after putting phone away
   useEffect(() => {
@@ -574,7 +591,7 @@ export default function Phone({
 
             <MusicPlayer
               open={open}
-              powerOn={powerOn}
+              powerOn={powerOn || inCafe}
               active={activeApp === 'music'}
               home={home}
               onShown={setMusic}
@@ -585,6 +602,9 @@ export default function Phone({
               onStoryAdvanceNext={onStoryAdvanceNext}
               onStoryEnded={onStoryEnded}
               onStoryTime={onStoryTime}
+              onTrackState={onTrackState}
+              cafeEntrySignal={cafeEntrySignal}
+              volumeScale={volumeScale}
             />
             <CameraApp
               open={open}
@@ -981,7 +1001,34 @@ export default function Phone({
           />
         </div>
       </div>
-      {taken && !open && (
+      {inCafe && open && (
+        <div
+          className="fixed bottom-[max(1.1rem,env(safe-area-inset-bottom))] left-1/2 z-[62] flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-[#f5e3c9]/35 bg-[#23170e]/75 p-1 shadow-[0_10px_28px_rgba(12,6,3,0.45)] backdrop-blur-md"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              onPlaceOnTable?.();
+              onClose();
+            }}
+            className="rounded-full px-3.5 py-1.5 text-xs font-medium text-[#f6e8d2] transition hover:bg-white/10 active:scale-95"
+          >
+            Place on table
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onKeepInHand?.();
+              onClose();
+            }}
+            className="rounded-full border border-[#e7c9a1]/35 bg-[#6b472d]/90 px-3.5 py-1.5 text-xs font-medium text-[#fbf2e4] transition hover:brightness-110 active:scale-95"
+          >
+            Keep with me
+          </button>
+        </div>
+      )}
+      {taken && !open && !(inCafe && phoneOnTable) && (
         <>
           {sakuraLockedToast && (
             <div className="pointer-events-none fixed bottom-[calc(max(1.5rem,env(safe-area-inset-bottom))+3.5rem)] left-4 z-[60] max-w-[16rem]">

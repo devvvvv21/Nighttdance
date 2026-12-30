@@ -3,6 +3,14 @@ import PinGate from '@/PinGate';
 import Phone from '@/Phone';
 import Notices from '@/Notices';
 import LoadingCurtain from '@/LoadingCurtain';
+import LetterOverlay from '@/LetterOverlay';
+import CafeView, { type CafeTrackState } from '@/CafeView';
+import InkReveal from '@/InkReveal';
+import {
+  CAFE_FALLBACK_SONG_INDEX,
+  CAFE_SONG_INDEX,
+  LETTER_FADE_IN_SEC,
+} from '@/cafeContent';
 import {
   AAJ_DIN_CHADHEYA_VOCAL_AT,
   POST_CLOSE_DELAY_MS,
@@ -27,6 +35,25 @@ export default function App() {
   const [treePov, setTreePov] = useState(false);
   const [storyPhase, setStoryPhase] = useState<StoryPhase>('idle');
   const [fogCleared, setFogCleared] = useState(false);
+
+  // Letter -> Cafe -> Fluid Black Ink Finale state
+  const [letterVisible, setLetterVisible] = useState(false);
+  const [inCafe, setInCafe] = useState(false);
+  const [phoneOnTable, setPhoneOnTable] = useState(true);
+  const [endDialogOpen, setEndDialogOpen] = useState(false);
+  const [inkActive, setInkActive] = useState(false);
+  const [volumeScale, setVolumeScale] = useState(1);
+  const [cafeEntrySignal, setCafeEntrySignal] = useState<{
+    seq: number;
+    targetIndex: number | null;
+    fallbackIndex: number;
+  }>({ seq: 0, targetIndex: CAFE_SONG_INDEX, fallbackIndex: CAFE_FALLBACK_SONG_INDEX });
+  const [trackState, setTrackState] = useState<CafeTrackState>({
+    index: CAFE_FALLBACK_SONG_INDEX,
+    playing: false,
+    time: 0,
+    duration: 0,
+  });
 
   // Updated at 10Hz by MusicPlayer so TreeSitView can animate at 60fps with zero extra re-renders
   const storyTimeRef = useRef(0);
@@ -72,7 +99,9 @@ export default function App() {
   const handleStoryEnded = useCallback(() => {
     setStoryPhase('done');
     setFogCleared(true);
-  }, []);
+    // Keep the letter visible if it hadn't appeared yet
+    setLetterVisible((prev) => prev || !inCafe);
+  }, [inCafe]);
   const handleStoryTime = useCallback((seconds: number) => {
     storyTimeRef.current = seconds;
     if (
@@ -81,7 +110,30 @@ export default function App() {
     ) {
       setFogCleared(true);
     }
-  }, [storyPhase]);
+    // Fade in the beige letter right as "hmmmm" starts at 4:50 of Song 6
+    if (
+      storyPhase === 'playing_next' &&
+      !inCafe &&
+      !inkActive &&
+      seconds >= LETTER_FADE_IN_SEC
+    ) {
+      setLetterVisible(true);
+    }
+  }, [storyPhase, inCafe, inkActive]);
+
+  const handleWannaDrink = useCallback(() => {
+    setLetterVisible(false);
+    setPhoneOpen(false);
+    setPowered(true);
+    setInCafe(true);
+    setPhoneOnTable(true);
+    setEndDialogOpen(false);
+    setCafeEntrySignal((prev) => ({
+      seq: prev.seq + 1,
+      targetIndex: CAFE_SONG_INDEX,
+      fallbackIndex: CAFE_FALLBACK_SONG_INDEX,
+    }));
+  }, []);
 
   const noop = useRef(() => undefined).current;
 
@@ -194,6 +246,29 @@ export default function App() {
         onToggleTreePov={handleToggleTreePov}
         onTreeSitChange={setTreeSitting}
       />
+      <LetterOverlay
+        visible={letterVisible && !inCafe && !inkActive}
+        onWannaDrink={handleWannaDrink}
+      />
+      <CafeView
+        open={inCafe}
+        phoneOnTable={phoneOnTable}
+        phoneOpen={phoneOpen}
+        track={trackState}
+        inkActive={inkActive}
+        onPickUpPhone={() => {
+          setPowered(true);
+          setPhoneOpen(true);
+        }}
+        onRequestFinish={() => setEndDialogOpen(true)}
+        confirmOpen={endDialogOpen}
+        onKeepGoing={() => setEndDialogOpen(false)}
+        onConfirmFinish={() => {
+          setEndDialogOpen(false);
+          setPhoneOpen(false);
+          setInkActive(true);
+        }}
+      />
       <Phone
         taken={powered}
         open={phoneOpen}
@@ -206,7 +281,15 @@ export default function App() {
         onStoryAdvanceNext={handleStoryAdvanceNext}
         onStoryEnded={handleStoryEnded}
         onStoryTime={handleStoryTime}
+        inCafe={inCafe}
+        phoneOnTable={phoneOnTable}
+        onPlaceOnTable={() => setPhoneOnTable(true)}
+        onKeepInHand={() => setPhoneOnTable(false)}
+        onTrackState={setTrackState}
+        cafeEntrySignal={cafeEntrySignal}
+        volumeScale={volumeScale}
       />
+      <InkReveal active={inkActive} onVolumeScale={setVolumeScale} />
     </>
   );
 }

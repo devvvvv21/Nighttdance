@@ -3,6 +3,7 @@
 // site can see these buttons while this file exists.
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { LETTER_FADE_IN_SEC } from './cafeContent';
 import { MOON_RISE_START_SEC, type StoryPhase } from './storyMoment';
 
 const PIN = '1234'; // keep the same as in PinGate.tsx
@@ -144,6 +145,14 @@ function DevSkip() {
             onClick={run('playing_next', MOON_RISE_START_SEC - 15)}
           >
             Moonrise −15s
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            className={style}
+            onClick={run('playing_next', Math.max(0, LETTER_FADE_IN_SEC - 5))}
+          >
+            Letter −5s
           </button>
         </>
       )}
