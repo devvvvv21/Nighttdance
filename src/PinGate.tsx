@@ -11,7 +11,8 @@ import { startFlute, stopFlute, warmFlute } from './fluteAudio';
 import { getAssetUrl } from './preloadRegistry';
 import {
   drawSakuraPetal,
-  ensureSoftPetalAtlas,
+  ensurePetalAtlas,
+  petalSizeForScale,
   pickPetalVariant,
   type PetalVariant,
 } from './petals';
@@ -56,7 +57,7 @@ interface Petal {
   swirl: number;
   spin: number;
   phase: number;
-  size: number;
+  srcSize: number; // painted petal length in source-image px (756x1344)
   variant: PetalVariant;
   depth: number; // how far down into the grass it will settle
   age: number;
@@ -67,7 +68,7 @@ interface Resting {
   y: number;
   angle: number;
   flat: number;
-  size: number;
+  srcSize: number; // painted petal length in source-image px
   variant: PetalVariant;
 }
 
@@ -84,33 +85,34 @@ function newPetal(): Petal {
     swirl: 0.012 + Math.random() * 0.035,
     spin: (Math.random() < 0.5 ? -1 : 1) * (0.8 + Math.random() * 1.8),
     phase: Math.random() * Math.PI * 2,
-    size: 4.4 + Math.random() * 4.4,
+    // Matched to sakura.webp's watercolor blossom petals (~15–23 src px)
+    srcSize: 15 + Math.random() * 8,
     variant: pickPetalVariant(),
     depth: Math.pow(Math.random(), 0.8),
     age: 0,
   };
 }
 
-function settle(x: number, depth: number, size: number, variant: PetalVariant): Resting {
+function settle(x: number, depth: number, srcSize: number, variant: PetalVariant): Resting {
   const top = groundAt(x);
   return {
     x,
     y: top + depth * (0.995 - top),
     angle: Math.random() * Math.PI * 2,
     flat: 0.38 + Math.random() * 0.34,
-    size: size * (0.82 + Math.random() * 0.18),
+    srcSize: srcSize * (0.82 + Math.random() * 0.18),
     variant,
   };
 }
 
-// Realistic botanical sakura petal rendered from shared sprite atlas
+// Realistic botanical sakura petal rendered with PinGate's exact 3-color palette
 function petalShape(
   ctx: CanvasRenderingContext2D,
   s: number,
   variant: PetalVariant,
   resting = false,
 ) {
-  drawSakuraPetal(ctx, s, variant, 0, { resting, soft: true });
+  drawSakuraPetal(ctx, s, variant, 0, { resting, palette: 'pin' });
 }
 
 // Wind drawn as in animated films: a few fine streams flowing together.
@@ -241,6 +243,7 @@ function Blossoms({
     let h = 0;
     let iw = 0;
     let ih = 0;
+    let imgScale = 1;
 
     // the grass starts clean; petals gather only as they land
     const resting: Resting[] = [];
@@ -253,14 +256,14 @@ function Blossoms({
       pileCtx.translate(r.x * iw, h - ih + r.y * ih);
       pileCtx.scale(1, r.flat); // lying flat on the ground
       pileCtx.rotate(r.angle);
-      petalShape(pileCtx, r.size, r.variant, true);
+      petalShape(pileCtx, petalSizeForScale(r.srcSize, imgScale), r.variant, true);
       pileCtx.restore();
     };
     const repaintPile = () => {
       pileCtx.clearRect(0, 0, w, h);
       resting.forEach(paintResting);
     };
-    ensureSoftPetalAtlas(() => {
+    ensurePetalAtlas(() => {
       if (w > 0 && h > 0) repaintPile();
     });
 
@@ -275,9 +278,9 @@ function Blossoms({
       }
       // same placement as the picture: anchored at the bottom left
       const tall = w / h <= IMAGE_W / IMAGE_H;
-      const scale = tall ? h / IMAGE_H : Math.min(w / IMAGE_W, (h * 1.25) / IMAGE_H);
-      iw = IMAGE_W * scale;
-      ih = IMAGE_H * scale;
+      imgScale = tall ? h / IMAGE_H : Math.min(w / IMAGE_W, (h * 1.25) / IMAGE_H);
+      iw = IMAGE_W * imgScale;
+      ih = IMAGE_H * imgScale;
       repaintPile();
     };
     resize();
@@ -352,7 +355,7 @@ function Blossoms({
 
         if (v >= top + p.depth * (0.995 - top)) {
           // touched down: it stays here
-          resting.push({ ...settle(u, p.depth, p.size, p.variant), y: v });
+          resting.push({ ...settle(u, p.depth, p.srcSize, p.variant), y: v });
           if (resting.length > MAX_RESTING) {
             resting.shift();
             repaintPile();
@@ -374,7 +377,7 @@ function Blossoms({
         ctx.translate(x, h - ih + v * ih);
         ctx.rotate(turn * 0.7);
         ctx.scale(0.32 + Math.abs(Math.cos(turn * 1.3)) * 0.68, 1); // flips as it turns
-        petalShape(ctx, p.size, p.variant);
+        petalShape(ctx, petalSizeForScale(p.srcSize, imgScale), p.variant);
         ctx.restore();
       }
       for (const g of gusts) {

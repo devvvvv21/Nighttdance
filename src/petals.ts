@@ -1,5 +1,6 @@
-// Shared realistic cherry blossom (sakura) petal renderer backed by a real
-// botanical macro sprite atlas (6 distinct natural shapes & rich pink shades).
+// Shared realistic cherry blossom (sakura) petal renderer backed by our real
+// botanical macro sprite atlas (6 distinct natural shapes) and tinted into
+// 5 scene-matched 3-color palettes sampled directly from each tree's blossoms.
 import sakuraPetalsAtlasUrl from './sakura-petals-atlas.webp';
 import softPetalsAtlasUrl from './sakura-petals-soft.webp';
 
@@ -10,36 +11,63 @@ export const PETAL_ATLAS_ROWS = 2;
 export const PETAL_SPRITE_COUNT = PETAL_ATLAS_COLS * PETAL_ATLAS_ROWS;
 const CELL_PX = 160;
 
-// Subtle natural color-tone steps from warm twilight sakura pink (0)
-// to cool moonlit dusty-rose sakura (1). Never washes out to white.
-const WARM_GAIN: [number, number, number] = [1.0, 1.0, 1.0];
-const MOON_GAIN: [number, number, number] = [0.80, 0.72, 0.88];
+// In each 160x160 cell, the visible petal spans ~85% of the cell height.
+// drawSakuraPetal draws the cell at `size * 2.7`, so:
+//   visiblePx = size * 2.7 * 0.85 = size * 2.295
+export const PETAL_DRAW_MULT = 2.7;
+const PETAL_VISIBLE_FRAC = 0.85;
+export const PETAL_SIZE_DIVISOR = PETAL_DRAW_MULT * PETAL_VISIBLE_FRAC;
 
-// Gentle fallback rose shades used only during the first frames before atlas decode
-const FALLBACK_COLORS = [
-  '#ee96b0',
-  '#f3a0b8',
-  '#f8b0c2',
-  '#e88aaa',
-  '#fabccb',
-  '#f09cb4',
-];
+/** Convert a painted petal length (in source-image px) to drawSakuraPetal `size` for the current rendered image scale. */
+export function petalSizeForScale(srcPetalPx: number, imgScale: number): number {
+  return (srcPetalPx * imgScale) / PETAL_SIZE_DIVISOR;
+}
+
+export type PetalPaletteId = 'bench-back' | 'bench-pov' | 'tree-sit' | 'tree-pov' | 'pin';
+
+// Three exact blossom hues [deep, mid, light] sampled from the interior petals
+// of each of the 5 scene artworks so falling petals belong to their own tree.
+export const PETAL_PALETTES: Record<PetalPaletteId, readonly [string, string, string]> = {
+  'bench-back': ['#c472a7', '#d988b8', '#f0aacb'],
+  'bench-pov': ['#c3749e', '#d78db3', '#f4b8cd'],
+  'tree-sit': ['#e194a5', '#f3b0bd', '#fcd2d5'],
+  'tree-pov': ['#c67393', '#d888a6', '#f7b1c5'],
+  'pin': ['#e1afb1', '#f5caca', '#fbdad8'],
+};
+
+// Average luminance of opaque pixels in sakura-petals-atlas.webp (measured ~0.744).
+// Centering contrast around it preserves organic veins while pinning average color to target hex.
+const ATLAS_AVG_LUM = 0.744;
+
+// Gentle moonlight grading for scenes that transition from twilight to night.
+const WARM_GAIN: [number, number, number] = [1.0, 1.0, 1.0];
+const MOON_GAIN: [number, number, number] = [0.84, 0.76, 0.91];
 
 export interface PetalVariant {
-  spriteIdx: number; // 0..5 distinct natural sakura petal shape/shade
+  spriteIdx: number; // 0..5 distinct natural sakura petal shape
+  colorIdx: 0 | 1 | 2; // 0 = deep, 1 = mid, 2 = light from active scene palette
   flipX: 1 | -1;     // horizontal mirror for 12 natural silhouettes
-  shade: number;     // 0.78..1.00 subtle natural brightness multiplier (never >1)
+  shade: number;     // kept for compatibility; subtle brightness depth
   aspect: number;    // 0.90..1.10 gentle organic proportion variation
 }
 
 export function pickPetalVariant(): PetalVariant {
+  const r = Math.random();
+  // Balanced natural mix: slightly favoring mid, with clear deep & light highlights
+  const colorIdx: 0 | 1 | 2 = r < 0.28 ? 0 : r < 0.68 ? 1 : 2;
   return {
     spriteIdx: Math.floor(Math.random() * PETAL_SPRITE_COUNT),
+    colorIdx,
     flipX: Math.random() < 0.5 ? 1 : -1,
-    // Strictly <= 1.0 so petals keep rich authentic sakura color and never clip white
     shade: 0.84 + Math.random() * 0.16,
     aspect: 0.90 + Math.random() * 0.20,
   };
+}
+
+function hexToRgb(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '');
+  const n = parseInt(clean, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
 let sourceImg: HTMLImageElement | null = null;
@@ -47,15 +75,12 @@ let sourceLoaded = false;
 let sourceData: ImageData | null = null;
 const readyListeners = new Set<() => void>();
 
-// Single cached night-graded offscreen atlas (480x320) so rendering 100+ petals is instant
-let tintedCanvas: HTMLCanvasElement | null = null;
-let tintedCtx: CanvasRenderingContext2D | null = null;
-let lastBakedNightMix = -1;
-
-// Slightly darker variant atlas (shade <= 0.86) for natural per-petal depth
-let shadedCanvas: HTMLCanvasElement | null = null;
-let shadedCtx: CanvasRenderingContext2D | null = null;
-let lastBakedShadedMix = -1;
+interface CachedAtlas {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  lastNightMix: number;
+}
+const bakedAtlases = new Map<string, CachedAtlas>();
 
 export function ensurePetalAtlas(onReady?: () => void): boolean {
   if (onReady && !sourceLoaded) {
@@ -78,8 +103,9 @@ export function ensurePetalAtlas(onReady?: () => void): boolean {
       } catch {
         sourceData = null;
       }
-      lastBakedNightMix = -1;
-      lastBakedShadedMix = -1;
+      bakedAtlases.forEach((entry) => {
+        entry.lastNightMix = -1;
+      });
       readyListeners.forEach((fn) => fn());
       readyListeners.clear();
     };
@@ -89,38 +115,40 @@ export function ensurePetalAtlas(onReady?: () => void): boolean {
   return sourceLoaded;
 }
 
-function getGradedAtlas(nightMix: number, extraDim: number): HTMLCanvasElement | null {
+// Keep compatibility with existing callers/preloaders
+export function ensureSoftPetalAtlas(onReady?: () => void): boolean {
+  return ensurePetalAtlas(onReady);
+}
+
+function getTintedAtlas(
+  paletteId: PetalPaletteId,
+  colorIdx: 0 | 1 | 2,
+  nightMix: number,
+): HTMLCanvasElement | null {
   if (!sourceLoaded || !sourceImg) return null;
   const clampedMix = Math.max(0, Math.min(1, nightMix));
+  const key = `${paletteId}:${colorIdx}`;
+  let cached = bakedAtlases.get(key);
 
-  const isShaded = extraDim < 0.99;
-  let canvas = isShaded ? shadedCanvas : tintedCanvas;
-  let ctx = isShaded ? shadedCtx : tintedCtx;
-  const lastMix = isShaded ? lastBakedShadedMix : lastBakedNightMix;
-
-  if (!canvas) {
-    canvas = document.createElement('canvas');
+  if (!cached) {
+    const canvas = document.createElement('canvas');
     canvas.width = sourceImg.naturalWidth || PETAL_ATLAS_COLS * CELL_PX;
     canvas.height = sourceImg.naturalHeight || PETAL_ATLAS_ROWS * CELL_PX;
-    ctx = canvas.getContext('2d');
-    if (isShaded) {
-      shadedCanvas = canvas;
-      shadedCtx = ctx;
-    } else {
-      tintedCanvas = canvas;
-      tintedCtx = ctx;
-    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    cached = { canvas, ctx, lastNightMix: -1 };
+    bakedAtlases.set(key, cached);
   }
-  if (!ctx) return null;
 
   // Only re-bake when lighting actually shifts enough to perceive
-  if (Math.abs(clampedMix - lastMix) > 0.03) {
-    const gr = (WARM_GAIN[0] + (MOON_GAIN[0] - WARM_GAIN[0]) * clampedMix) * extraDim;
-    const gg = (WARM_GAIN[1] + (MOON_GAIN[1] - WARM_GAIN[1]) * clampedMix) * extraDim;
-    const gb = (WARM_GAIN[2] + (MOON_GAIN[2] - WARM_GAIN[2]) * clampedMix) * extraDim;
+  if (Math.abs(clampedMix - cached.lastNightMix) > 0.03) {
+    const [tr, tg, tb] = hexToRgb(PETAL_PALETTES[paletteId][colorIdx]);
+    const gr = WARM_GAIN[0] + (MOON_GAIN[0] - WARM_GAIN[0]) * clampedMix;
+    const gg = WARM_GAIN[1] + (MOON_GAIN[1] - WARM_GAIN[1]) * clampedMix;
+    const gb = WARM_GAIN[2] + (MOON_GAIN[2] - WARM_GAIN[2]) * clampedMix;
 
     if (sourceData) {
-      const out = ctx.createImageData(sourceData.width, sourceData.height);
+      const out = cached.ctx.createImageData(sourceData.width, sourceData.height);
       const src = sourceData.data;
       const dst = out.data;
       for (let i = 0; i < src.length; i += 4) {
@@ -129,45 +157,28 @@ function getGradedAtlas(nightMix: number, extraDim: number): HTMLCanvasElement |
           dst[i + 3] = 0;
           continue;
         }
-        dst[i] = Math.min(255, Math.round(src[i] * gr));
-        dst[i + 1] = Math.min(255, Math.round(src[i + 1] * gg));
-        dst[i + 2] = Math.min(255, Math.round(src[i + 2] * gb));
+        const lum = (0.299 * src[i] + 0.587 * src[i + 1] + 0.114 * src[i + 2]) / 255;
+        const shading = Math.max(0.84, Math.min(1.12, 1 + (lum - ATLAS_AVG_LUM) * 1.45));
+        dst[i] = Math.min(255, Math.round(tr * shading * gr));
+        dst[i + 1] = Math.min(255, Math.round(tg * shading * gg));
+        dst[i + 2] = Math.min(255, Math.round(tb * shading * gb));
         dst[i + 3] = a;
       }
-      ctx.putImageData(out, 0, 0);
+      cached.ctx.putImageData(out, 0, 0);
     } else {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(sourceImg, 0, 0);
+      cached.ctx.clearRect(0, 0, cached.canvas.width, cached.canvas.height);
+      cached.ctx.drawImage(sourceImg, 0, 0);
     }
 
-    if (isShaded) lastBakedShadedMix = clampedMix;
-    else lastBakedNightMix = clampedMix;
+    cached.lastNightMix = clampedMix;
   }
 
-  return canvas;
+  return cached.canvas;
 }
 
-// The PIN page's tree is a paler blush, so it has its own set of the same petals.
-let softImg: HTMLImageElement | null = null;
-
-export function ensureSoftPetalAtlas(onReady?: () => void): HTMLImageElement | null {
-  if (!softImg && typeof Image !== 'undefined') {
-    softImg = new Image();
-    softImg.src = softPetalsAtlasUrl;
-  }
-  if (softImg?.complete && softImg.naturalWidth) return softImg;
-  if (onReady) softImg?.addEventListener('load', onReady, { once: true });
-  return null;
-}
-
-// Crisp fallback obovate sakura silhouette (never a heart, never pure white)
-function drawFallbackSakura(
-  ctx: CanvasRenderingContext2D,
-  s: number,
-  spriteIdx: number,
-  color?: string,
-) {
-  ctx.fillStyle = color ?? FALLBACK_COLORS[spriteIdx % FALLBACK_COLORS.length];
+// Crisp fallback obovate sakura silhouette (used only during first frames before atlas decode)
+function drawFallbackSakura(ctx: CanvasRenderingContext2D, s: number, color: string) {
+  ctx.fillStyle = color;
   ctx.beginPath();
   ctx.moveTo(0, s * 1.15);
   ctx.bezierCurveTo(-s * 0.48, s * 0.65, -s * 0.66, -s * 0.35, -s * 0.24, -s * 0.96);
@@ -183,21 +194,17 @@ export function drawSakuraPetal(
   size: number,
   variant: PetalVariant,
   nightMix: number,
-  options?: { resting?: boolean; soft?: boolean },
+  options?: { resting?: boolean; soft?: boolean; palette?: PetalPaletteId },
 ) {
-  const ready = !options?.soft && ensurePetalAtlas();
-  // Use slightly dimmer atlas for half the petals to create rich layered depth
-  const useShaded = variant.shade < 0.89;
-  const atlas = options?.soft
-    ? ensureSoftPetalAtlas()
-    : ready
-      ? getGradedAtlas(nightMix, useShaded ? 0.94 : 1.0)
-      : null;
+  const paletteId: PetalPaletteId =
+    options?.palette ?? (options?.soft ? 'pin' : 'tree-pov');
+  const ready = ensurePetalAtlas();
+  const atlas = ready ? getTintedAtlas(paletteId, variant.colorIdx, nightMix) : null;
 
   if (!atlas) {
     ctx.save();
     ctx.scale(variant.flipX, variant.aspect);
-    drawFallbackSakura(ctx, size, variant.spriteIdx, options?.soft ? '#f2bcc1' : undefined);
+    drawFallbackSakura(ctx, size, PETAL_PALETTES[paletteId][variant.colorIdx]);
     ctx.restore();
     return;
   }
@@ -209,15 +216,14 @@ export function drawSakuraPetal(
   const sx = col * cellW;
   const sy = row * cellH;
 
-  // Match the visual scale of the painted sakura petals in the scene artwork
-  const drawSize = size * 2.7;
+  const drawSize = size * PETAL_DRAW_MULT;
 
   ctx.save();
   if (options?.resting) {
     // Whisper-soft contact shadow so resting petals sit naturally ON grass/clothes/shoes
-    ctx.fillStyle = 'rgba(18, 10, 22, 0.24)';
+    ctx.fillStyle = 'rgba(18, 10, 22, 0.22)';
     ctx.beginPath();
-    ctx.ellipse(0, drawSize * 0.08, drawSize * 0.36, drawSize * 0.22, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, drawSize * 0.08, drawSize * 0.34, drawSize * 0.20, 0, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.scale(variant.flipX, variant.aspect);
