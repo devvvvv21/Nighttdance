@@ -6,10 +6,9 @@
  */
 
 // ── 1. When the letter appears (during Song 6: "Bade Achhe Lagte Hain") ──────
-// Measured in src/song6.mp3: quiet pause at 4:49.4–4:49.9 (-34 dB), then a
-// +14.1 dB breath-to-hum swell at 4:50.0 (290.0s).
-export const LETTER_FADE_IN_SEC = 289.95;
-export const LETTER_FADE_DURATION_MS = 2800;
+// Starts fading in smoothly right at 4:49 (289.0s) of Story Mode Song 6.
+export const LETTER_FADE_IN_SEC = 289.0;
+export const LETTER_FADE_DURATION_MS = 3800;
 
 // ── 2. The Beige / Cream Letter Copy ─────────────────────────────────────────
 // Note text appears in the center of the paper; the heading sits right below
@@ -45,12 +44,14 @@ export const END_DIALOG_CONFIRM_LABEL = 'OK';
 
 // ── 5. Fluid Black Ink Repellent Reveal ──────────────────────────────────────
 // Appears as transparent, ink-repellent lettering carved out of the café scene
-// as fluid black ink creeps inward from every corner and edge.
+// as fluid black ink creeps organically inward from every corner and edge.
 export const INK_REVEAL_TEXT = 'THANK YOU';
-export const INK_REVEAL_DURATION_MS = 11500;
-// Vertical center (0 = top, 1 = bottom) of the resist lettering.
-// 0.37 sits over the warmest cream/sunlit band of the café pictures.
-export const INK_REVEAL_CENTER_Y = 0.37;
+export const INK_REVEAL_DURATION_MS = 18000; // 15–20s slow organic fill
+export const INK_HOLD_AFTER_FILL_MS = 6000;  // 5–7s stillness before brown fill
+export const INK_BROWN_FILL_DURATION_MS = 4500; // gradient-brown fluid fill inside letters
+export const INK_GLOW_FADE_MS = 3500;        // soft brown glow + subtle light rays fade-in
+// Vertical center (0 = top, 1 = bottom) — 0.5 keeps text truly centered on every phone.
+export const INK_REVEAL_CENTER_Y = 0.5;
 // Subtle warm ivory brightening inside the letter mask once surrounded by ink
 // (0 = 100% pure unmodified photo, 0.35 = gentle luminous cream highlight).
 export const INK_REVEAL_CREAM_LIFT = 0.28;

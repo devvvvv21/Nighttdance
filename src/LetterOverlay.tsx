@@ -14,30 +14,36 @@ export default function LetterOverlay({
   visible: boolean;
   onWannaDrink: () => void;
 }) {
+  const ease = 'cubic-bezier(0.22, 1, 0.36, 1)';
+
   return (
     <div
-      className={`fixed inset-0 z-[52] flex items-center justify-center p-5 transition-all ease-out ${
-        visible
-          ? 'visible opacity-100'
-          : 'pointer-events-none invisible opacity-0'
+      className={`fixed inset-0 z-[52] flex items-center justify-center overflow-hidden p-5 ${
+        visible ? 'visible opacity-100' : 'pointer-events-none invisible opacity-0'
       }`}
       style={{
+        transitionProperty: 'opacity, visibility',
         transitionDuration: `${LETTER_FADE_DURATION_MS}ms`,
+        transitionTimingFunction: ease,
         background:
           'radial-gradient(ellipse at center, rgba(30,20,14,0.38) 0%, rgba(18,12,8,0.62) 100%)',
-        backdropFilter: visible ? 'blur(2.5px)' : 'blur(0px)',
+        backdropFilter: 'blur(2.5px)',
+        willChange: 'opacity',
       }}
       role="dialog"
       aria-modal="true"
       aria-label={LETTER_HEADING}
     >
-      {/* Subtle handmade cream stationery card */}
+      {/* Subtle handmade cream stationery card — stays fixed in place */}
       <div
-        className={`relative w-full max-w-[20.5rem] overflow-hidden rounded-[6px] transition-all ease-out ${
-          visible ? 'translate-y-0 scale-100' : 'translate-y-5 scale-[0.97]'
+        className={`relative flex max-h-[min(34rem,calc(100dvh-2.5rem))] w-full max-w-[20.5rem] flex-col overflow-hidden rounded-[6px] ${
+          visible ? 'translate-y-0 scale-100 opacity-100' : 'translate-y-4 scale-[0.985] opacity-0'
         }`}
         style={{
+          transitionProperty: 'opacity, transform',
           transitionDuration: `${LETTER_FADE_DURATION_MS}ms`,
+          transitionTimingFunction: ease,
+          willChange: 'opacity, transform',
           background:
             'linear-gradient(166deg, #f8f0e2 0%, #f1e3cb 46%, #e7d2b3 100%)',
           boxShadow:
@@ -96,12 +102,15 @@ export default function LetterOverlay({
           }}
         />
 
-        {/* Content */}
-        <div className="relative z-10 flex flex-col px-7 pb-8 pt-9 text-center text-[#3f2b1d]">
-          {/* Note body */}
+        {/* Content: only the inner body words scroll; the page, heading, and button stay fixed */}
+        <div className="relative z-10 flex min-h-0 flex-1 flex-col px-7 pb-8 pt-9 text-center text-[#3f2b1d]">
+          {/* Scrollable note body */}
           <div
-            className="space-y-3.5 text-left text-[0.95rem] leading-[1.68] tracking-[0.01em] text-[#4a3322]"
-            style={{ fontFamily: "'Jost', sans-serif" }}
+            className="letter-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1.5 space-y-3.5 text-left text-[0.95rem] leading-[1.68] tracking-[0.01em] text-[#4a3322] touch-pan-y"
+            style={{
+              fontFamily: "'Jost', sans-serif",
+              WebkitOverflowScrolling: 'touch',
+            }}
           >
             {LETTER_BODY.map((line, i) => (
               <p key={i}>{line}</p>
@@ -109,7 +118,7 @@ export default function LetterOverlay({
           </div>
 
           {/* Ornamental divider above the bottom heading */}
-          <div className="my-6 flex items-center justify-center gap-3 opacity-65">
+          <div className="my-6 flex shrink-0 items-center justify-center gap-3 opacity-65">
             <span className="h-px flex-1 bg-gradient-to-r from-transparent to-[#8d6340]/55" />
             <span className="h-1.5 w-1.5 rotate-45 rounded-[1px] bg-[#8d6340]/70" />
             <span className="h-px flex-1 bg-gradient-to-l from-transparent to-[#8d6340]/55" />
@@ -117,7 +126,7 @@ export default function LetterOverlay({
 
           {/* Bottom heading */}
           <h2
-            className="font-serif text-[2rem] font-normal leading-none tracking-[0.04em] text-[#3a2517]"
+            className="shrink-0 font-serif text-[2rem] font-normal leading-none tracking-[0.04em] text-[#3a2517]"
             style={{ textShadow: '0 1px 0 rgba(255,248,236,0.65)' }}
           >
             {LETTER_HEADING}
@@ -127,7 +136,7 @@ export default function LetterOverlay({
           <button
             type="button"
             onClick={onWannaDrink}
-            className={`${CAFE_GLASS} mx-auto mt-6 px-8 py-3 text-[0.92rem]`}
+            className={`${CAFE_GLASS} mx-auto mt-6 shrink-0 px-8 py-3 text-[0.92rem]`}
           >
             <Coffee size={15} strokeWidth={1.8} className="opacity-90" aria-hidden="true" />
             {LETTER_BUTTON_LABEL}

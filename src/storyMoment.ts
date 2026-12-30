@@ -43,9 +43,16 @@ export const MOON_PRE_GLOW_SEC = 142.8;
 export const MOON_RISE_START_SEC = 143.55;
 export const MOON_SETTLE_SEC = 211.55;
 
-// User must hold the tree-sitting POV (close look) without opening the phone
+// Condition A: stay continuously in the tree-sitting POV (phone closed) for 7–8s
 export const POV_HOLD_MIN_MS = 7000;
-export const POV_HOLD_MAX_MS = 10000;
+export const POV_HOLD_MAX_MS = 8000;
+
+// Condition B: total time spent in the tree-sitting scene (counting both POV & back view)
+export const TREE_TOTAL_MIN_MS = 18000;
+export const TREE_TOTAL_MAX_MS = 22000;
+
+// If Condition B finishes while in back view, wait this long after switching to POV
+export const POV_SWITCH_DELAY_MS = 2000;
 
 // If the user opened the phone before the notification fired, wait this long
 // after closing the phone before sending the notification.

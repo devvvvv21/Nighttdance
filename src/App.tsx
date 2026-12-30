@@ -16,9 +16,12 @@ import {
   POST_CLOSE_DELAY_MS,
   POV_HOLD_MAX_MS,
   POV_HOLD_MIN_MS,
+  POV_SWITCH_DELAY_MS,
   PRE_NOTIFY_PAUSE_MS,
   TRANSITION_RISE_SEC,
   TRANSITION_SETTLE_SEC,
+  TREE_TOTAL_MAX_MS,
+  TREE_TOTAL_MIN_MS,
   type StoryPhase,
 } from '@/storyMoment';
 
@@ -61,11 +64,22 @@ export default function App() {
   const povTargetMs = useRef(
     POV_HOLD_MIN_MS + Math.random() * (POV_HOLD_MAX_MS - POV_HOLD_MIN_MS),
   );
-  const povAccumMs = useRef(0);
-  const povStartedAt = useRef<number | null>(null);
+  const totalTargetMs = useRef(
+    TREE_TOTAL_MIN_MS + Math.random() * (TREE_TOTAL_MAX_MS - TREE_TOTAL_MIN_MS),
+  );
+  const totalElapsedMs = useRef(0);
+  const totalStartedAt = useRef<number | null>(null);
+  const totalDoneRef = useRef(false);
+  const completedInBackViewRef = useRef(false);
+  const [totalTimeDone, setTotalTimeDone] = useState(false);
+
   const phoneInterruptedRef = useRef(false);
   const sakuraPlayingRef = useRef(sakuraPlaying);
   sakuraPlayingRef.current = sakuraPlaying;
+  const treePovRef = useRef(treePov);
+  treePovRef.current = treePov;
+  const phoneOpenRef = useRef(phoneOpen);
+  phoneOpenRef.current = phoneOpen;
 
   const openPhone = useCallback(() => {
     setPowered(true);
@@ -137,8 +151,10 @@ export default function App() {
 
   const noop = useRef(() => undefined).current;
 
-  // Trigger helper: lock into POV and pause any playing Sakura song ~2.5s before notification
+  // Trigger helper: ONLY ever fire while in POV mode with the phone closed,
+  // so the user can never get locked in back view because of the notification.
   const triggerPreNotify = useCallback(() => {
+    if (!treePovRef.current || phoneOpenRef.current) return;
     setPowered(true);
     setTreePov(true);
     if (sakuraPlayingRef.current) {
@@ -164,56 +180,92 @@ export default function App() {
     return () => window.clearTimeout(id);
   }, [storyPhase, phoneOpen]);
 
-  // Hold 22–25s in the tree-sitting POV without opening the phone to trigger notification.
-  // If the user opens the phone while waiting in POV, wait 5s after closing the phone
-  // (restarting that 5s countdown if they re-open it before 5s passes).
+  // Condition B: track total time spent in the tree-sitting scene (counting BOTH
+  // POV and back-view modes). Switching between the two modes NEVER resets this timer.
+  useEffect(() => {
+    if (storyPhase !== 'idle' || !treeSitting || totalDoneRef.current) return;
+
+    const remaining = Math.max(0, totalTargetMs.current - totalElapsedMs.current);
+    totalStartedAt.current = Date.now();
+    const id = window.setTimeout(() => {
+      totalElapsedMs.current = totalTargetMs.current;
+      totalStartedAt.current = null;
+      totalDoneRef.current = true;
+      // Record whether the user was in back view when Condition B finished
+      completedInBackViewRef.current = !treePovRef.current;
+      setTotalTimeDone(true);
+    }, remaining);
+
+    return () => {
+      if (totalStartedAt.current !== null) {
+        totalElapsedMs.current += Date.now() - totalStartedAt.current;
+        totalStartedAt.current = null;
+      }
+      window.clearTimeout(id);
+    };
+  }, [storyPhase, treeSitting]);
+
+  // Condition A (7–8s continuous POV) + safe POV-only delivery of Condition B (18–22s total).
+  // The notification must ALWAYS appear in POV mode and never lock the user in back view.
   useEffect(() => {
     if (storyPhase !== 'idle' || !treeSitting) return;
 
     if (phoneOpen) {
-      if (povStartedAt.current !== null) {
-        povAccumMs.current += Date.now() - povStartedAt.current;
-        povStartedAt.current = null;
-      }
-      if (treePov || povAccumMs.current > 0) {
+      if (treePov) {
         phoneInterruptedRef.current = true;
       }
       return;
     }
 
+    // Never push notification or start continuous POV timer while in back view
     if (!treePov) {
-      if (povStartedAt.current !== null) {
-        povAccumMs.current += Date.now() - povStartedAt.current;
-        povStartedAt.current = null;
-      }
       return;
     }
 
-    // If the phone was opened during the POV wait, use the 5s post-close delay
+    // Condition B already finished (either in back view, in POV, or while phone was open)
+    if (totalTimeDone) {
+      if (completedInBackViewRef.current) {
+        // Completed while in back view -> wait 2 seconds after switching to POV
+        const id = window.setTimeout(() => {
+          if (!treePovRef.current || phoneOpenRef.current) return;
+          completedInBackViewRef.current = false;
+          phoneInterruptedRef.current = false;
+          triggerPreNotify();
+        }, POV_SWITCH_DELAY_MS);
+        return () => window.clearTimeout(id);
+      }
+
+      if (phoneInterruptedRef.current) {
+        const id = window.setTimeout(() => {
+          if (!treePovRef.current || phoneOpenRef.current) return;
+          phoneInterruptedRef.current = false;
+          triggerPreNotify();
+        }, POST_CLOSE_DELAY_MS);
+        return () => window.clearTimeout(id);
+      }
+
+      triggerPreNotify();
+      return;
+    }
+
+    // If the phone interrupted a POV wait before total time completed, wait briefly after close
     if (phoneInterruptedRef.current) {
       const id = window.setTimeout(() => {
+        if (!treePovRef.current || phoneOpenRef.current) return;
         phoneInterruptedRef.current = false;
         triggerPreNotify();
       }, POST_CLOSE_DELAY_MS);
       return () => window.clearTimeout(id);
     }
 
-    // Otherwise count continuous POV hold time toward 22–25s
-    const remaining = Math.max(0, povTargetMs.current - povAccumMs.current);
-    povStartedAt.current = Date.now();
+    // Condition A: fresh continuous 7–8s hold in POV mode (resets whenever leaving POV)
     const id = window.setTimeout(() => {
-      povAccumMs.current = povTargetMs.current;
-      povStartedAt.current = null;
+      if (!treePovRef.current || phoneOpenRef.current) return;
       triggerPreNotify();
-    }, remaining);
-    return () => {
-      if (povStartedAt.current !== null) {
-        povAccumMs.current += Date.now() - povStartedAt.current;
-        povStartedAt.current = null;
-      }
-      window.clearTimeout(id);
-    };
-  }, [storyPhase, treeSitting, treePov, phoneOpen, triggerPreNotify]);
+    }, povTargetMs.current);
+
+    return () => window.clearTimeout(id);
+  }, [storyPhase, treeSitting, treePov, phoneOpen, totalTimeDone, triggerPreNotify]);
 
   // Once the user taps Play on Aaj Din Chadheya (one-time prompt) and closes the phone,
   // immediately start playing the song and lock both phone & Sakura until it finishes.

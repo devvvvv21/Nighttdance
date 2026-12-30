@@ -318,10 +318,6 @@ export default function CafeView({
                           boxShadow: 'inset 0 0 18px rgba(0, 0, 0, 0.5)',
                         }}
                       />
-                      {/* Tiny matching top speaker notch */}
-                      <div
-                        className="pointer-events-none absolute left-1/2 top-0 h-[4.2%] w-[48%] -translate-x-1/2 rounded-b-[11px] bg-[#0b0908]/95"
-                      />
                     </div>
                   )}
                 </div>
