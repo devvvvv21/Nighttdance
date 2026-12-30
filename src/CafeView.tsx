@@ -12,14 +12,7 @@ import {
   END_DIALOG_KEEP_LABEL,
   END_DIALOG_TITLE,
 } from './cafeContent';
-import song1 from './song1.webp';
-import song2 from './song2.webp';
-import song3 from './song3.webp';
-import song4 from './song4.webp';
-import song5 from './song5.webp';
-import song6 from './song6.webp';
-
-const SONG_ART = [song1, song2, song3, song4, song5, song6];
+import { SONGS } from './songs';
 
 // Logical dimensions of the warped phone display (matches song*.webp 796x1536 ratio)
 const SCREEN_W = 210;
@@ -209,7 +202,10 @@ export default function CafeView({
 
   const progress =
     track.duration > 0 ? Math.min(100, Math.max(0, (track.time / track.duration) * 100)) : 0;
-  const coverSrc = getAssetUrl(SONG_ART[track.index] ?? song2);
+  const song = SONGS[track.index] ?? SONGS[0];
+  const coverSrc = getAssetUrl(song.picture);
+  // the progress line sits just above that picture's buttons
+  const barTop = ((song.controls - 75) / 1536) * 100;
   // Screen stays lit while music is actively playing and the phone is resting on the table
   const screenLit = phoneOnTable && track.playing;
 
@@ -280,7 +276,7 @@ export default function CafeView({
                       <div
                         className="pointer-events-none absolute inset-x-0"
                         style={{
-                          top: '75.5%',
+                          top: `${barTop - 3.9}%`,
                           height: '7.5%',
                           background:
                             'linear-gradient(to bottom, rgba(16,12,10,0) 0%, rgba(16,12,10,0.48) 50%, rgba(16,12,10,0) 100%)',
@@ -290,7 +286,7 @@ export default function CafeView({
                       <div
                         className="pointer-events-none absolute inset-x-[10%]"
                         style={{
-                          top: '79.4%',
+                          top: `${barTop}%`,
                           filter: 'blur(0.55px)',
                           opacity: 0.78,
                         }}
