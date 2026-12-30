@@ -24,10 +24,12 @@ const SONG_ART = [song1, song2, song3, song4, song5, song6];
 // Logical dimensions of the warped phone display (matches song*.webp 796x1536 ratio)
 const SCREEN_W = 210;
 const SCREEN_H = 405;
+const SCREEN_RADIUS = '22px / 18px';
 
-// The two views. `corners` are the screen of the phone on the table (top-left,
-// top-right, bottom-right, bottom-left) in that picture's pixels, and `focusX`
-// keeps the phone in frame when a tall screen crops the sides.
+// The two views. `corners` are the exact inner glass corners of the phone on the
+// table (top-left, top-right, bottom-right, bottom-left) in that picture's pixels,
+// and `focusX` keeps the phone in frame when a tall screen crops the sides.
+type ViewName = 'pov' | 'back';
 type View = {
   withPhone: string;
   empty: string;
@@ -36,22 +38,32 @@ type View = {
   focusX: number;
   corners: Array<[number, number]>;
 };
-const VIEWS: Record<'pov' | 'back', View> = {
+const VIEWS: Record<ViewName, View> = {
   pov: {
     withPhone: cafePovPhone,
     empty: cafePov,
     w: 1080,
     h: 1920,
     focusX: 0.62,
-    corners: [[818, 984], [966, 1000], [901, 1235], [707, 1210]],
+    corners: [
+      [815.3, 984.2],
+      [967.6, 999.6],
+      [896.3, 1238.4],
+      [696.7, 1211.7],
+    ],
   },
   back: {
     withPhone: cafeBackPhone,
     empty: cafeBack,
     w: 1080,
-    h: 1920,
+    h: 1918,
     focusX: 0.58,
-    corners: [[885, 904], [994, 917], [941, 1062], [813, 1046]],
+    corners: [
+      [884.7, 903.2],
+      [992.6, 918.3],
+      [934.4, 1062.2],
+      [807.4, 1043.5],
+    ],
   },
 };
 
@@ -142,8 +154,16 @@ export default function CafeView({
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
-  const [viewName, setViewName] = useState<'pov' | 'back'>('pov');
-  const view = VIEWS[viewName];
+  const [viewName, setViewName] = useState<ViewName>('pov');
+
+  const activeKey = `${viewName}-${phoneOnTable}`;
+  const [layerState, setLayerState] = useState<{ active: string; prev: string | null }>({
+    active: activeKey,
+    prev: null,
+  });
+  if (layerState.active !== activeKey) {
+    setLayerState({ active: activeKey, prev: layerState.active });
+  }
 
   useEffect(() => {
     const el = containerRef.current;
@@ -159,23 +179,33 @@ export default function CafeView({
     };
   }, [open]);
 
-  const { matrix3d, ready } = useMemo(() => {
-    if (!size.w || !size.h) return { matrix3d: 'none', ready: false };
-    const scale = Math.max(size.w / view.w, size.h / view.h);
-    const drawW = view.w * scale;
-    const drawH = view.h * scale;
-    const ox = (size.w - drawW) * view.focusX;
-    const oy = (size.h - drawH) * 0.5; // matches the pictures' object-position
-
-    const dst = view.corners.map(([px, py]): [number, number] => [
-      ox + px * scale,
-      oy + py * scale,
-    ]);
+  const { matrices, ready } = useMemo(() => {
+    if (!size.w || !size.h) {
+      return {
+        matrices: { pov: 'none', back: 'none' } as Record<ViewName, string>,
+        ready: false,
+      };
+    }
+    const build = (v: View) => {
+      const scale = Math.max(size.w / v.w, size.h / v.h);
+      const drawW = v.w * scale;
+      const drawH = v.h * scale;
+      const ox = (size.w - drawW) * v.focusX;
+      const oy = (size.h - drawH) * 0.5; // matches the pictures' object-position
+      const dst = v.corners.map(([px, py]): [number, number] => [
+        ox + px * scale,
+        oy + py * scale,
+      ]);
+      return solveHomographyMatrix3d(SCREEN_W, SCREEN_H, dst);
+    };
     return {
-      matrix3d: solveHomographyMatrix3d(SCREEN_W, SCREEN_H, dst),
+      matrices: {
+        pov: build(VIEWS.pov),
+        back: build(VIEWS.back),
+      },
       ready: true,
     };
-  }, [size.w, size.h, view]);
+  }, [size.w, size.h]);
 
   const progress =
     track.duration > 0 ? Math.min(100, Math.max(0, (track.time / track.duration) * 100)) : 0;
@@ -188,114 +218,134 @@ export default function CafeView({
   return (
     <div
       ref={containerRef}
-      className="fixed inset-0 z-[53] overflow-hidden bg-[#1b120c] "
+      className="fixed inset-0 z-[53] overflow-hidden bg-[#1b120c]"
       aria-label="Cafe scene"
     >
-      {/* Both views, with and without the phone, stacked so they cross-fade */}
-      {Object.entries(VIEWS).flatMap(([name, v]) =>
-        [true, false].map((withPhone) => (
-          <img
-            key={`${name}-${withPhone}`}
-            src={getAssetUrl(withPhone ? v.withPhone : v.empty)}
-            alt=""
-            draggable={false}
-            style={{ objectPosition: `${v.focusX * 100}% 50%` }}
-            className={`absolute inset-0 h-full w-full select-none object-cover transition-opacity duration-500 ${
-              name === viewName && withPhone === phoneOnTable ? 'opacity-100' : 'opacity-0'
-            }`}
-          />
-        )),
+      {/* Each view keeps its own perspective-locked screen inside the same composited layer
+          so switching modes dissolves smoothly over an opaque outgoing frame with zero black flash. */}
+      {(Object.entries(VIEWS) as Array<[ViewName, View]>).flatMap(([name, v]) =>
+        [true, false].map((withPhone) => {
+          const key = `${name}-${withPhone}`;
+          const isActive = key === layerState.active;
+          const isPrev = key === layerState.prev;
+          const layerClass = isActive
+            ? 'z-[2] opacity-100 transition-opacity duration-500'
+            : isPrev
+              ? 'z-[1] opacity-100 transition-none'
+              : 'z-0 opacity-0 transition-none';
+
+          return (
+            <div
+              key={key}
+              className={`pointer-events-none absolute inset-0 isolate ${layerClass}`}
+              style={{ willChange: 'opacity' }}
+            >
+              <img
+                src={getAssetUrl(withPhone ? v.withPhone : v.empty)}
+                alt=""
+                draggable={false}
+                decoding="sync"
+                style={{ objectPosition: `${v.focusX * 100}% 50%` }}
+                className="h-full w-full select-none object-cover"
+              />
+
+              {ready && withPhone && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-0 top-0 overflow-hidden"
+                  style={{
+                    width: SCREEN_W,
+                    height: SCREEN_H,
+                    transform: matrices[name],
+                    transformOrigin: '0 0',
+                    borderRadius: SCREEN_RADIUS,
+                  }}
+                >
+                  {screenLit && (
+                    /* Quality-matched active song screen + angled live moving progress bar */
+                    <div className="relative h-full w-full overflow-hidden bg-[#110e10]">
+                      <img
+                        src={coverSrc}
+                        alt=""
+                        draggable={false}
+                        decoding="sync"
+                        className="h-full w-full select-none object-cover"
+                        style={{
+                          // Softly match the distant painted phone screen's resolution & warm golden-hour light
+                          filter: 'blur(0.55px) brightness(0.76) contrast(0.92) saturate(0.84)',
+                          transform: 'scale(1.03)',
+                        }}
+                      />
+                      {/* Soft warm darkening band cleanly between artist name and buttons */}
+                      <div
+                        className="pointer-events-none absolute inset-x-0"
+                        style={{
+                          top: '75.5%',
+                          height: '7.5%',
+                          background:
+                            'linear-gradient(to bottom, rgba(16,12,10,0) 0%, rgba(16,12,10,0.48) 50%, rgba(16,12,10,0) 100%)',
+                        }}
+                      />
+                      {/* Live angled progress bar — softened to match the photo's grain & distance */}
+                      <div
+                        className="pointer-events-none absolute inset-x-[10%]"
+                        style={{
+                          top: '79.4%',
+                          filter: 'blur(0.55px)',
+                          opacity: 0.78,
+                        }}
+                      >
+                        <div className="relative h-[3px] w-full rounded-full bg-white/30">
+                          <div
+                            className="h-full rounded-full bg-[#fff1dc]"
+                            style={{
+                              width: `${progress}%`,
+                              transition: 'width 120ms linear',
+                            }}
+                          />
+                          <span
+                            className="absolute top-1/2 h-[6.5px] w-[6.5px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#fff1dc]/95 shadow-[0_0_4px_rgba(0,0,0,0.45)]"
+                            style={{ left: `${progress}%` }}
+                          />
+                        </div>
+                      </div>
+                      {/* Matching warm golden-hour tint & diagonal glass reflection */}
+                      <div
+                        className="pointer-events-none absolute inset-0"
+                        style={{
+                          background:
+                            'linear-gradient(128deg, rgba(255,214,162,0.2) 0%, rgba(255,198,138,0.08) 38%, transparent 60%, rgba(18,12,8,0.22) 100%)',
+                          boxShadow: 'inset 0 0 18px rgba(0, 0, 0, 0.5)',
+                        }}
+                      />
+                      {/* Tiny matching top speaker notch */}
+                      <div
+                        className="pointer-events-none absolute left-1/2 top-0 h-[4.2%] w-[48%] -translate-x-1/2 rounded-b-[11px] bg-[#0b0908]/95"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        }),
       )}
 
-      {/* Perspective-locked phone screen resting on the table */}
-      {ready && phoneOnTable && (
-        <div
-          className="absolute left-0 top-0 overflow-hidden"
+      {/* Invisible click target directly over the active view's resting phone */}
+      {ready && phoneOnTable && !phoneOpen && !inkActive && (
+        <button
+          type="button"
+          onClick={onPickUpPhone}
+          aria-label="Pick up phone from table"
+          className="absolute left-0 top-0 z-[3] cursor-pointer bg-transparent focus:outline-none"
           style={{
             width: SCREEN_W,
             height: SCREEN_H,
-            transform: matrix3d,
+            transform: matrices[viewName],
             transformOrigin: '0 0',
-            borderRadius: '26px / 22px',
+            borderRadius: SCREEN_RADIUS,
           }}
-        >
-          {screenLit ? (
-            /* Quality-matched active song screen + angled live moving progress bar */
-            <div className="relative h-full w-full overflow-hidden bg-[#110e10]">
-              <img
-                src={coverSrc}
-                alt=""
-                draggable={false}
-                className="h-full w-full select-none object-cover"
-                style={{
-                  // Softly match the distant painted phone screen's resolution & warm golden-hour light
-                  filter: 'blur(0.55px) brightness(0.76) contrast(0.92) saturate(0.84)',
-                  transform: 'scale(1.03)',
-                }}
-              />
-              {/* Soft warm darkening band cleanly between artist name and buttons */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0"
-                style={{
-                  top: '75.5%',
-                  height: '7.5%',
-                  background:
-                    'linear-gradient(to bottom, rgba(16,12,10,0) 0%, rgba(16,12,10,0.48) 50%, rgba(16,12,10,0) 100%)',
-                }}
-              />
-              {/* Live angled progress bar — softened to match the photo's grain & distance */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-[10%]"
-                style={{
-                  top: '79.4%',
-                  filter: 'blur(0.55px)',
-                  opacity: 0.78,
-                }}
-              >
-                <div className="relative h-[3px] w-full rounded-full bg-white/30">
-                  <div
-                    className="h-full rounded-full bg-[#fff1dc]"
-                    style={{
-                      width: `${progress}%`,
-                      transition: 'width 120ms linear',
-                    }}
-                  />
-                  <span
-                    className="absolute top-1/2 h-[6.5px] w-[6.5px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#fff1dc]/95 shadow-[0_0_4px_rgba(0,0,0,0.45)]"
-                    style={{ left: `${progress}%` }}
-                  />
-                </div>
-              </div>
-              {/* Matching warm golden-hour tint & diagonal glass reflection */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0"
-                style={{
-                  background:
-                    'linear-gradient(128deg, rgba(255,214,162,0.2) 0%, rgba(255,198,138,0.08) 38%, transparent 60%, rgba(18,12,8,0.22) 100%)',
-                  boxShadow: 'inset 0 0 18px rgba(0, 0, 0, 0.5)',
-                }}
-              />
-              {/* Tiny matching top speaker notch */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute left-1/2 top-0 h-[4.2%] w-[48%] -translate-x-1/2 rounded-b-[11px] bg-[#0b0908]/95"
-              />
-            </div>
-          ) : null}
-
-          {/* Invisible click target directly over the resting phone (no visible button) */}
-          {!phoneOpen && !inkActive && (
-            <button
-              type="button"
-              onClick={onPickUpPhone}
-              aria-label="Pick up phone from table"
-              className="absolute inset-0 cursor-pointer bg-transparent focus:outline-none"
-            />
-          )}
-        </div>
+        />
       )}
 
       {!phoneOpen && !inkActive && (
