@@ -136,6 +136,7 @@ export default function Journey({
   const nearRef = useRef<HTMLImageElement>(null);
   const washRef = useRef<HTMLDivElement>(null);
   const posRef = useRef(1); // where the zoom is right now, 1 to 4
+  const [restedAt, setRestedAt] = useState(level); // the level the zoom has finished arriving at
 
   useEffect(() => {
     if (lookRef.current?.complete) setReady(true);
@@ -171,6 +172,7 @@ export default function Journey({
     };
 
     const from = posRef.current;
+    if (from !== level) setRestedAt(0);
     let raf = 0;
     let start = 0;
     // the 2x to 3x step is a little quicker
@@ -182,6 +184,7 @@ export default function Journey({
       posRef.current = from + (level - from) * k;
       draw(posRef.current);
       if (k < 1) raf = requestAnimationFrame(step);
+      else setRestedAt(level);
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
@@ -217,8 +220,10 @@ export default function Journey({
         style={{ opacity: 0, background: 'radial-gradient(circle at 50% 48%, #fff0f4 0%, #f9cfdc 60%, #f3bccd 100%)' }}
       />
 
-      {ready && level === 1 && !sitting && (
-        <div style={lookFrame} className="pointer-events-none">
+      {/* the lookout buttons wait until the zoom-out has fully finished */}
+      {ready && level === 1 && restedAt === 1 && !sitting && (
+        <div style={lookFrame} className="pointer-events-none animate-[lookoutIn_450ms_ease-out_both]">
+          <style>{'@keyframes lookoutIn { from { opacity: 0 } to { opacity: 1 } }'}</style>
           {phoneTaken && (
             <button
               type="button"

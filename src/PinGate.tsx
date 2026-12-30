@@ -697,13 +697,38 @@ export default function PinGate({
             setSittingUnderTree(true);
             onTreeSitChange?.(true);
           }}
-          className={`absolute bottom-[16%] left-[22%] z-30 flex items-center gap-2 rounded-full border border-white/80 bg-white/55 px-5 py-2.5 text-sm font-medium text-[#7a3350] shadow-[0_10px_30px_rgba(190,80,120,0.28)] backdrop-blur-md transition-all duration-[1200ms] ease-out active:scale-95 ${
+          aria-label="Sit under the tree"
+          className={`absolute bottom-[16%] left-[22%] z-30 flex items-center gap-3 whitespace-nowrap rounded-full border border-white/70 py-1.5 pl-1.5 pr-6 text-[#6d2a45] shadow-[0_14px_34px_rgba(150,55,95,0.32),inset_0_1px_0_rgba(255,255,255,0.85)] backdrop-blur-md transition-all duration-[1200ms] ease-out active:scale-95 ${
             showSitButton
               ? 'visible translate-y-0 opacity-100'
               : 'pointer-events-none invisible translate-y-3 opacity-0'
           }`}
+          style={{ background: 'linear-gradient(135deg, rgba(255,250,251,0.86) 0%, rgba(255,218,231,0.74) 55%, rgba(249,184,208,0.7) 100%)' }}
         >
-          Sit under the tree
+          <style>{'@keyframes sitHalo { 0% { transform: scale(1); opacity: .7 } 70%, 100% { transform: scale(1.09, 1.32); opacity: 0 } }'}</style>
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 rounded-full border border-white/90"
+            style={{ animation: 'sitHalo 2.8s ease-out infinite' }}
+          />
+          {/* a single blossom from the tree */}
+          <span
+            aria-hidden="true"
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-gradient-to-b from-[#f59bbb] to-[#d9608b] shadow-[0_4px_10px_rgba(160,50,95,0.35),inset_0_1px_0_rgba(255,255,255,0.5)]"
+          >
+            <svg viewBox="-12 -12 24 24" className="h-6 w-6">
+              {[0, 72, 144, 216, 288].map((turn) => (
+                <path
+                  key={turn}
+                  transform={`rotate(${turn})`}
+                  d="M0 -1C-3.2 -3 -5.2 -7.4 -2.6 -9.6L0 -8L2.6 -9.6C5.2 -7.4 3.2 -3 0 -1Z"
+                  fill="#fff4f8"
+                />
+              ))}
+              <circle r="1.9" fill="#f6c36b" />
+            </svg>
+          </span>
+          <span className="font-serif text-[1.02rem] italic tracking-wide">Sit under the tree</span>
         </button>
       )}
       <div
