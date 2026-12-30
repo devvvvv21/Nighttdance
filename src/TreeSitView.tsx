@@ -204,15 +204,64 @@ function prewarmPetals(count: number, pov: boolean, w: number, h: number): FreeP
 
 function makeStars(count: number): Star[] {
   const tints = ['#f6f9ff', '#e8efff', '#fff6ec', '#dce8ff'];
-  return Array.from({ length: count }, () => ({
-    x: Math.random(),
-    y: Math.random() * 0.44, // upper sky only
-    r: 0.55 + Math.random() * 1.45,
-    twinkleSpeed: 0.55 + Math.random() * 1.75,
-    phase: Math.random() * Math.PI * 2,
-    baseAlpha: 0.24 + Math.random() * 0.72,
-    tint: tints[Math.floor(Math.random() * tints.length)],
-  }));
+  // the first few are the bright sparkling ones, spread apart from each other
+  const bright: Array<[number, number, number]> = [
+    [0.9, 0.11, 15], [0.86, 0.2, 17], [0.3, 0.25, 12], [0.7, 0.075, 13],
+    [0.93, 0.33, 10], [0.55, 0.17, 10], [0.14, 0.24, 11],
+  ];
+  return Array.from({ length: count }, (_, i) => {
+    const big = i < bright.length ? bright[i] : null;
+    return {
+      x: big ? big[0] : Math.random(),
+      y: big ? big[1] : Math.random() * 0.44, // upper sky only
+      r: big ? big[2] : 0.35 + Math.pow(Math.random(), 3) * 0.85,
+      twinkleSpeed: 0.7 + Math.random() * 1.9,
+      phase: Math.random() * Math.PI * 2,
+      baseAlpha: big ? 0.95 : 0.3 + Math.random() * 0.65,
+      tint: tints[Math.floor(Math.random() * tints.length)],
+    };
+  });
+}
+
+/** One sparkle: a hot pin-point, a soft halo and four needle-thin rays. */
+function makeSparkleSprite(): HTMLCanvasElement {
+  const size = 128;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d')!;
+  g.translate(size / 2, size / 2);
+
+  const glow = (radius: number, stops: Array<[number, string]>) => {
+    const grad = g.createRadialGradient(0, 0, 0, 0, 0, radius);
+    stops.forEach(([at, color]) => grad.addColorStop(at, color));
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(0, 0, radius, 0, Math.PI * 2);
+    g.fill();
+  };
+
+  glow(30, [[0, 'rgba(200,218,255,0.5)'], [0.35, 'rgba(180,204,255,0.14)'], [1, 'rgba(170,196,255,0)']]);
+
+  // rays taper to nothing at the tips
+  for (let i = 0; i < 4; i++) {
+    g.save();
+    g.rotate((i * Math.PI) / 2);
+    const ray = g.createLinearGradient(0, 0, 62, 0);
+    ray.addColorStop(0, 'rgba(255,255,255,1)');
+    ray.addColorStop(0.3, 'rgba(230,238,255,0.6)');
+    ray.addColorStop(1, 'rgba(210,225,255,0)');
+    g.fillStyle = ray;
+    g.beginPath();
+    g.moveTo(0, -3.2);
+    g.quadraticCurveTo(10, -0.9, 62, 0);
+    g.quadraticCurveTo(10, 0.9, 0, 3.2);
+    g.closePath();
+    g.fill();
+    g.restore();
+  }
+
+  glow(9, [[0, 'rgba(255,255,255,1)'], [0.4, 'rgba(255,255,255,0.9)'], [1, 'rgba(225,235,255,0)']]);
+  return c;
 }
 
 function makeGoldenMotes(count: number): GoldenMote[] {
@@ -382,7 +431,8 @@ export default function TreeSitView({
     let shownPov = povRef.current;
     let petals = prewarmPetals(shownPov ? 28 : 22, shownPov, w, h);
     let spawnDebt = 0;
-    const stars: Star[] = makeStars(74);
+    const stars: Star[] = makeStars(130);
+    const sparkle = makeSparkleSprite();
     const motes: GoldenMote[] = makeGoldenMotes(42);
     const mistRibbons: MistRibbon[] = makeMistRibbons();
 
@@ -503,12 +553,22 @@ export default function TreeSitView({
         moonCtx.clearRect(0, 0, w, h);
         for (let i = 0; i < stars.length; i++) {
           const s = stars[i];
-          const twinkle = 0.52 + 0.48 * Math.sin(t * s.twinkleSpeed + s.phase);
+          const wave = Math.sin(t * s.twinkleSpeed + s.phase);
+          const twinkle = 0.62 + 0.38 * wave;
+          const sx = s.x * w;
+          const sy = s.y * h;
+          // the moon's own light drowns out the stars right next to it
+          if (moonVisible && Math.hypot(sx - moonPxX, sy - moonPxY) < moonR * 3) continue;
           moonCtx.globalAlpha = smStars * s.baseAlpha * twinkle;
-          moonCtx.fillStyle = s.tint;
-          moonCtx.beginPath();
-          moonCtx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
-          moonCtx.fill();
+          if (s.r > 2) {
+            const reach = s.r * (0.82 + 0.18 * wave);
+            moonCtx.drawImage(sparkle, sx - reach, sy - reach, reach * 2, reach * 2);
+          } else {
+            moonCtx.fillStyle = s.tint;
+            moonCtx.beginPath();
+            moonCtx.arc(sx, sy, s.r, 0, Math.PI * 2);
+            moonCtx.fill();
+          }
         }
         moonCtx.globalAlpha = 1;
         if (glowVisible || (moonVisible && moonSprite.complete && moonSprite.naturalWidth)) {
@@ -521,34 +581,36 @@ export default function TreeSitView({
             moonCtx.save();
             moonCtx.globalCompositeOperation = 'screen';
 
-            // Layer A: whisper-soft wide sky scatter kissing nearby dusk clouds
-            const wideR = moonR * 4.6;
-            const wideGrad = moonCtx.createRadialGradient(moonPxX, moonPxY, moonR * 0.65, moonPxX, moonPxY, wideR);
-            wideGrad.addColorStop(0, `rgba(182, 204, 242, ${(0.1 * gK).toFixed(4)})`);
-            wideGrad.addColorStop(0.45, `rgba(148, 174, 224, ${(0.04 * gK).toFixed(4)})`);
+            // Layer A: wide moonlit sky around it
+            const wideR = moonR * 7.5;
+            const wideGrad = moonCtx.createRadialGradient(moonPxX, moonPxY, moonR * 0.8, moonPxX, moonPxY, wideR);
+            wideGrad.addColorStop(0, `rgba(170, 190, 240, ${Math.min(1, 0.3 * gK).toFixed(4)})`);
+            wideGrad.addColorStop(0.35, `rgba(150, 172, 230, ${Math.min(1, 0.13 * gK).toFixed(4)})`);
+            wideGrad.addColorStop(0.7, `rgba(140, 162, 222, ${Math.min(1, 0.04 * gK).toFixed(4)})`);
             wideGrad.addColorStop(1, 'rgba(130, 156, 212, 0)');
             moonCtx.fillStyle = wideGrad;
             moonCtx.beginPath();
             moonCtx.arc(moonPxX, moonPxY, wideR, 0, Math.PI * 2);
             moonCtx.fill();
 
-            // Layer B: soft mid atmospheric glow (natural lofi lunar haze, no hard halo ring)
-            const midR = moonR * 2.55;
-            const midGrad = moonCtx.createRadialGradient(moonPxX, moonPxY, moonR * 0.72, moonPxX, moonPxY, midR);
-            midGrad.addColorStop(0, `rgba(214, 228, 252, ${(0.2 * gK).toFixed(4)})`);
-            midGrad.addColorStop(0.48, `rgba(176, 198, 240, ${(0.075 * gK).toFixed(4)})`);
-            midGrad.addColorStop(1, 'rgba(150, 174, 222, 0)');
+            // Layer B: the soft glowing halo
+            const midR = moonR * 3.1;
+            const midGrad = moonCtx.createRadialGradient(moonPxX, moonPxY, moonR * 0.8, moonPxX, moonPxY, midR);
+            midGrad.addColorStop(0, `rgba(255, 240, 204, ${Math.min(1, 0.55 * gK).toFixed(4)})`);
+            midGrad.addColorStop(0.28, `rgba(244, 232, 214, ${Math.min(1, 0.25 * gK).toFixed(4)})`);
+            midGrad.addColorStop(0.62, `rgba(198, 210, 242, ${Math.min(1, 0.09 * gK).toFixed(4)})`);
+            midGrad.addColorStop(1, 'rgba(160, 184, 232, 0)');
             moonCtx.fillStyle = midGrad;
             moonCtx.beginPath();
             moonCtx.arc(moonPxX, moonPxY, midR, 0, Math.PI * 2);
             moonCtx.fill();
 
-            // Layer C: delicate tight inner corona hugging the feathered limb
-            const innerR = moonR * 1.44;
-            const innerGrad = moonCtx.createRadialGradient(moonPxX, moonPxY, moonR * 0.78, moonPxX, moonPxY, innerR);
-            innerGrad.addColorStop(0, `rgba(242, 246, 255, ${(0.3 * gK).toFixed(4)})`);
-            innerGrad.addColorStop(0.55, `rgba(218, 230, 252, ${(0.1 * gK).toFixed(4)})`);
-            innerGrad.addColorStop(1, 'rgba(200, 216, 248, 0)');
+            // Layer C: bright warm rim of light hugging the disc
+            const innerR = moonR * 1.6;
+            const innerGrad = moonCtx.createRadialGradient(moonPxX, moonPxY, moonR * 0.9, moonPxX, moonPxY, innerR);
+            innerGrad.addColorStop(0, `rgba(255, 248, 222, ${Math.min(1, 0.92 * gK).toFixed(4)})`);
+            innerGrad.addColorStop(0.3, `rgba(255, 238, 196, ${Math.min(1, 0.46 * gK).toFixed(4)})`);
+            innerGrad.addColorStop(1, 'rgba(255, 230, 190, 0)');
             moonCtx.fillStyle = innerGrad;
             moonCtx.beginPath();
             moonCtx.arc(moonPxX, moonPxY, innerR, 0, Math.PI * 2);
@@ -559,9 +621,11 @@ export default function TreeSitView({
 
           // Textured moon disc with feathered limb blended gently into dusk sky
           if (moonVisible && moonSprite.complete && moonSprite.naturalWidth) {
-            const discAlpha = Math.min(1, Math.max(0, (0.361 - target.moonV) / 0.009)) * 0.94;
+            const discAlpha = Math.min(1, Math.max(0, (0.361 - target.moonV) / 0.009));
             moonCtx.save();
             moonCtx.globalAlpha = discAlpha;
+            moonCtx.shadowColor = 'rgba(255, 240, 200, 0.85)';
+            moonCtx.shadowBlur = moonR * 0.7 * dpr;
             moonCtx.drawImage(moonSprite, moonPxX - moonR, moonPxY - moonR, moonR * 2, moonR * 2);
             moonCtx.restore();
           }
