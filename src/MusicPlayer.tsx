@@ -235,7 +235,7 @@ export default function MusicPlayer({
     }
     if (prev !== 'playing_next' && storyPhase === 'playing_next') {
       setIndex(BADE_ACHHE_INDEX);
-      setMode('autoplay');
+      setMode('off');
       setTime(0);
       setLength(0);
       setPlaying(true);
@@ -271,6 +271,8 @@ export default function MusicPlayer({
     lastCafeSeq.current = cafeEntrySignal.seq;
     const { targetIndex, fallbackIndex } = cafeEntrySignal;
     const player = audio.current;
+    // the story switched autoplay off; the cafe gets it back so music carries on
+    setMode('autoplay');
     // The story song does not follow us into the cafe: if it is still playing,
     // fade it out quickly and put on the cafe song.
     if (index === BADE_ACHHE_INDEX) {
@@ -528,7 +530,9 @@ export default function MusicPlayer({
             </span>
 
             {toggles.map(({ name, value, Icon, x }) => {
-              const on = storyLockedControls ? value === 'autoplay' : mode === value;
+              const on = storyLockedControls
+                ? storyPhase !== 'playing_next' && value === 'autoplay'
+                : mode === value;
               return (
                 <button
                   key={name}
