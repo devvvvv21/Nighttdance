@@ -189,12 +189,15 @@ export default function Phone({
 
   // the screen can sleep while the phone stays on
   const [asleep, setAsleep] = useState(false);
+  const [homeReady, setHomeReady] = useState(false);
+  const showHome = stage === 'home' || (stage === 'lock' && homeReady);
 
   const togglePower = () => {
     if (stage === 'off') {
       // chime 2.2s into the boot, as "Welcome" glows in
       playPowerOn(2.2);
       setAsleep(false);
+      setHomeReady(false);
       setStage('boot');
       return;
     }
@@ -528,7 +531,7 @@ export default function Phone({
           {/* the screen area */}
           <div className="absolute isolate left-[16.4%] top-[7.5%] h-[81.2%] w-[67.3%] overflow-hidden rounded-[11%/5.1%] text-white">
             {/* Active Home Screen wallpaper — subtly settles forward as lock screen lifts */}
-            {(stage === 'lock' || stage === 'home') && (
+            {showHome && (
               <>
                 <img
                   src={getAssetUrl(wallpaper.home.src)}
@@ -553,7 +556,7 @@ export default function Phone({
             )}
 
             {/* Uniform home screen app grid — visible underneath during swipe so icons bloom in smoothly */}
-            {(stage === 'lock' || stage === 'home') && !anyApp && (
+            {showHome && !anyApp && (
               <div
                 className={`absolute inset-x-[6.5%] top-[10.6%] grid grid-cols-4 ${
                   stage === 'home' ? '' : 'pointer-events-none'
@@ -696,6 +699,7 @@ export default function Phone({
             <div
               key={visit}
               onPointerDown={(e) => {
+                setHomeReady(true);
                 const now = performance.now();
                 from.current = e.clientY;
                 lockSample.current = { y: e.clientY, t: now, v: 0 };
@@ -856,27 +860,15 @@ export default function Phone({
               style={stage === 'shutdown' ? { animation: 'screenOffCollapse 1.6s ease-out both' } : undefined}
             >
               {stage === 'boot' && (
-                <>
-                  {/* White aura that fills the whole screen, corners included */}
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0"
-                    style={{
-                      background:
-                        'radial-gradient(ellipse farthest-corner at 50% 50%, rgba(255,255,255,0.32) 0%, rgba(255,255,255,0.18) 35%, rgba(255,255,255,0.11) 70%, rgba(255,255,255,0.08) 100%)',
-                      animation: 'welcomeAura 8s ease-out 1.2s both',
-                    }}
-                  />
-                  <p
-                    className="relative font-serif font-light tracking-[0.06em] text-white"
-                    style={{
-                      fontSize: 'calc(var(--p) * 9.2)',
-                      animation: 'helloWhite 8s ease-in-out 1.2s both',
-                    }}
-                  >
-                    Welcome
-                  </p>
-                </>
+                <p
+                  className="relative font-serif font-light tracking-[0.06em] text-white"
+                  style={{
+                    fontSize: 'calc(var(--p) * 9.2)',
+                    animation: 'helloWhite 8s ease-in-out 1.2s both',
+                  }}
+                >
+                  Welcome
+                </p>
               )}
               {stage === 'shutdown' && (
                 <>
@@ -940,6 +932,22 @@ export default function Phone({
               }`}
             />
           </div>
+
+          {stage === 'boot' && (
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none absolute isolate left-[15.7%] top-[7.2%] h-[81.9%] w-[68.7%] overflow-hidden rounded-[8.6%/4.1%] ${asleep ? 'invisible' : ''}`}
+            >
+              <span
+                className="absolute inset-0"
+                style={{
+                  background:
+                    'radial-gradient(ellipse farthest-corner at 50% 50%, rgba(255,255,255,0.32) 0%, rgba(255,255,255,0.18) 35%, rgba(255,255,255,0.11) 70%, rgba(255,255,255,0.08) 100%)',
+                  animation: 'welcomeAura 8s ease-out 1.2s both',
+                }}
+              />
+            </div>
+          )}
 
           {/* in an app, draw the same back arrow the home screen picture has */}
           {stage === 'home' && anyApp && !asleep && (
