@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DoorOpen, Eye, User } from 'lucide-react';
 import cafePovPhone from './cafe-pov-phone.webp';
@@ -149,7 +149,6 @@ export default function CafeView({
   open,
   phoneOnTable,
   phoneOpen,
-  onScreenSpot,
   inkActive,
   onPickUpPhone,
   onRequestFinish,
@@ -160,8 +159,6 @@ export default function CafeView({
   open: boolean;
   phoneOnTable: boolean;
   phoneOpen: boolean;
-  /** tells the phone where to lay its screen */
-  onScreenSpot: (spot: { matrix: string; view: string } | null) => void;
   inkActive: boolean;
   onPickUpPhone: () => void;
   onRequestFinish: () => void;
@@ -231,10 +228,6 @@ export default function CafeView({
       ready: true,
     };
   }, [size.w, size.h]);
-
-  useLayoutEffect(() => {
-    onScreenSpot(open && ready ? { matrix: matrices[viewName], view: viewName } : null);
-  }, [open, ready, matrices, viewName, onScreenSpot]);
 
   if (!open) return null;
 
@@ -318,6 +311,29 @@ export default function CafeView({
                 </div>
               )}
 
+              {ready && withPhone && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-0 top-0"
+                  style={{ width: SCREEN_W, height: SCREEN_H, transform: matrices[name], transformOrigin: '0 0' }}
+                >
+                  {/* the phone's live screen is copied into this box; while it is in hand, the glass is dark */}
+                  <div
+                    className={`absolute inset-0 overflow-hidden ${phoneOpen ? 'invisible' : ''}`}
+                    style={{ borderRadius: SCREEN_RADIUS, filter: 'blur(0.4px) brightness(0.8) contrast(0.93) saturate(0.86)' }}
+                  >
+                    <div data-table-screen className="absolute inset-0 bg-[#040406]" />
+                    <div
+                      className="absolute inset-0"
+                      style={{
+                        background:
+                          'linear-gradient(128deg, rgba(255,214,162,0.2) 0%, rgba(255,198,138,0.08) 38%, transparent 60%, rgba(18,12,8,0.22) 100%)',
+                        boxShadow: 'inset 0 0 18px rgba(0, 0, 0, 0.5)',
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           );
         }),

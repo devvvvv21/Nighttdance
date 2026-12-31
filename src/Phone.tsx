@@ -5,6 +5,7 @@ import phoneImg from './phone.webp';
 import sideButton from './side-button.webp';
 import { cancelPowerOn, playPowerOff, playPowerOn, playSideClick } from './phoneSound';
 import MusicPlayer from './MusicPlayer';
+import { mirrorScreen } from './mirrorScreen';
 import CameraApp from './CameraApp';
 import GalleryApp from './GalleryApp';
 import WallpapersApp from './WallpapersApp';
@@ -113,7 +114,6 @@ export default function Phone({
   onTrackState,
   cafeEntrySignal,
   volumeScale = 1,
-  tableSpot,
 }: {
   taken: boolean;
   open: boolean;
@@ -133,8 +133,6 @@ export default function Phone({
   onTrackState?: (state: { index: number; playing: boolean; time: number; duration: number }) => void;
   cafeEntrySignal?: { seq: number; targetIndex: number | null; fallbackIndex: number };
   volumeScale?: number;
-  /** where the phone's glass lies on the cafe table: a matrix for a 210x405 box */
-  tableSpot?: { matrix: string; view: string } | null;
 }) {
   const [stage, setStage] = useState<PhoneStage>('off');
   const [activeApp, setActiveApp] = useState<AppId | null>(null);
@@ -309,67 +307,12 @@ export default function Phone({
     setVisit((v) => v + 1);
   }, [storyPhase]);
 
-  // lying on the table: the very same screen, laid into the picture
-  const [landed, setLanded] = useState(false);
-  const onTable = inCafe && phoneOnTable && !open;
-  useEffect(() => {
-    if (!onTable) {
-      setLanded(false);
-      return;
-    }
-    const id = window.setTimeout(() => setLanded(true), 500); // once it has slid away
-    return () => window.clearTimeout(id);
-  }, [onTable]);
-  const resting = landed && onTable && !!tableSpot;
-
-  // lifting it off the table: first park it below the screen, then let it rise
-  const [lifting, setLifting] = useState(false);
-  useLayoutEffect(() => {
-    if (resting) setLifting(true);
-  }, [resting]);
-  useEffect(() => {
-    if (resting || !lifting) return;
-    let second = 0;
-    const first = requestAnimationFrame(() => {
-      second = requestAnimationFrame(() => setLifting(false));
-    });
-    return () => {
-      cancelAnimationFrame(first);
-      cancelAnimationFrame(second);
-    };
-  }, [resting, lifting]);
-  const parked = lifting && !resting;
-
-  // switching views: a still copy fades out where the phone was, in step with
-  // the old picture, while the real screen fades in where it is now
+  // lying on the table: the pictures there carry a live copy of this screen
   const dialogRef = useRef<HTMLDivElement>(null);
-  const lastSpot = useRef<{ view: string; transform: string } | null>(null);
-  useLayoutEffect(() => {
-    const node = dialogRef.current;
-    if (!resting || !tableSpot || !node) {
-      lastSpot.current = null;
-      return;
-    }
-    const before = lastSpot.current;
-    lastSpot.current = { view: tableSpot.view, transform: node.style.transform };
-    if (!before || before.view === tableSpot.view) return;
-    const ghost = node.cloneNode(true) as HTMLDivElement;
-    ghost.querySelectorAll('audio, video').forEach((el) => el.remove());
-    ghost.removeAttribute('role');
-    ghost.removeAttribute('aria-label');
-    ghost.setAttribute('aria-hidden', 'true');
-    ghost.inert = true;
-    ghost.style.transform = before.transform;
-    ghost.style.animation = 'none';
-    node.parentElement?.insertBefore(ghost, node);
-    const fade = ghost.animate([{ opacity: 1 }, { opacity: 0 }], {
-      duration: 500,
-      easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
-      fill: 'forwards',
-    });
-    fade.onfinish = () => ghost.remove();
-    return () => ghost.remove();
-  }, [resting, tableSpot]);
+  useEffect(() => {
+    if (!inCafe || !dialogRef.current) return;
+    return mirrorScreen(dialogRef.current, GLASS);
+  }, [inCafe]);
 
   const unlock = () => {
     setLockDragging(false);
@@ -552,16 +495,12 @@ export default function Phone({
           8% { opacity: 1; }
           100% { opacity: 1; }
         }
-        @keyframes restPov { from { opacity: 0 } }
-        @keyframes restBack { from { opacity: 0 } }
         @keyframes swipe { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-35%) } }
       `}</style>
       <div
         ref={overlayRef}
-        className={`fixed inset-0 overflow-hidden touch-none ${
-          resting
-            ? 'pointer-events-none visible z-[53] opacity-100 [&_*]:!pointer-events-none'
-            : `z-[60] bg-black/55 transition-[background-color,opacity,visibility] duration-500 ${open ? 'visible opacity-100' : 'invisible opacity-0'}`
+        className={`fixed inset-0 z-[60] overflow-hidden touch-none bg-black/55 transition-[background-color,opacity,visibility] duration-500 ${
+          open ? 'visible opacity-100' : 'invisible opacity-0'
         }`}
         onClick={onClose}
       >
@@ -573,24 +512,11 @@ export default function Phone({
           style={{
             width: fit.width,
             height: fit.height,
+            transform: phoneTransform,
             ['--p' as string]: `${fit.width / 100}px`,
-            ...(resting && tableSpot
-              ? {
-                  left: 0,
-                  top: 0,
-                  transformOrigin: '0 0',
-                  // glass to the origin, to 210x405, then onto the table
-                  transform: `${tableSpot.matrix} scale(${210 / (fit.width * GLASS.w)}, ${405 / (fit.height * GLASS.h)}) translate(${-fit.width * GLASS.x}px, ${-fit.height * GLASS.y}px)`,
-                  clipPath: 'inset(7.5% 16.3% 11.3% 16.4% round 7.4% / 4.2%)',
-                  filter: 'blur(0.4px) brightness(0.8) contrast(0.93) saturate(0.86)',
-                  animation: `${tableSpot.view === 'pov' ? 'restPov' : 'restBack'} 0.5s cubic-bezier(0.4, 0, 0.2, 1)`,
-                }
-              : {
-                  transform: parked ? 'translate(-50%, 100%)' : phoneTransform,
-                }),
           }}
-          className={`absolute ease-out [container-type:inline-size] ${
-            resting ? '' : `bottom-0 left-1/2 ${barActive || parked ? '' : 'transition-transform duration-500'}`
+          className={`absolute bottom-0 left-1/2 ease-out [container-type:inline-size] ${
+            barActive ? '' : 'transition-transform duration-500'
           }`}
         >
           {/* On wider/shorter phones, seamlessly extend the wrist off the left
@@ -1030,23 +956,6 @@ export default function Phone({
               }`}
             />
           </div>
-
-          {/* the cafe light falling on the glass */}
-          {resting && (
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute z-30"
-              style={{
-                left: `${GLASS.x * 100}%`,
-                top: `${GLASS.y * 100}%`,
-                width: `${GLASS.w * 100}%`,
-                height: `${GLASS.h * 100}%`,
-                background:
-                  'linear-gradient(128deg, rgba(255,214,162,0.2) 0%, rgba(255,198,138,0.08) 38%, transparent 60%, rgba(18,12,8,0.22) 100%)',
-                boxShadow: 'inset 0 0 18px rgba(0, 0, 0, 0.5)',
-              }}
-            />
-          )}
 
           {/* in an app, draw the same back arrow the home screen picture has */}
           {stage === 'home' && anyApp && !asleep && (

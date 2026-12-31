@@ -46,7 +46,6 @@ export default function App() {
   const [phoneOnTable, setPhoneOnTable] = useState(true);
   const [endDialogOpen, setEndDialogOpen] = useState(false);
   const [inkActive, setInkActive] = useState(false);
-  const [tableSpot, setTableSpot] = useState<{ matrix: string; view: string } | null>(null);
   const [volumeScale, setVolumeScale] = useState(1);
   const [cafeEntrySignal, setCafeEntrySignal] = useState<{
     seq: number;
@@ -312,7 +311,6 @@ export default function App() {
         open={inCafe}
         phoneOnTable={phoneOnTable}
         phoneOpen={phoneOpen}
-        onScreenSpot={setTableSpot}
         inkActive={inkActive}
         onPickUpPhone={() => {
           setPowered(true);
@@ -347,7 +345,6 @@ export default function App() {
         onTrackState={setTrackState}
         cafeEntrySignal={cafeEntrySignal}
         volumeScale={volumeScale}
-        tableSpot={tableSpot}
       />
       <InkReveal active={inkActive} onVolumeScale={setVolumeScale} />
     </>
