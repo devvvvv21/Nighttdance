@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
-import { ChevronUp, Repeat, Shuffle } from 'lucide-react';
+import { ChevronUp, Repeat, Shuffle, Music } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import { setMusicPlaying } from './duck';
 import logo from './sakura-logo.webp';
 import { getAssetUrl } from './preloadRegistry';
@@ -271,8 +272,8 @@ export default function MusicPlayer({
     lastCafeSeq.current = cafeEntrySignal.seq;
     const { targetIndex, fallbackIndex } = cafeEntrySignal;
     const player = audio.current;
-    // the story switched autoplay off; the cafe gets it back so music carries on
-    setMode('autoplay');
+    // the cafe starts with autoplay off; it can be switched on from the phone
+    setMode('off');
     // The story song does not follow us into the cafe: if it is still playing,
     // fade it out quickly and put on the cafe song.
     if (index === BADE_ACHHE_INDEX) {
@@ -352,6 +353,16 @@ export default function MusicPlayer({
     setIndex((i) => (i + step + SONGS.length) % SONGS.length);
   };
 
+  // the note at the top of the screen when a song repeats or the next one starts
+  const [notice, setNotice] = useState({ heading: '', title: '', visible: false });
+  const noticeTimer = useRef(0);
+  const announce = (heading: string, title: string) => {
+    window.clearTimeout(noticeTimer.current);
+    setNotice({ heading, title, visible: true });
+    noticeTimer.current = window.setTimeout(() => setNotice((n) => ({ ...n, visible: false })), 5400);
+  };
+  useEffect(() => () => window.clearTimeout(noticeTimer.current), []);
+
   // when a song finishes: repeat it, go to the next one, or stop
   const ended = () => {
     if (storyPhase === 'playing') {
@@ -370,9 +381,13 @@ export default function MusicPlayer({
     if (mode === 'loop') {
       const a = audio.current;
       if (!a) return;
+      announce('Playing again', song.title);
       a.currentTime = 0;
       a.play().catch(() => setPlaying(false));
-    } else if (mode === 'autoplay') go(1);
+    } else if (mode === 'autoplay') {
+      if (!storyLockedControls) announce('Next song playing in queue', SONGS[(index + 1) % SONGS.length].title);
+      go(1);
+    }
     else setPlaying(false);
   };
 
@@ -433,6 +448,24 @@ export default function MusicPlayer({
 
   return (
     <>
+      {/* lives on the page itself, so it shows over every scene, phone open or closed */}
+      {createPortal(
+        <div
+          aria-live="polite"
+          className={`pointer-events-none fixed inset-x-0 top-[max(1.25rem,env(safe-area-inset-top))] z-[80] flex justify-center px-4 transition-all duration-[1200ms] ease-out ${
+            notice.visible && volumeScale === 1 ? 'translate-y-0 opacity-100' : '-translate-y-3 opacity-0'
+          }`}
+        >
+          <div className="flex items-center gap-2.5 rounded-full border border-white/35 bg-[#191d3a]/60 px-4 py-2 text-white shadow-[0_10px_32px_rgba(8,10,28,0.45)] backdrop-blur-md">
+            <Music size={14} className="shrink-0 text-[#f9b5cb]" aria-hidden="true" />
+            <div className="text-[11px] leading-tight sm:text-xs">
+              <span className="block font-medium text-white/95">{notice.heading}</span>
+              <span className="block text-[10px] text-white/70 sm:text-[11px]">{notice.title}</span>
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
       <audio
         ref={audio}
         src={getAssetUrl(song.audio)}
