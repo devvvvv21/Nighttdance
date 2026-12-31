@@ -5,6 +5,7 @@ import lookoutEmpty from './lookout-empty.webp';
 import farView from './view-far.webp';
 import nearView from './view-near.webp';
 import { getAssetUrl } from './preloadRegistry';
+import { useLockScreenReached } from './phoneState';
 
 export const TRAVEL = 1400; // ms for one zoom step
 
@@ -109,6 +110,8 @@ export default function Journey({
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const size = useBoxSize(rootRef, phoneTaken);
+  // binoculars and bench wait until the phone has been switched on
+  const phoneReady = useLockScreenReached();
   const frame: CSSProperties = {
     position: 'absolute',
     left: '50%',
@@ -224,7 +227,7 @@ export default function Journey({
       {ready && level === 1 && restedAt === 1 && !sitting && (
         <div style={lookFrame} className="pointer-events-none animate-[lookoutIn_450ms_ease-out_both]">
           <style>{'@keyframes lookoutIn { from { opacity: 0 } to { opacity: 1 } }'}</style>
-          {phoneTaken && (
+          {phoneTaken && phoneReady && (
             <button
               type="button"
               aria-label="दूरबीन से देखो"
@@ -247,7 +250,7 @@ export default function Journey({
               <Smartphone size={13} aria-hidden="true" />
             </button>
           )}
-          {phoneTaken && empty && onSit && (
+          {phoneTaken && phoneReady && empty && onSit && (
             <button
               type="button"
               aria-label="Sit on the bench"
