@@ -13,11 +13,21 @@ import {
   END_DIALOG_TITLE,
 } from './cafeContent';
 import { SONGS } from './songs';
+import povBlank from './card-pov-blank.webp';
+import povFront from './card-pov-front.webp';
+import povBack from './card-pov-back.webp';
+import backBlank from './card-back-blank.webp';
+import backFront from './card-back-front.webp';
+import backBack from './card-back-back.webp';
 
 // Logical dimensions of the warped phone display (matches song*.webp 796x1536 ratio)
 const SCREEN_W = 210;
 const SCREEN_H = 405;
 const SCREEN_RADIUS = '22px / 18px';
+
+// The note card on the table. It is laid over the painted card and turns over when tapped.
+const CARD_W = 200;
+const CARD_H = 250;
 
 // The two views. `corners` are the exact inner glass corners of the phone on the
 // table (top-left, top-right, bottom-right, bottom-left) in that picture's pixels,
@@ -30,6 +40,7 @@ type View = {
   h: number;
   focusX: number;
   corners: Array<[number, number]>;
+  card: { corners: Array<[number, number]>; blank: string; front: string; back: string };
 };
 const VIEWS: Record<ViewName, View> = {
   pov: {
@@ -44,6 +55,12 @@ const VIEWS: Record<ViewName, View> = {
       [896.3, 1238.4],
       [696.7, 1211.7],
     ],
+    card: {
+      corners: [[220.8, 671.8], [369.3, 646.3], [399.2, 831.5], [253.3, 866]],
+      blank: povBlank,
+      front: povFront,
+      back: povBack,
+    },
   },
   back: {
     withPhone: cafeBackPhone,
@@ -57,6 +74,12 @@ const VIEWS: Record<ViewName, View> = {
       [934.4, 1062.2],
       [807.4, 1043.5],
     ],
+    card: {
+      corners: [[527.5, 679.5], [619.5, 661], [634.3, 787], [542.8, 805]],
+      blank: backBlank,
+      front: backFront,
+      back: backBack,
+    },
   },
 };
 
@@ -158,6 +181,9 @@ export default function CafeView({
     setLayerState({ active: activeKey, prev: layerState.active });
   }
 
+  // one state for all four pictures, so the card stays turned when the view changes
+  const [cardTurned, setCardTurned] = useState(false);
+
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -172,29 +198,34 @@ export default function CafeView({
     };
   }, [open]);
 
-  const { matrices, ready } = useMemo(() => {
+  const { matrices, cardMatrices, ready } = useMemo(() => {
     if (!size.w || !size.h) {
       return {
         matrices: { pov: 'none', back: 'none' } as Record<ViewName, string>,
+        cardMatrices: { pov: 'none', back: 'none' } as Record<ViewName, string>,
         ready: false,
       };
     }
-    const build = (v: View) => {
+    const build = (v: View, corners: View['corners'], w: number, h: number) => {
       const scale = Math.max(size.w / v.w, size.h / v.h);
       const drawW = v.w * scale;
       const drawH = v.h * scale;
       const ox = (size.w - drawW) * v.focusX;
       const oy = (size.h - drawH) * 0.5; // matches the pictures' object-position
-      const dst = v.corners.map(([px, py]): [number, number] => [
+      const dst = corners.map(([px, py]): [number, number] => [
         ox + px * scale,
         oy + py * scale,
       ]);
-      return solveHomographyMatrix3d(SCREEN_W, SCREEN_H, dst);
+      return solveHomographyMatrix3d(w, h, dst);
     };
     return {
       matrices: {
-        pov: build(VIEWS.pov),
-        back: build(VIEWS.back),
+        pov: build(VIEWS.pov, VIEWS.pov.corners, SCREEN_W, SCREEN_H),
+        back: build(VIEWS.back, VIEWS.back.corners, SCREEN_W, SCREEN_H),
+      },
+      cardMatrices: {
+        pov: build(VIEWS.pov, VIEWS.pov.card.corners, CARD_W, CARD_H),
+        back: build(VIEWS.back, VIEWS.back.card.corners, CARD_W, CARD_H),
       },
       ready: true,
     };
@@ -244,6 +275,36 @@ export default function CafeView({
                 style={{ objectPosition: `${v.focusX * 100}% 50%` }}
                 className="h-full w-full select-none object-cover"
               />
+
+              {ready && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-0 top-0"
+                  style={{ width: CARD_W, height: CARD_H, transform: cardMatrices[name], transformOrigin: '0 0' }}
+                >
+                  {/* plain paper stays behind while the written page turns */}
+                  <img src={v.card.blank} alt="" className="absolute inset-0 h-full w-full" />
+                  <div className="absolute inset-0" style={{ perspective: 700 }}>
+                    <div
+                      className="relative h-full w-full transition-transform duration-700 ease-in-out"
+                      style={{ transformStyle: 'preserve-3d', transform: `rotateY(${cardTurned ? 180 : 0}deg)` }}
+                    >
+                      <img
+                        src={v.card.front}
+                        alt=""
+                        className="absolute inset-0 h-full w-full"
+                        style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' }}
+                      />
+                      <img
+                        src={v.card.back}
+                        alt=""
+                        className="absolute inset-0 h-full w-full"
+                        style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {ready && withPhone && (
                 <div
@@ -321,6 +382,17 @@ export default function CafeView({
             </div>
           );
         }),
+      )}
+
+      {/* Tap the note card to turn it over, and again to turn it back */}
+      {ready && !phoneOpen && !inkActive && (
+        <button
+          type="button"
+          onClick={() => setCardTurned((t) => !t)}
+          aria-label={cardTurned ? 'Turn the note card back' : 'Turn the note card over'}
+          className="absolute left-0 top-0 z-[3] cursor-pointer bg-transparent focus:outline-none"
+          style={{ width: CARD_W, height: CARD_H, transform: cardMatrices[viewName], transformOrigin: '0 0' }}
+        />
       )}
 
       {/* Invisible click target directly over the active view's resting phone */}
