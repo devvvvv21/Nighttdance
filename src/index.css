@@ -112,12 +112,31 @@ a {
 }
 
 /* The small phone on the cafe table: blur effects inside its tilted screen can
-   smear on some phones, and hidden copies need not be drawn at all. */
+   smear on some phones, and hidden copies need not be drawn at all. Its screen
+   must also never replay an animation when it is put down. */
 [data-table-screen] * {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
+  transition: none !important;
 }
 
 .z-0 [data-table-screen] {
   visibility: hidden;
+}
+
+/* The hand and phone slide in fully solid. Fading the whole layer while it
+   moves makes it flicker on some phones; only the dim behind it fades. */
+.z-\[60\].touch-none {
+  opacity: 1 !important;
+  transition-property: background-color, visibility !important;
+}
+
+.z-\[60\].touch-none.invisible {
+  background-color: transparent !important;
+}
+
+[role='dialog'][aria-label='Phone'] {
+  will-change: transform;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
 }

@@ -47,6 +47,9 @@ export function mirrorScreen(phone: HTMLElement, glass: { x: number; y: number; 
 
   const paint = () => {
     frame = 0;
+    // while the phone is in hand the table is empty, so there is nothing to draw.
+    // Putting it down changes the phone's attributes, which draws it at once.
+    if (!phone.parentElement?.classList.contains('invisible')) return;
     const W = parseFloat(phone.style.width);
     const H = parseFloat(phone.style.height);
     if (!W || !H) return;
