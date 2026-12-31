@@ -1,0 +1,7 @@
+/* The screen inside the phone in hand: corners that follow the frame's corners,
+   and the same gap above as below. Used by both cafe views and everywhere else
+   the phone is held. */
+[role='dialog'][aria-label='Phone'] > div.isolate {
+  top: 7.65%;
+  border-radius: 9% / 4.2%;
+}
