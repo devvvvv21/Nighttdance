@@ -14,6 +14,7 @@ import { ThemedAppIcon, type HomeAppId } from './HomeIcons';
 import { cancelEnhance, etaText, useEnhanceJob } from './upscaler/job';
 import { useWallpaper } from './wallpapers';
 import { getAssetUrl } from './preloadRegistry';
+import { markLockScreenReached } from './phoneState';
 import type { StoryPhase } from './storyMoment';
 
 const BOOT = 9500; // ms from pressing the side button to the lock screen
@@ -107,6 +108,7 @@ export default function Phone({
   onStoryAdvanceNext,
   onStoryEnded,
   onStoryTime,
+  onStoryPowerOff,
   inCafe = false,
   phoneOnTable = false,
   onKeepInHand,
@@ -126,6 +128,7 @@ export default function Phone({
   onStoryAdvanceNext?: () => void;
   onStoryEnded?: () => void;
   onStoryTime?: (seconds: number) => void;
+  onStoryPowerOff?: () => void;
   inCafe?: boolean;
   phoneOnTable?: boolean;
   onKeepInHand?: () => void;
@@ -186,11 +189,8 @@ export default function Phone({
 
   // the screen can sleep while the phone stays on
   const [asleep, setAsleep] = useState(false);
-  const [holdHint, setHoldHint] = useState(false);
-  const hintTimer = useRef(0);
 
   const togglePower = () => {
-    setHoldHint(false);
     if (stage === 'off') {
       // chime 2.2s into the boot, as "Welcome" glows in
       playPowerOn(2.2);
@@ -203,6 +203,7 @@ export default function Phone({
     if (jobRunning) cancelEnhance();
     cancelPowerOn();
     playPowerOff();
+    onStoryPowerOff?.();
     setPull(0);
     setStage('shutdown');
   };
@@ -210,12 +211,7 @@ export default function Phone({
   // a short press: the screen goes dark, or wakes to the lock screen.
   // It never wakes a phone that is switched off.
   const tapSide = () => {
-    if (stage === 'off') {
-      setHoldHint(true);
-      window.clearTimeout(hintTimer.current);
-      hintTimer.current = window.setTimeout(() => setHoldHint(false), 1800);
-      return;
-    }
+    if (stage === 'off') return;
     from.current = null;
     setLockDragging(false);
     setPull(0);
@@ -254,7 +250,6 @@ export default function Phone({
   useEffect(() => {
     return () => {
       if (pressTimer.current) window.clearTimeout(pressTimer.current);
-      window.clearTimeout(hintTimer.current);
     };
   }, []);
 
@@ -269,6 +264,11 @@ export default function Phone({
     if (stage !== 'boot') return;
     const id = window.setTimeout(() => setStage('lock'), BOOT);
     return () => window.clearTimeout(id);
+  }, [stage]);
+
+  // the lookout buttons appear only after the lock screen has been seen
+  useEffect(() => {
+    if (stage === 'lock') markLockScreenReached();
   }, [stage]);
 
   useEffect(() => {
@@ -1054,13 +1054,6 @@ export default function Phone({
               className={`h-full w-full transition-transform duration-100 ${pressed ? '-translate-x-[55%] brightness-75' : ''}`}
             />
           </span>
-          {holdHint && (
-            <span
-              className="pointer-events-none absolute right-[18%] top-[29.5%] z-30 whitespace-nowrap rounded-full bg-black/75 px-3 py-1.5 text-[11px] text-white"
-            >
-              Hold to power on
-            </span>
-          )}
           <button
             type="button"
             aria-label={
