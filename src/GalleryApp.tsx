@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Sparkles } from 'lucide-react';
 import { usePhotos, type Photo } from './photos';
 
@@ -14,6 +14,88 @@ function byMinute(photos: Photo[]) {
   return groups;
 }
 
+// one picture full screen; swipe sideways for the others, tap to close
+function Viewer({
+  photos,
+  src,
+  onChange,
+  onClose,
+}: {
+  photos: Photo[];
+  src: string;
+  onChange: (src: string) => void;
+  onClose: () => void;
+}) {
+  const [drag, setDrag] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const start = useRef<number | null>(null);
+  const moved = useRef(false);
+  const index = photos.findIndex((p) => p.src === src);
+
+  const step = (by: number) => {
+    const next = photos[index + by];
+    if (next) onChange(next.src);
+  };
+
+  const down = (e: PointerEvent<HTMLButtonElement>) => {
+    start.current = e.clientX;
+    moved.current = false;
+    setDragging(true);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const move = (e: PointerEvent<HTMLButtonElement>) => {
+    if (start.current === null) return;
+    const dx = e.clientX - start.current;
+    if (Math.abs(dx) > 8) moved.current = true;
+    // resist at the first and last picture
+    const atEnd = dx > 0 ? index <= 0 : index >= photos.length - 1;
+    setDrag(atEnd ? dx * 0.3 : dx);
+  };
+  const up = (e: PointerEvent<HTMLButtonElement>, cancelled = false) => {
+    if (start.current === null) return;
+    const dx = e.clientX - start.current;
+    start.current = null;
+    setDragging(false);
+    setDrag(0);
+    if (!cancelled && Math.abs(dx) > e.currentTarget.clientWidth * 0.18) step(dx < 0 ? 1 : -1);
+  };
+
+  return (
+    <button
+      type="button"
+      aria-label="Close picture (arrow keys change picture)"
+      onPointerDown={down}
+      onPointerMove={move}
+      onPointerUp={(e) => up(e)}
+      onPointerCancel={(e) => up(e, true)}
+      onClick={() => {
+        if (!moved.current) onClose();
+      }}
+      onKeyDown={(e) => {
+        moved.current = false;
+        if (e.key === 'ArrowLeft') step(-1);
+        if (e.key === 'ArrowRight') step(1);
+      }}
+      className="absolute inset-0 m-0 block h-full w-full touch-none overflow-hidden bg-black p-0"
+    >
+      {photos.map((p, i) =>
+        Math.abs(i - index) <= 1 ? (
+          <span
+            key={p.src}
+            className="absolute inset-0 flex items-center justify-center"
+            style={{
+              transform: `translateX(calc(${(i - index) * 100}% + ${drag}px))`,
+              transition: dragging ? 'none' : 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1)',
+            }}
+          >
+            <img src={p.src} alt="" draggable={false} className="max-h-full max-w-full select-none object-contain" />
+          </span>
+        ) : null,
+      )}
+    </button>
+  );
+}
+
 export default function GalleryApp({
   open, // the phone is out
   powerOn, // false when the phone is switched off
@@ -21,7 +103,6 @@ export default function GalleryApp({
   home, // goes up each time the phone's back arrow is pressed
   onShown,
   onLight,
-  onEnhance,
 }: {
   open: boolean;
   powerOn: boolean;
@@ -29,7 +110,7 @@ export default function GalleryApp({
   home: number;
   onShown: (shown: boolean) => void;
   onLight: (light: boolean) => void; // the screen is white right now
-  onEnhance?: (src: string) => void;
+  onEnhance?: (src: string) => void; // unused: enhancing lives in the Enhance app
 }) {
   const [shown, setShown] = useState(false);
   const [big, setBig] = useState(''); // the picture being looked at
@@ -109,39 +190,7 @@ export default function GalleryApp({
         })}
       </div>
 
-      {big && (
-        <div className="absolute inset-0 flex items-center justify-center overflow-hidden bg-black">
-          <button
-            type="button"
-            aria-label="Close picture"
-            onClick={() => setBig('')}
-            className="absolute inset-0 m-0 flex h-full w-full items-center justify-center bg-transparent p-0"
-          >
-            <img src={big} alt="" className="max-h-full max-w-full object-contain" />
-          </button>
-          {onEnhance && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onEnhance(big);
-              }}
-              className="absolute bottom-[10.5%] left-1/2 z-10 flex -translate-x-1/2 items-center rounded-full border border-white/25 bg-black/65 font-medium text-white shadow-xl backdrop-blur-md transition active:scale-95"
-              style={{
-                fontSize: 'calc(var(--p, 1cqw) * 2.6)',
-                padding: 'calc(var(--p, 1cqw) * 1.5) calc(var(--p, 1cqw) * 3.4)',
-                gap: 'calc(var(--p, 1cqw) * 1.2)',
-              }}
-            >
-              <Sparkles
-                className="text-[#ff8fb6]"
-                style={{ width: 'calc(var(--p, 1cqw) * 2.9)', height: 'calc(var(--p, 1cqw) * 2.9)' }}
-              />
-              Enhance with AI
-            </button>
-          )}
-        </div>
-      )}
+      {big && <Viewer photos={photos} src={big} onChange={setBig} onClose={() => setBig('')} />}
     </div>
   );
 }
