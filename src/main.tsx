@@ -4,6 +4,8 @@ import App from './App.tsx';
 import './index.css';
 // ignores putting the phone down while another tap is still in progress
 import './leaveGuard';
+// fetches scene pictures before they are needed
+import './earlyImages';
 
 // loads the testing skip buttons only if DevSkip.tsx exists
 import.meta.glob('./DevSkip.tsx', { eager: true });

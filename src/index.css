@@ -124,6 +124,19 @@ a {
   visibility: hidden;
 }
 
+/* The cafe song's artwork lies under the live copy, so the table phone is never
+   black while that copy is still being drawn. */
+[data-table-screen] {
+  background: #040406 url('./song2.webp') center / 105% 100% no-repeat;
+}
+
+/* Clear, even-height digits on the PIN keys and the zoom bar. */
+[role='dialog'][aria-label='Enter PIN'] button,
+[role='slider'][aria-label='Zoom'] span {
+  font-family: 'Jost', sans-serif;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
 /* The hand and phone slide in fully solid. Fading the whole layer while it
    moves makes it flicker on some phones; only the dim behind it fades. */
 .z-\[60\].touch-none {
