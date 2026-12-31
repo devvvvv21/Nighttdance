@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import {
   INK_BROWN_FILL_DURATION_MS,
+  INK_FOCUS_SEC,
+  INK_FOCUS_START_SEC,
   INK_GLOW_FADE_MS,
   INK_HOLD_AFTER_FILL_MS,
   INK_REVEAL_CENTER_Y,
@@ -198,8 +200,11 @@ export default function InkReveal({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
 
-      if (INK_REVEAL_CREAM_LIFT > 0 && pFill > 0.8 && pBrown < 1) {
-        const liftIn = easeInOutSine(clamp01((pFill - 0.8) / 0.18));
+      // 0 = only a hazy shape the ink cannot enter, 1 = the word, sharp
+      const focus = smootherstep(clamp01((elapsed * 0.001 * inkPace - INK_FOCUS_START_SEC) / INK_FOCUS_SEC));
+
+      if (INK_REVEAL_CREAM_LIFT > 0 && focus > 0.75 && pBrown < 1) {
+        const liftIn = easeInOutSine(clamp01((focus - 0.75) / 0.25));
         const liftOut = 1 - smootherstep(clamp01(pBrown / 0.85));
         const liftAlpha = liftIn * liftOut * INK_REVEAL_CREAM_LIFT;
         if (liftAlpha > 0.004) {
@@ -228,15 +233,26 @@ export default function InkReveal({
         inkCtx.fillRect(0, 0, w, h);
       }
 
-      // Carve clean THANK YOU cutout right out of the ink sheet
+      // Carve the word out of the ink sheet, hazy at first and then sharp
       inkCtx.globalCompositeOperation = 'destination-out';
       inkCtx.save();
       inkCtx.fillStyle = '#000';
       inkCtx.shadowColor = '#000';
-      inkCtx.shadowBlur = Math.max(1.5, layout.fontSize * 0.032);
-      drawCenteredText(inkCtx, layout);
-      inkCtx.shadowBlur = 0;
-      drawCenteredText(inkCtx, layout);
+      if (focus < 1) {
+        // draw the letters off-screen and keep only their blurred shadow
+        // (works on every phone, unlike canvas filters)
+        const haze = Math.pow(1 - focus, 1.25);
+        inkCtx.shadowOffsetX = w * 2 * dpr; // shadow sizes are in device pixels
+        inkCtx.shadowBlur = Math.max(1.5, layout.fontSize * (0.032 + 1.1 * haze)) * dpr;
+        inkCtx.translate(-w * 2, 0);
+        const passes = 2 + Math.round(focus * 2);
+        for (let i = 0; i < passes; i++) drawCenteredText(inkCtx, layout);
+      } else {
+        inkCtx.shadowBlur = Math.max(1.5, layout.fontSize * 0.032);
+        drawCenteredText(inkCtx, layout);
+        inkCtx.shadowBlur = 0;
+        drawCenteredText(inkCtx, layout);
+      }
       inkCtx.restore();
 
       // Composite masked ink sheet over the real café scene
