@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { ChevronUp, Repeat, Shuffle, Music } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { setMusicPlaying } from './duck';
@@ -17,6 +17,7 @@ const spot = (x: number, y: number, w: number, h: number): CSSProperties => ({
 });
 
 const CAFE_FADE_MS = 700; // how quickly the story song makes way for the cafe
+const CAFE_FADE_IN_MS = 4500; // how slowly the cafe song rises to full volume
 const SPLASH_MIN = 1800; // ms the logo stays, even if everything is ready
 const SPLASH_MAX = 5000; // never wait longer than this on a slow connection
 
@@ -106,6 +107,42 @@ export default function MusicPlayer({
 
   useEffect(() => onShown(shown), [shown, onShown]);
 
+  // walking into the cafe: the player is simply there, with no logo screen
+  const skipSplash = useRef(false);
+  const lastSplashSeq = useRef(cafeEntrySignal?.seq ?? 0);
+  useLayoutEffect(() => {
+    if (!cafeEntrySignal || cafeEntrySignal.seq === lastSplashSeq.current) return;
+    lastSplashSeq.current = cafeEntrySignal.seq;
+    skipSplash.current = true;
+    const { targetIndex } = cafeEntrySignal;
+    if (targetIndex !== null && targetIndex >= 0 && targetIndex < SONGS.length) {
+      setIndex(targetIndex);
+      setTime(0);
+      setLength(0);
+    }
+    setShown(true);
+    setLoading(false);
+    setMenu(false);
+    window.setTimeout(() => {
+      skipSplash.current = false;
+    }, 1000);
+  }, [cafeEntrySignal]);
+
+  // the cafe song starts from silence and rises slowly
+  const fadeTimer = useRef(0);
+  const volumeRef = useRef(volumeScale);
+  volumeRef.current = volumeScale;
+  const riseVolume = (player: HTMLAudioElement) => {
+    window.clearInterval(fadeTimer.current);
+    const startedAt = performance.now();
+    fadeTimer.current = window.setInterval(() => {
+      const k = Math.min(1, (performance.now() - startedAt) / CAFE_FADE_IN_MS);
+      player.volume = Math.max(0, Math.min(1, volumeRef.current)) * k * k;
+      if (k >= 1) window.clearInterval(fadeTimer.current);
+    }, 50);
+  };
+  useEffect(() => () => window.clearInterval(fadeTimer.current), []);
+
   // open or close when controlled by the Phone launcher
   useEffect(() => {
     if (!powerOn) {
@@ -125,7 +162,7 @@ export default function MusicPlayer({
       return;
     }
     if (active) {
-      setLoading(true);
+      setLoading(!skipSplash.current);
       setShown(true);
     } else {
       setShown(false);
@@ -141,6 +178,10 @@ export default function MusicPlayer({
 
   useEffect(() => {
     if (!shown) return;
+    if (skipSplash.current) {
+      setLoading(false);
+      return;
+    }
     let gone = false;
     setLoading(true);
     const wait = (ms: number) => new Promise((done) => window.setTimeout(done, ms));
@@ -295,13 +336,20 @@ export default function MusicPlayer({
       setLength(0);
       setPlaying(true);
       if (audio.current) {
+        audio.current.volume = 0;
         try {
           audio.current.currentTime = 0;
         } catch {
           // ignore
         }
         window.setTimeout(() => {
-          audio.current?.play().catch(() => undefined);
+          const a = audio.current;
+          if (!a) return;
+          a.play()
+            .then(() => riseVolume(a))
+            .catch(() => {
+              a.volume = Math.max(0, Math.min(1, volumeRef.current));
+            });
         }, 30);
       }
     } else if (!playing || index === BADE_ACHHE_INDEX) {
