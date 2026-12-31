@@ -110,3 +110,14 @@ a {
   border-radius: 999px;
   background-color: rgba(133, 94, 62, 0.34);
 }
+
+/* The small phone on the cafe table: blur effects inside its tilted screen can
+   smear on some phones, and hidden copies need not be drawn at all. */
+[data-table-screen] * {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+.z-0 [data-table-screen] {
+  visibility: hidden;
+}

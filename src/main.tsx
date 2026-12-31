@@ -2,6 +2,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+// ignores putting the phone down while another tap is still in progress
+import './leaveGuard';
 
 // loads the testing skip buttons only if DevSkip.tsx exists
 import.meta.glob('./DevSkip.tsx', { eager: true });
