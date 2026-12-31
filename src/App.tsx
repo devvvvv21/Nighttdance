@@ -106,6 +106,10 @@ export default function App() {
   const handleStoryAwaitClose = useCallback(() => {
     setStoryPhase('awaiting_close');
   }, []);
+  // switched off before putting the phone away: the notification simply waits again
+  const handleStoryPowerOff = useCallback(() => {
+    setStoryPhase((p) => (p === 'awaiting_close' ? 'notified' : p));
+  }, []);
   const handleStoryAdvanceNext = useCallback(() => {
     storyTimeRef.current = 0;
     setFogCleared(true);
@@ -338,6 +342,7 @@ export default function App() {
         onStoryAdvanceNext={handleStoryAdvanceNext}
         onStoryEnded={handleStoryEnded}
         onStoryTime={handleStoryTime}
+        onStoryPowerOff={handleStoryPowerOff}
         inCafe={inCafe}
         phoneOnTable={phoneOnTable}
         onPlaceOnTable={() => setPhoneOnTable(true)}
