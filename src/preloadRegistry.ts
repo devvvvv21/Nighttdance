@@ -21,10 +21,24 @@ import viewFar from './view-far.webp';
 import viewNear from './view-near.webp';
 import benchPov from './bench-pov.webp';
 import benchBack from './bench-back.webp';
+import treeSit from './tree-sit.webp';
+import treePovClear from './tree-pov-clear.webp';
+import treePovDusk from './tree-pov-dusk.webp';
+import treePovFog from './tree-pov-fog.webp';
+import treePovMoonMask from './tree-pov-moon-mask.webp';
+import treePovMoon from './tree-pov-moon.webp';
+import treePovSunset from './tree-pov-sunset.webp';
+import moon from './moon.webp';
 import cafePovPhone from './cafe-pov-phone.webp';
 import cafePov from './cafe-pov.webp';
 import cafeBackPhone from './cafe-back-phone.webp';
 import cafeBack from './cafe-back.webp';
+import cardPovFront from './card-pov-front.webp';
+import cardPovBack from './card-pov-back.webp';
+import cardPovBlank from './card-pov-blank.webp';
+import cardBackFront from './card-back-front.webp';
+import cardBackBack from './card-back-back.webp';
+import cardBackBlank from './card-back-blank.webp';
 import phoneImg from './phone.webp';
 import sideButton from './side-button.webp';
 import sakuraLogo from './sakura-logo.webp';
@@ -57,6 +71,7 @@ export const SONG_AUDIO_URLS: string[] = [
   songAudioModules['./song3.mp3'],
   songAudioModules['./song4.mp3'],
   songAudioModules['./song5.mp3'],
+  songAudioModules['./song6.mp3'],
 ].filter(Boolean);
 
 export const SCENE_IMAGE_URLS: string[] = [
@@ -67,10 +82,24 @@ export const SCENE_IMAGE_URLS: string[] = [
   viewNear,
   benchPov,
   benchBack,
+  treeSit,
+  treePovClear,
+  treePovDusk,
+  treePovFog,
+  treePovMoonMask,
+  treePovMoon,
+  treePovSunset,
+  moon,
   cafePovPhone,
   cafePov,
   cafeBackPhone,
   cafeBack,
+  cardPovFront,
+  cardPovBack,
+  cardPovBlank,
+  cardBackFront,
+  cardBackBack,
+  cardBackBlank,
 ];
 
 export const UI_IMAGE_URLS: string[] = [
