@@ -18,6 +18,7 @@ import type { StoryPhase } from './storyMoment';
 const BOOT = 9500; // ms from pressing the side button to the lock screen
 const SHUTDOWN = 1600; // ms for the screen-off animation
 const HOLD_MS = 3000; // hold the side button this long to switch on or off
+const TAP_MS = 600; // let go sooner than this and it counts as a tap
 // the glass, as fractions of the phone picture
 const GLASS = { x: 0.164, y: 0.075, w: 0.673, h: 0.812 };
 
@@ -150,6 +151,7 @@ export default function Phone({
   const pressTimer = useRef<number | null>(null);
   const holding = useRef(false);
   const held = useRef(false);
+  const downAt = useRef(0);
 
   // bottom home-bar drag state (click or drag to put the phone down)
   const [barDrag, setBarDrag] = useState(0);
@@ -198,12 +200,11 @@ export default function Phone({
       setStage('boot');
       return;
     }
-    // switching off only when fully on (lock or home)
+    // switching off only when fully on (lock or home). A dark screen stays
+    // dark underneath, so nothing flashes before "Shutting Down".
     if (jobRunning) cancelEnhance();
     cancelPowerOn();
     playPowerOff();
-    setAsleep(false);
-    setActiveApp(null);
     setPull(0);
     setStage('shutdown');
   };
@@ -217,25 +218,27 @@ export default function Phone({
       hintTimer.current = window.setTimeout(() => setHoldHint(false), 1800);
       return;
     }
-    if (asleep) {
-      setAsleep(false);
-      return;
-    }
-    // lock it behind the dark screen; whatever was open stays underneath
     from.current = null;
     setLockDragging(false);
     setPull(0);
-    setStage('lock');
-    setVisit((v) => v + 1);
+    if (asleep) {
+      // lock it while still dark, then light up: whatever was open stays underneath
+      setStage('lock');
+      setVisit((v) => v + 1);
+      setAsleep(false);
+      return;
+    }
+    // nothing on the screen moves; it simply goes dark
     setAsleep(true);
   };
 
   const sideDown = () => {
-    if (stage === 'boot' || stage === 'shutdown') return;
+    if (holding.current || stage === 'boot' || stage === 'shutdown') return;
     setPressed(true);
     playSideClick();
     held.current = false;
     holding.current = true;
+    downAt.current = performance.now();
     pressTimer.current = window.setTimeout(() => {
       held.current = true;
       togglePower();
@@ -246,7 +249,8 @@ export default function Phone({
     holding.current = false;
     if (pressTimer.current) window.clearTimeout(pressTimer.current);
     setPressed(false);
-    if (!held.current && !cancelled) tapSide();
+    const quick = performance.now() - downAt.current < TAP_MS;
+    if (!held.current && !cancelled && quick) tapSide();
   };
 
   useEffect(() => {
@@ -255,6 +259,13 @@ export default function Phone({
       window.clearTimeout(hintTimer.current);
     };
   }, []);
+
+  // once it is fully off, forget the screen it had
+  useEffect(() => {
+    if (stage !== 'off') return;
+    setAsleep(false);
+    setActiveApp(null);
+  }, [stage]);
 
   useEffect(() => {
     if (stage !== 'boot') return;
@@ -310,6 +321,55 @@ export default function Phone({
     return () => window.clearTimeout(id);
   }, [onTable]);
   const resting = landed && onTable && !!tableSpot;
+
+  // lifting it off the table: first park it below the screen, then let it rise
+  const [lifting, setLifting] = useState(false);
+  useLayoutEffect(() => {
+    if (resting) setLifting(true);
+  }, [resting]);
+  useEffect(() => {
+    if (resting || !lifting) return;
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => setLifting(false));
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
+  }, [resting, lifting]);
+  const parked = lifting && !resting;
+
+  // switching views: a still copy fades out where the phone was, in step with
+  // the old picture, while the real screen fades in where it is now
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const lastSpot = useRef<{ view: string; transform: string } | null>(null);
+  useLayoutEffect(() => {
+    const node = dialogRef.current;
+    if (!resting || !tableSpot || !node) {
+      lastSpot.current = null;
+      return;
+    }
+    const before = lastSpot.current;
+    lastSpot.current = { view: tableSpot.view, transform: node.style.transform };
+    if (!before || before.view === tableSpot.view) return;
+    const ghost = node.cloneNode(true) as HTMLDivElement;
+    ghost.querySelectorAll('audio, video').forEach((el) => el.remove());
+    ghost.removeAttribute('role');
+    ghost.removeAttribute('aria-label');
+    ghost.setAttribute('aria-hidden', 'true');
+    ghost.inert = true;
+    ghost.style.transform = before.transform;
+    ghost.style.animation = 'none';
+    node.parentElement?.insertBefore(ghost, node);
+    const fade = ghost.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: 500,
+      easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
+      fill: 'forwards',
+    });
+    fade.onfinish = () => ghost.remove();
+    return () => ghost.remove();
+  }, [resting, tableSpot]);
 
   const unlock = () => {
     setLockDragging(false);
@@ -489,12 +549,11 @@ export default function Phone({
         }
         @keyframes screenOffCollapse {
           0% { opacity: 0; }
-          20% { opacity: 1; }
+          8% { opacity: 1; }
           100% { opacity: 1; }
         }
         @keyframes restPov { from { opacity: 0 } }
         @keyframes restBack { from { opacity: 0 } }
-        @keyframes phoneUp { from { transform: translate(-50%, 100%) } }
         @keyframes swipe { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-35%) } }
       `}</style>
       <div
@@ -502,11 +561,12 @@ export default function Phone({
         className={`fixed inset-0 overflow-hidden touch-none ${
           resting
             ? 'pointer-events-none visible z-[53] opacity-100 [&_*]:!pointer-events-none'
-            : `z-[60] bg-black/55 transition-all duration-500 ${open ? 'visible opacity-100' : 'invisible opacity-0'}`
+            : `z-[60] bg-black/55 transition-[background-color,opacity,visibility] duration-500 ${open ? 'visible opacity-100' : 'invisible opacity-0'}`
         }`}
         onClick={onClose}
       >
         <div
+          ref={dialogRef}
           role="dialog"
           aria-label="Phone"
           onClick={(e) => e.stopPropagation()}
@@ -523,16 +583,14 @@ export default function Phone({
                   transform: `${tableSpot.matrix} scale(${210 / (fit.width * GLASS.w)}, ${405 / (fit.height * GLASS.h)}) translate(${-fit.width * GLASS.x}px, ${-fit.height * GLASS.y}px)`,
                   clipPath: 'inset(7.5% 16.3% 11.3% 16.4% round 7.4% / 4.2%)',
                   filter: 'blur(0.4px) brightness(0.8) contrast(0.93) saturate(0.86)',
-                  animation: `${tableSpot.view === 'pov' ? 'restPov' : 'restBack'} 0.5s ease-out`,
+                  animation: `${tableSpot.view === 'pov' ? 'restPov' : 'restBack'} 0.5s cubic-bezier(0.4, 0, 0.2, 1)`,
                 }
               : {
-                  transform: phoneTransform,
-                  // lifted off the cafe table, it rises from below as usual
-                  animation: inCafe && open ? 'phoneUp 0.5s ease-out' : undefined,
+                  transform: parked ? 'translate(-50%, 100%)' : phoneTransform,
                 }),
           }}
           className={`absolute ease-out [container-type:inline-size] ${
-            resting ? '' : `bottom-0 left-1/2 ${barActive ? '' : 'transition-transform duration-500'}`
+            resting ? '' : `bottom-0 left-1/2 ${barActive || parked ? '' : 'transition-transform duration-500'}`
           }`}
         >
           {/* On wider/shorter phones, seamlessly extend the wrist off the left
@@ -879,7 +937,7 @@ export default function Phone({
             <div
               className={`absolute inset-0 z-40 flex items-center justify-center overflow-hidden bg-[#040406] transition-opacity ${
                 stage === 'shutdown'
-                  ? 'duration-500 opacity-100'
+                  ? '!z-[42] duration-150 opacity-100'
                   : stage === 'off' || stage === 'boot'
                     ? 'duration-700 opacity-100'
                     : 'pointer-events-none duration-700 opacity-0'
@@ -967,7 +1025,7 @@ export default function Phone({
             {/* screen asleep: just dark glass */}
             <div
               aria-hidden="true"
-              className={`absolute inset-0 z-[41] bg-[#040406] transition-opacity duration-200 ${
+              className={`absolute inset-0 z-[41] bg-[#040406] transition-opacity duration-150 ${
                 asleep ? 'opacity-100' : 'pointer-events-none opacity-0'
               }`}
             />
@@ -991,7 +1049,7 @@ export default function Phone({
           )}
 
           {/* in an app, draw the same back arrow the home screen picture has */}
-          {stage === 'home' && anyApp && (
+          {stage === 'home' && anyApp && !asleep && (
             <div className={`pointer-events-none absolute inset-0 ${light ? 'text-neutral-800' : 'text-[#f2f2f5] drop-shadow-[0_0_2px_rgba(0,0,0,0.5)]'}`}>
               <button
                 type="button"
@@ -1026,7 +1084,7 @@ export default function Phone({
             className="absolute left-[50.21%] top-[86.54%] z-20 flex h-[5%] w-[36%] -translate-x-1/2 -translate-y-1/2 cursor-pointer touch-none items-center justify-center focus:outline-none"
           >
             <span
-              className={`block rounded-full transition-all duration-150 ${barTone} ${barActive ? 'scale-x-110 opacity-100' : ''}`}
+              className={`block rounded-full transition-all duration-150 ${barTone} ${barActive ? 'scale-x-110 opacity-100' : ''} ${asleep || stage === 'off' || stage === 'shutdown' ? 'opacity-0' : ''}`}
               style={{
                 width: '60%',
                 height: 'calc(var(--p) * 0.78)',
@@ -1042,7 +1100,7 @@ export default function Phone({
             className={`pointer-events-none absolute left-[21%] top-[10.4%] -translate-y-1/2 font-medium ${
               homeLight ? 'text-neutral-900' : 'text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.45)]'
             } ${
-              stage === 'home' && !anyApp ? 'opacity-100 transition-opacity delay-150 duration-200' : 'opacity-0'
+              stage === 'home' && !anyApp && !asleep ? 'opacity-100 transition-opacity delay-150 duration-200' : 'opacity-0'
             }`}
             style={{ fontSize: 'calc(var(--p) * 3.2)' }}
           >
@@ -1053,7 +1111,7 @@ export default function Phone({
             className={`pointer-events-none absolute right-[21.6%] top-[10.38%] flex -translate-y-1/2 items-center ${
               homeLight ? 'text-neutral-900' : 'text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]'
             } ${
-              stage === 'home' && !anyApp ? 'opacity-100 transition-opacity delay-150 duration-200' : 'opacity-0'
+              stage === 'home' && !anyApp && !asleep ? 'opacity-100 transition-opacity delay-150 duration-200' : 'opacity-0'
             }`}
             style={{ gap: 'calc(var(--p) * 1.1)' }}
           >
@@ -1107,18 +1165,18 @@ export default function Phone({
                       ? 'Wake screen'
                       : 'Sleep screen'
             }
-            disabled={stage === 'boot' || stage === 'shutdown'}
             onPointerDown={(e) => {
               e.currentTarget.setPointerCapture(e.pointerId);
               sideDown();
             }}
             onPointerUp={() => sideUp()}
             onPointerCancel={() => sideUp(true)}
+            onLostPointerCapture={() => sideUp(true)}
             onClick={(e) => {
               if (e.detail === 0) tapSide(); // keyboard
             }}
             onContextMenu={(e) => e.preventDefault()}
-            className="absolute left-[81.6%] top-[28%] h-[9%] w-[9%] select-none touch-none [-webkit-touch-callout:none]"
+            className="absolute left-[81.6%] top-[28%] z-30 h-[9%] w-[9%] select-none touch-none [-webkit-touch-callout:none]"
           />
         </div>
       </div>

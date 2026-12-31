@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DoorOpen, Eye, User } from 'lucide-react';
 import cafePovPhone from './cafe-pov-phone.webp';
@@ -232,7 +232,7 @@ export default function CafeView({
     };
   }, [size.w, size.h]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     onScreenSpot(open && ready ? { matrix: matrices[viewName], view: viewName } : null);
   }, [open, ready, matrices, viewName, onScreenSpot]);
 
