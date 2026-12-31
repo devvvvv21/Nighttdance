@@ -432,26 +432,11 @@ export default function Phone({
           }
         }
         @keyframes welcomeAura {
-          0% {
-            opacity: 0;
-            transform: scale(0.55);
-          }
-          28% {
-            opacity: 0.42;
-            transform: scale(0.88);
-          }
-          62% {
-            opacity: 0.72;
-            transform: scale(1.22);
-          }
-          82% {
-            opacity: 0.85;
-            transform: scale(1.42);
-          }
-          100% {
-            opacity: 0;
-            transform: scale(1.62);
-          }
+          0% { opacity: 0; transform: scale(1); }
+          28% { opacity: 0.45; }
+          62% { opacity: 0.8; }
+          82% { opacity: 1; }
+          100% { opacity: 0; transform: scale(1.18); }
         }
         @keyframes goodbyeFade {
           0% {
@@ -733,8 +718,8 @@ export default function Phone({
                 opacity:
                   stage === 'lock'
                     ? Math.max(0.2, 1 - lockReveal * 0.42)
-                    : stage === 'home'
-                      ? 0
+                    : stage === 'boot'
+                      ? 1 // already in place under the Welcome screen, so home never shows through
                       : 0,
                 transition:
                   !lockDragging && (stage === 'lock' || stage === 'home')
@@ -872,14 +857,13 @@ export default function Phone({
             >
               {stage === 'boot' && (
                 <>
-                  {/* Expanding luminous white aura spreading slowly behind Welcome */}
+                  {/* White aura that fills the whole screen, corners included */}
                   <span
                     aria-hidden="true"
-                    className="pointer-events-none absolute left-1/2 top-1/2 h-[70%] w-[115%] -translate-x-1/2 -translate-y-1/2 rounded-full"
+                    className="pointer-events-none absolute inset-0"
                     style={{
                       background:
-                        'radial-gradient(circle, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0.14) 30%, rgba(255,255,255,0.04) 54%, rgba(255,255,255,0) 74%)',
-                      filter: 'blur(18px)',
+                        'radial-gradient(ellipse farthest-corner at 50% 50%, rgba(255,255,255,0.32) 0%, rgba(255,255,255,0.18) 35%, rgba(255,255,255,0.11) 70%, rgba(255,255,255,0.08) 100%)',
                       animation: 'welcomeAura 8s ease-out 1.2s both',
                     }}
                   />
