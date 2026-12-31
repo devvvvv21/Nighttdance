@@ -49,15 +49,6 @@ export default function GalleryApp({
     setBig('');
   }, [home]);
 
-  // putting the phone away closes the gallery
-  useEffect(() => {
-    if (open) return;
-    const id = window.setTimeout(() => {
-      setShown(false);
-      setBig('');
-    }, 500);
-    return () => window.clearTimeout(id);
-  }, [open]);
 
   if (!shown) return null;
 

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { DoorOpen, Eye, User } from 'lucide-react';
 import cafePovPhone from './cafe-pov-phone.webp';
 import cafePov from './cafe-pov.webp';
@@ -12,7 +13,6 @@ import {
   END_DIALOG_KEEP_LABEL,
   END_DIALOG_TITLE,
 } from './cafeContent';
-import { SONGS } from './songs';
 import povBlank from './card-pov-blank.webp';
 import povFront from './card-pov-front.webp';
 import povBack from './card-pov-back.webp';
@@ -149,7 +149,7 @@ export default function CafeView({
   open,
   phoneOnTable,
   phoneOpen,
-  track,
+  onScreenSpot,
   inkActive,
   onPickUpPhone,
   onRequestFinish,
@@ -160,7 +160,8 @@ export default function CafeView({
   open: boolean;
   phoneOnTable: boolean;
   phoneOpen: boolean;
-  track: CafeTrackState;
+  /** tells the phone where to lay its screen */
+  onScreenSpot: (spot: { matrix: string; view: string } | null) => void;
   inkActive: boolean;
   onPickUpPhone: () => void;
   onRequestFinish: () => void;
@@ -181,8 +182,8 @@ export default function CafeView({
     setLayerState({ active: activeKey, prev: layerState.active });
   }
 
-  // one state for all four pictures, so the card stays turned when the view changes
-  const [cardTurned, setCardTurned] = useState(false);
+  // one count for all four pictures, so the same page shows when the view changes
+  const [flips, setFlips] = useState(0);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -231,14 +232,9 @@ export default function CafeView({
     };
   }, [size.w, size.h]);
 
-  const progress =
-    track.duration > 0 ? Math.min(100, Math.max(0, (track.time / track.duration) * 100)) : 0;
-  const song = SONGS[track.index] ?? SONGS[0];
-  const coverSrc = getAssetUrl(song.picture);
-  // the progress line sits just above that picture's buttons
-  const barTop = ((song.controls - 75) / 1536) * 100;
-  // Screen stays lit while music is actively playing and the phone is resting on the table
-  const screenLit = phoneOnTable && track.playing;
+  useEffect(() => {
+    onScreenSpot(open && ready ? { matrix: matrices[viewName], view: viewName } : null);
+  }, [open, ready, matrices, viewName, onScreenSpot]);
 
   if (!open) return null;
 
@@ -248,6 +244,14 @@ export default function CafeView({
       className="fixed inset-0 z-[53] overflow-hidden bg-[#1b120c]"
       aria-label="Cafe scene"
     >
+      <style>{`
+        @keyframes pageOver {
+          0% { transform: rotateX(0deg); opacity: 1; filter: brightness(1) }
+          45% { filter: brightness(1.07) }
+          82% { opacity: 1 }
+          100% { transform: rotateX(172deg); opacity: 0; filter: brightness(0.9) }
+        }
+      `}</style>
       {/* Each view keeps its own perspective-locked screen inside the same composited layer
           so switching modes dissolves smoothly over an opaque outgoing frame with zero black flash. */}
       {(Object.entries(VIEWS) as Array<[ViewName, View]>).flatMap(([name, v]) =>
@@ -282,114 +286,49 @@ export default function CafeView({
                   className="pointer-events-none absolute left-0 top-0"
                   style={{ width: CARD_W, height: CARD_H, transform: cardMatrices[name], transformOrigin: '0 0' }}
                 >
-                  {/* plain paper stays behind while the written page turns */}
+                  {/* a little pad of pages, fixed at the top: the next one lies underneath */}
                   <img src={v.card.blank} alt="" className="absolute inset-0 h-full w-full" />
-                  <div className="absolute inset-0" style={{ perspective: 700 }}>
-                    <div
-                      className="relative h-full w-full transition-transform duration-700 ease-in-out"
-                      style={{ transformStyle: 'preserve-3d', transform: `rotateY(${cardTurned ? 180 : 0}deg)` }}
-                    >
-                      <img
-                        src={v.card.front}
-                        alt=""
-                        className="absolute inset-0 h-full w-full"
-                        style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' }}
-                      />
-                      <img
-                        src={v.card.back}
-                        alt=""
-                        className="absolute inset-0 h-full w-full"
-                        style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {ready && withPhone && (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-0 top-0 overflow-hidden"
-                  style={{
-                    width: SCREEN_W,
-                    height: SCREEN_H,
-                    transform: matrices[name],
-                    transformOrigin: '0 0',
-                    borderRadius: SCREEN_RADIUS,
-                  }}
-                >
-                  {screenLit && (
-                    /* Quality-matched active song screen + angled live moving progress bar */
-                    <div className="relative h-full w-full overflow-hidden bg-[#110e10]">
-                      <img
-                        src={coverSrc}
-                        alt=""
-                        draggable={false}
-                        decoding="sync"
-                        className="h-full w-full select-none object-cover"
-                        style={{
-                          // Softly match the distant painted phone screen's resolution & warm golden-hour light
-                          filter: 'blur(0.55px) brightness(0.76) contrast(0.92) saturate(0.84)',
-                          transform: 'scale(1.03)',
-                        }}
-                      />
-                      {/* Soft warm darkening band cleanly between artist name and buttons */}
+                  <img src={flips % 2 ? v.card.back : v.card.front} alt="" className="absolute inset-0 h-full w-full" />
+                  {flips > 0 && (
+                    <div key={flips} className="absolute inset-0" style={{ perspective: 620 }}>
+                      {/* the old page lifts from the bottom and goes over the top, to the back */}
                       <div
-                        className="pointer-events-none absolute inset-x-0"
+                        className="relative h-full w-full"
                         style={{
-                          top: `${barTop - 3.9}%`,
-                          height: '7.5%',
-                          background:
-                            'linear-gradient(to bottom, rgba(16,12,10,0) 0%, rgba(16,12,10,0.48) 50%, rgba(16,12,10,0) 100%)',
-                        }}
-                      />
-                      {/* Live angled progress bar — softened to match the photo's grain & distance */}
-                      <div
-                        className="pointer-events-none absolute inset-x-[10%]"
-                        style={{
-                          top: `${barTop}%`,
-                          filter: 'blur(0.55px)',
-                          opacity: 0.78,
+                          transformStyle: 'preserve-3d',
+                          transformOrigin: '50% 3%',
+                          animation: 'pageOver 0.85s cubic-bezier(0.45, 0.05, 0.35, 1) both',
                         }}
                       >
-                        <div className="relative h-[3px] w-full rounded-full bg-white/30">
-                          <div
-                            className="h-full rounded-full bg-[#fff1dc]"
-                            style={{
-                              width: `${progress}%`,
-                              transition: 'width 120ms linear',
-                            }}
-                          />
-                          <span
-                            className="absolute top-1/2 h-[6.5px] w-[6.5px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#fff1dc]/95 shadow-[0_0_4px_rgba(0,0,0,0.45)]"
-                            style={{ left: `${progress}%` }}
-                          />
-                        </div>
+                        <img
+                          src={flips % 2 ? v.card.front : v.card.back}
+                          alt=""
+                          className="absolute inset-0 h-full w-full"
+                          style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' }}
+                        />
+                        <img
+                          src={v.card.blank}
+                          alt=""
+                          className="absolute inset-0 h-full w-full"
+                          style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden', transform: 'rotateX(180deg)', filter: 'brightness(0.86)' }}
+                        />
                       </div>
-                      {/* Matching warm golden-hour tint & diagonal glass reflection */}
-                      <div
-                        className="pointer-events-none absolute inset-0"
-                        style={{
-                          background:
-                            'linear-gradient(128deg, rgba(255,214,162,0.2) 0%, rgba(255,198,138,0.08) 38%, transparent 60%, rgba(18,12,8,0.22) 100%)',
-                          boxShadow: 'inset 0 0 18px rgba(0, 0, 0, 0.5)',
-                        }}
-                      />
                     </div>
                   )}
                 </div>
               )}
+
             </div>
           );
         }),
       )}
 
-      {/* Tap the note card to turn it over, and again to turn it back */}
+      {/* Tap the note to flip its page up, like a desk calendar */}
       {ready && !phoneOpen && !inkActive && (
         <button
           type="button"
-          onClick={() => setCardTurned((t) => !t)}
-          aria-label={cardTurned ? 'Turn the note card back' : 'Turn the note card over'}
+          onClick={() => setFlips((n) => n + 1)}
+          aria-label="Flip the note page"
           className="absolute left-0 top-0 z-[3] cursor-pointer bg-transparent focus:outline-none"
           style={{ width: CARD_W, height: CARD_H, transform: cardMatrices[viewName], transformOrigin: '0 0' }}
         />
@@ -439,9 +378,9 @@ export default function CafeView({
       )}
 
       {/* Finish-journey confirmation dialog */}
-      {confirmOpen && !inkActive && (
+      {confirmOpen && !inkActive && createPortal(
         <div
-          className="fixed inset-0 z-[65] flex items-center justify-center bg-black/50 p-6 backdrop-blur-[2px]"
+          className="fixed inset-0 z-[65] flex items-center justify-center bg-black/55 p-6"
           role="dialog"
           aria-modal="true"
           aria-label={END_DIALOG_TITLE}
@@ -480,7 +419,8 @@ export default function CafeView({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

@@ -139,16 +139,6 @@ export default function MusicPlayer({
     setMenu(false);
   }, [home]);
 
-  // putting the phone away leaves the app (the music carries on)
-  useEffect(() => {
-    if (open) return;
-    const id = window.setTimeout(() => {
-      setShown(false);
-      setMenu(false);
-    }, 500); // after the phone has slid out of sight
-    return () => window.clearTimeout(id);
-  }, [open]);
-
   useEffect(() => {
     if (!shown) return;
     let gone = false;

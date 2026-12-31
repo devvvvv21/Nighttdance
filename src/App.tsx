@@ -6,6 +6,7 @@ import LoadingCurtain from '@/LoadingCurtain';
 import LetterOverlay from '@/LetterOverlay';
 import CafeView, { type CafeTrackState } from '@/CafeView';
 import InkReveal from '@/InkReveal';
+import { primeFinale } from '@/finaleSound';
 import {
   CAFE_FALLBACK_SONG_INDEX,
   CAFE_SONG_INDEX,
@@ -45,6 +46,7 @@ export default function App() {
   const [phoneOnTable, setPhoneOnTable] = useState(true);
   const [endDialogOpen, setEndDialogOpen] = useState(false);
   const [inkActive, setInkActive] = useState(false);
+  const [tableSpot, setTableSpot] = useState<{ matrix: string; view: string } | null>(null);
   const [volumeScale, setVolumeScale] = useState(1);
   const [cafeEntrySignal, setCafeEntrySignal] = useState<{
     seq: number;
@@ -310,7 +312,7 @@ export default function App() {
         open={inCafe}
         phoneOnTable={phoneOnTable}
         phoneOpen={phoneOpen}
-        track={trackState}
+        onScreenSpot={setTableSpot}
         inkActive={inkActive}
         onPickUpPhone={() => {
           setPowered(true);
@@ -322,6 +324,7 @@ export default function App() {
         onConfirmFinish={() => {
           setEndDialogOpen(false);
           setPhoneOpen(false);
+          primeFinale();
           setInkActive(true);
         }}
       />
@@ -344,6 +347,7 @@ export default function App() {
         onTrackState={setTrackState}
         cafeEntrySignal={cafeEntrySignal}
         volumeScale={volumeScale}
+        tableSpot={tableSpot}
       />
       <InkReveal active={inkActive} onVolumeScale={setVolumeScale} />
     </>

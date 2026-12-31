@@ -64,17 +64,6 @@ export default function WallpapersApp({
     setJustApplied(false);
   }, [home]);
 
-  // putting the phone away closes the app
-  useEffect(() => {
-    if (open) return;
-    const id = window.setTimeout(() => {
-      setShown(false);
-      setSelected(null);
-      setTab('lock');
-      setJustApplied(false);
-    }, 500);
-    return () => window.clearTimeout(id);
-  }, [open]);
 
   useEffect(() => {
     if (!justApplied) return;

@@ -10,6 +10,7 @@ import {
   INK_REVEAL_DURATION_MS,
   INK_REVEAL_TEXT,
 } from './cafeContent';
+import { startFinale } from './finaleSound';
 import { createInkRenderer, INK_DROPS, INK_FILL_SEC } from './inkShader';
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
@@ -177,12 +178,20 @@ export default function InkReveal({
     // the sim keeps its own clock: the fill always spans the set duration
     const inkPace = (INK_FILL_SEC * 1000) / INK_REVEAL_DURATION_MS;
 
+    // a sad tune creeps in as the cafe song fades away
+    const sound = startFinale(5);
+    let chimed = false;
+
     const tick = (now: number) => {
       const elapsed = now - startAt;
       const tSec = elapsed * 0.001;
       const pFill = clamp01(elapsed / INK_REVEAL_DURATION_MS);
       const pBrown = elapsed <= holdEnd ? 0 : clamp01((elapsed - holdEnd) / INK_BROWN_FILL_DURATION_MS);
       const pGlow = elapsed <= glowStart ? 0 : clamp01((elapsed - glowStart) / INK_GLOW_FADE_MS);
+      if (!chimed && pGlow > 0) {
+        chimed = true;
+        sound.chime();
+      }
       const centerX = w * 0.5;
       const centerY = (layout.topY + layout.bottomY) * 0.5;
 
@@ -466,6 +475,7 @@ export default function InkReveal({
     raf = requestAnimationFrame(tick);
     return () => {
       disposed = true;
+      sound.stop();
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
       window.visualViewport?.removeEventListener('resize', resize);

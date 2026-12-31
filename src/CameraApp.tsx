@@ -43,15 +43,6 @@ export default function CameraApp({
     setPhoto('');
   }, [home]);
 
-  // putting the phone away closes the camera
-  useEffect(() => {
-    if (open) return;
-    const id = window.setTimeout(() => {
-      setShown(false);
-      setPhoto('');
-    }, 500);
-    return () => window.clearTimeout(id);
-  }, [open]);
 
   // the captured picture shows for a moment, then makes way
   useEffect(() => {

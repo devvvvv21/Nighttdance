@@ -208,14 +208,6 @@ export default function EnhanceApp({
     setZoomed(false);
   }, [home]);
 
-  // Putting phone away closes app cleanly
-  useEffect(() => {
-    if (open) return;
-    const id = window.setTimeout(() => {
-      setShown(false);
-    }, 500);
-    return () => window.clearTimeout(id);
-  }, [open]);
 
   // Measure selected photo dimensions
   useEffect(() => {
