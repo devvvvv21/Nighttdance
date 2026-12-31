@@ -8,184 +8,14 @@ import {
   INK_REVEAL_DURATION_MS,
   INK_REVEAL_TEXT,
 } from './cafeContent';
+import { createInkRenderer, INK_DROPS, INK_FILL_SEC } from './inkShader';
 
-interface InkSource {
-  nx: number; // normalized anchor x (0..1)
-  ny: number; // normalized anchor y (0..1)
-  delay: number; // normalized start offset
-  speed: number; // relative expansion rate
-  maxR: number; // max radius as fraction of viewport diagonal
-  phase1: number;
-  phase2: number;
-  phase3: number;
-  phase4: number;
-  wobble: number;
-  driftX: number;
-  driftY: number;
-}
-
-// Deterministic pseudo-random helper so every replay flows with the same painterly choreography
-function mulberry32(seed: number) {
-  let a = seed;
-  return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function buildInkSources(): InkSource[] {
-  const rng = mulberry32(21072026);
-  const sources: InkSource[] = [];
-
-  const pushSource = (
-    nx: number,
-    ny: number,
-    delay: number,
-    speed: number,
-    maxR: number,
-    wobble: number,
-  ) => {
-    sources.push({
-      nx,
-      ny,
-      delay,
-      speed,
-      maxR,
-      phase1: rng() * Math.PI * 2,
-      phase2: rng() * Math.PI * 2,
-      phase3: rng() * Math.PI * 2,
-      phase4: rng() * Math.PI * 2,
-      wobble,
-      driftX: (0.5 - nx) * (0.04 + rng() * 0.05),
-      driftY: (0.5 - ny) * (0.04 + rng() * 0.05),
-    });
-  };
-
-  // Primary corner pours — arrive first with organic curling lobes
-  const corners: Array<[number, number]> = [
-    [-0.04, -0.04],
-    [1.04, -0.04],
-    [1.04, 1.04],
-    [-0.04, 1.04],
-  ];
-  for (const [cx, cy] of corners) {
-    for (let k = 0; k < 3; k++) {
-      pushSource(
-        cx + (rng() - 0.5) * 0.14,
-        cy + (rng() - 0.5) * 0.14,
-        k * 0.045 + rng() * 0.045,
-        0.78 + rng() * 0.34,
-        0.62 + rng() * 0.18,
-        0.16 + rng() * 0.08,
-      );
-    }
-  }
-
-  // Staggered organic plumes creeping inward along all 4 edges
-  const edgeCount = 8;
-  for (let i = 0; i < edgeCount; i++) {
-    const f = (i + 0.5) / edgeCount;
-    // top
-    pushSource(
-      f + (rng() - 0.5) * 0.1,
-      -0.06,
-      0.04 + rng() * 0.24,
-      0.66 + rng() * 0.32,
-      0.54 + rng() * 0.18,
-      0.16 + rng() * 0.09,
-    );
-    // bottom
-    pushSource(
-      f + (rng() - 0.5) * 0.1,
-      1.06,
-      0.04 + rng() * 0.24,
-      0.68 + rng() * 0.32,
-      0.56 + rng() * 0.18,
-      0.16 + rng() * 0.09,
-    );
-    // left
-    pushSource(
-      -0.07,
-      f + (rng() - 0.5) * 0.1,
-      0.06 + rng() * 0.26,
-      0.65 + rng() * 0.3,
-      0.52 + rng() * 0.18,
-      0.17 + rng() * 0.09,
-    );
-    // right
-    pushSource(
-      1.07,
-      f + (rng() - 0.5) * 0.1,
-      0.06 + rng() * 0.26,
-      0.65 + rng() * 0.3,
-      0.52 + rng() * 0.18,
-      0.17 + rng() * 0.09,
-    );
-  }
-
-  // Delicate secondary satellite bleeds slightly ahead of the main tide
-  for (let i = 0; i < 10; i++) {
-    const angle = (i / 10) * Math.PI * 2 + (rng() - 0.5) * 0.4;
-    const dist = 0.48 + rng() * 0.12;
-    pushSource(
-      0.5 + Math.cos(angle) * dist,
-      0.5 + Math.sin(angle) * dist,
-      0.18 + rng() * 0.28,
-      0.6 + rng() * 0.28,
-      0.42 + rng() * 0.16,
-      0.2 + rng() * 0.09,
-    );
-  }
-
-  return sources;
-}
-
-const INK_SOURCES = buildInkSources();
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const easeInOutSine = (u: number) => -(Math.cos(Math.PI * clamp01(u)) - 1) / 2;
 const smootherstep = (u: number) => {
   const c = clamp01(u);
   return c * c * c * (c * (c * 6 - 15) + 10);
 };
-
-function traceOrganicBlob(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  r: number,
-  s: InkSource,
-  t: number,
-) {
-  const steps = 40;
-  const pts: Array<[number, number]> = [];
-  for (let i = 0; i < steps; i++) {
-    const a = (i / steps) * Math.PI * 2;
-    // Multi-harmonic domain-warped silhouette resembling natural ink capillary plumes
-    const warp = Math.sin(a * 2 + s.phase4 + t * 0.32) * 0.45;
-    const mod =
-      1 +
-      Math.sin(a * 3 + warp + s.phase1 + t * 0.48) * s.wobble * 0.52 +
-      Math.sin(a * 5 - warp * 0.7 + s.phase2 - t * 0.62) * s.wobble * 0.32 +
-      Math.sin(a * 8 + s.phase3 + t * 0.44) * s.wobble * 0.18 +
-      Math.sin(a * 13 + s.phase4 - t * 0.35) * s.wobble * 0.08;
-    const rr = r * mod;
-    pts.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr]);
-  }
-  ctx.beginPath();
-  const midStartX = (pts[steps - 1][0] + pts[0][0]) * 0.5;
-  const midStartY = (pts[steps - 1][1] + pts[0][1]) * 0.5;
-  ctx.moveTo(midStartX, midStartY);
-  for (let i = 0; i < steps; i++) {
-    const next = pts[(i + 1) % steps];
-    const mx = (pts[i][0] + next[0]) * 0.5;
-    const my = (pts[i][1] + next[1]) * 0.5;
-    ctx.quadraticCurveTo(pts[i][0], pts[i][1], mx, my);
-  }
-  ctx.closePath();
-}
 
 interface TextLayout {
   fontSize: number;
@@ -301,6 +131,7 @@ export default function InkReveal({
     let dpr = 1;
     let raf = 0;
     let disposed = false;
+    const ink = createInkRenderer();
     let layout: TextLayout = measureCenteredText(ctx, INK_REVEAL_TEXT, 390, 844);
     const startAt = performance.now();
     let audioMuted = false;
@@ -317,6 +148,9 @@ export default function InkReveal({
       inkCanvas.height = ph;
       letterCanvas.width = pw;
       letterCanvas.height = ph;
+      // ink is soft-edged, so it can be drawn a little smaller than the screen
+      const inkScale = Math.min(1.25, dpr);
+      ink?.resize(Math.max(1, Math.round(w * inkScale)), Math.max(1, Math.round(h * inkScale)));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       layout = measureCenteredText(ctx, INK_REVEAL_TEXT, w, h);
     };
@@ -336,13 +170,17 @@ export default function InkReveal({
     const fillEnd = INK_REVEAL_DURATION_MS;
     const holdEnd = fillEnd + INK_HOLD_AFTER_FILL_MS;
     const brownEnd = holdEnd + INK_BROWN_FILL_DURATION_MS;
+    // the glow starts while the brown is still rising
+    const glowStart = holdEnd + INK_BROWN_FILL_DURATION_MS * 0.5;
+    // the sim keeps its own clock: the fill always spans the set duration
+    const inkPace = (INK_FILL_SEC * 1000) / INK_REVEAL_DURATION_MS;
 
     const tick = (now: number) => {
       const elapsed = now - startAt;
       const tSec = elapsed * 0.001;
       const pFill = clamp01(elapsed / INK_REVEAL_DURATION_MS);
       const pBrown = elapsed <= holdEnd ? 0 : clamp01((elapsed - holdEnd) / INK_BROWN_FILL_DURATION_MS);
-      const pGlow = elapsed <= brownEnd ? 0 : clamp01((elapsed - brownEnd) / INK_GLOW_FADE_MS);
+      const pGlow = elapsed <= glowStart ? 0 : clamp01((elapsed - glowStart) / INK_GLOW_FADE_MS);
       const diag = Math.hypot(w, h);
       const centerX = w * 0.5;
       const centerY = (layout.topY + layout.bottomY) * 0.5;
@@ -360,8 +198,8 @@ export default function InkReveal({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
 
-      if (INK_REVEAL_CREAM_LIFT > 0 && pFill > 0.38 && pBrown < 1) {
-        const liftIn = easeInOutSine(clamp01((pFill - 0.38) / 0.45));
+      if (INK_REVEAL_CREAM_LIFT > 0 && pFill > 0.8 && pBrown < 1) {
+        const liftIn = easeInOutSine(clamp01((pFill - 0.8) / 0.18));
         const liftOut = 1 - smootherstep(clamp01(pBrown / 0.85));
         const liftAlpha = liftIn * liftOut * INK_REVEAL_CREAM_LIFT;
         if (liftAlpha > 0.004) {
@@ -374,49 +212,19 @@ export default function InkReveal({
         }
       }
 
-      // ── 2. Organic fluid India-ink waves creeping inward over 15–20 seconds ──
+      // ── 2. Living ink ──
       inkCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       inkCtx.globalCompositeOperation = 'source-over';
       inkCtx.clearRect(0, 0, w, h);
-
-      if (pFill < 1) {
-        for (const s of INK_SOURCES) {
-          const span = Math.max(0.24, 1 - s.delay - 0.04);
-          const local = clamp01((pFill - s.delay) / span);
-          if (local <= 0) continue;
-          // Slow organic capillary creep with smooth S-curve easing
-          const grow = Math.pow(smootherstep(local), 0.88) * s.speed;
-          const r = Math.min(s.maxR * diag * 1.15, grow * s.maxR * diag);
-          if (r < 2) continue;
-
-          const cx = (s.nx + s.driftX * grow) * w;
-          const cy = (s.ny + s.driftY * grow) * h;
-
-          // Layer A: soft damp sepia-espresso capillary soak halo
-          traceOrganicBlob(inkCtx, cx, cy, r * 1.11, s, tSec);
-          inkCtx.fillStyle = 'rgba(18, 11, 8, 0.22)';
-          inkCtx.fill();
-
-          // Layer B: translucent wet mid-bleed
-          traceOrganicBlob(inkCtx, cx, cy, r * 1.045, s, tSec);
-          inkCtx.fillStyle = 'rgba(8, 5, 4, 0.48)';
-          inkCtx.fill();
-
-          // Layer C: deep velvety matte ink body
-          traceOrganicBlob(inkCtx, cx, cy, r, s, tSec);
-          inkCtx.fillStyle = '#050404';
-          inkCtx.fill();
-        }
-
-        // Gentle final close only in the last 20% so organic veins visibly unite
-        if (pFill > 0.8) {
-          const washAlpha = smootherstep(clamp01((pFill - 0.8) / 0.2));
-          inkCtx.fillStyle = `rgba(4, 3, 3, ${washAlpha.toFixed(4)})`;
-          inkCtx.fillRect(0, 0, w, h);
-        }
-      } else {
-        // Screen is 100% filled with velvety matte dark ink
+      const inkSec = (elapsed * 0.001) * inkPace;
+      if (pFill >= 1) {
         inkCtx.fillStyle = '#040303';
+        inkCtx.fillRect(0, 0, w, h);
+      } else if (ink) {
+        ink.draw(inkSec);
+        inkCtx.drawImage(ink.canvas, 0, 0, w, h);
+      } else {
+        inkCtx.fillStyle = `rgba(4, 3, 3, ${smootherstep(pFill).toFixed(4)})`;
         inkCtx.fillRect(0, 0, w, h);
       }
 
@@ -434,6 +242,28 @@ export default function InkReveal({
       // Composite masked ink sheet over the real café scene
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.drawImage(inkCanvas, 0, 0);
+
+      // each splash is announced by a drop falling in
+      if (ink && pFill < 1) {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        for (const [dx, dy, hit, size] of INK_DROPS) {
+          const before = hit - inkSec;
+          const x = dx * w;
+          const y = dy * h;
+          if (before > 0 && before < 0.5) {
+            const k = 1 - before / 0.5;
+            const fy = y - (1 - k * k) * h * 0.22;
+            const r = w * 0.014 * (0.7 + size);
+            ctx.fillStyle = `rgba(16, 8, 5, ${(0.25 + 0.7 * k).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.moveTo(x, fy - r * (2.4 + 3 * k));
+            ctx.quadraticCurveTo(x + r * 1.1, fy - r * 0.4, x + r, fy);
+            ctx.arc(x, fy, r, 0, Math.PI);
+            ctx.quadraticCurveTo(x - r * 1.1, fy - r * 0.4, x, fy - r * (2.4 + 3 * k));
+            ctx.fill();
+          }
+        }
+      }
 
       // ── 3. Soft warm-brown ambient glow & subtle volumetric light rays behind text ──
       if (pGlow > 0) {
@@ -586,6 +416,45 @@ export default function InkReveal({
         // Composite the rising gradient-brown fluid text onto the main canvas
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.drawImage(letterCanvas, 0, 0);
+      }
+
+      // ── 5. Finishing light: gold dust, and a slow sheen across the word ──
+      if (pGlow > 0) {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < 46; i++) {
+          const seed = Math.sin(i * 91.7) * 43758.5453;
+          const u = seed - Math.floor(seed);
+          const v = (u * 7.31) % 1;
+          const x = (u + Math.sin(tSec * 0.23 + i) * 0.03) * w;
+          const y = ((((v - tSec * (0.008 + 0.014 * u)) % 1) + 1) % 1) * h;
+          const twinkle = 0.5 + 0.5 * Math.sin(tSec * (0.9 + u) + i * 2.1);
+          ctx.fillStyle = `rgba(236, 190, 128, ${(0.45 * pGlow * twinkle).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(x, y, 0.6 + 1.3 * v, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        const phase = ((elapsed - glowStart) % 5200) / 1700;
+        if (phase < 1) {
+          letterCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          letterCtx.globalCompositeOperation = 'source-over';
+          letterCtx.clearRect(0, 0, w, h);
+          letterCtx.fillStyle = '#000';
+          drawCenteredText(letterCtx, layout);
+          letterCtx.globalCompositeOperation = 'source-in';
+          const sx = centerX - layout.totalWidth * 0.8 + phase * layout.totalWidth * 1.6;
+          const sheen = letterCtx.createLinearGradient(sx - 60, layout.topY, sx + 60, layout.bottomY);
+          sheen.addColorStop(0, 'rgba(255, 236, 205, 0)');
+          sheen.addColorStop(0.5, `rgba(255, 236, 205, ${(0.7 * pGlow).toFixed(3)})`);
+          sheen.addColorStop(1, 'rgba(255, 236, 205, 0)');
+          letterCtx.fillStyle = sheen;
+          letterCtx.fillRect(0, 0, w, h);
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.drawImage(letterCanvas, 0, 0);
+        }
       }
 
       // Keep animating gently so the soft brown glow & light rays breathe seamlessly

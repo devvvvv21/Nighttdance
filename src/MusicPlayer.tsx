@@ -15,6 +15,7 @@ const spot = (x: number, y: number, w: number, h: number): CSSProperties => ({
   height: `${(h / 1536) * 100}%`,
 });
 
+const CAFE_FADE_MS = 700; // how quickly the story song makes way for the cafe
 const SPLASH_MIN = 1800; // ms the logo stays, even if everything is ready
 const SPLASH_MAX = 5000; // never wait longer than this on a slow connection
 
@@ -269,6 +270,32 @@ export default function MusicPlayer({
     if (!cafeEntrySignal || cafeEntrySignal.seq === lastCafeSeq.current) return;
     lastCafeSeq.current = cafeEntrySignal.seq;
     const { targetIndex, fallbackIndex } = cafeEntrySignal;
+    const player = audio.current;
+    // The story song does not follow us into the cafe: if it is still playing,
+    // fade it out quickly and put on the cafe song.
+    if (index === BADE_ACHHE_INDEX) {
+      // the story is over either way, so hand the controls back
+      onStoryEnded?.();
+    }
+    if (targetIndex === null && playing && index === BADE_ACHHE_INDEX && player) {
+      const from = player.volume;
+      const startedAt = performance.now();
+      const fade = window.setInterval(() => {
+        const k = Math.min(1, (performance.now() - startedAt) / CAFE_FADE_MS);
+        player.volume = from * (1 - k);
+        if (k < 1) return;
+        window.clearInterval(fade);
+        setIndex(fallbackIndex);
+        setTime(0);
+        setLength(0);
+        setPlaying(true);
+        window.setTimeout(() => {
+          player.volume = Math.max(0, Math.min(1, volumeScale));
+          player.play().catch(() => undefined);
+        }, 60);
+      }, 30);
+      return;
+    }
     if (targetIndex !== null && targetIndex >= 0 && targetIndex < SONGS.length) {
       setIndex(targetIndex);
       setTime(0);
@@ -284,7 +311,7 @@ export default function MusicPlayer({
           audio.current?.play().catch(() => undefined);
         }, 30);
       }
-    } else if (!playing) {
+    } else if (!playing || index === BADE_ACHHE_INDEX) {
       const nextIdx = Math.max(0, Math.min(SONGS.length - 1, fallbackIndex));
       setIndex(nextIdx);
       setTime(0);

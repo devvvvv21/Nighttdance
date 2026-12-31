@@ -46,10 +46,10 @@ export const END_DIALOG_CONFIRM_LABEL = 'OK';
 // Appears as transparent, ink-repellent lettering carved out of the café scene
 // as fluid black ink creeps organically inward from every corner and edge.
 export const INK_REVEAL_TEXT = 'THANK YOU';
-export const INK_REVEAL_DURATION_MS = 18000; // 15–20s slow organic fill
-export const INK_HOLD_AFTER_FILL_MS = 6000;  // 5–7s stillness before brown fill
-export const INK_BROWN_FILL_DURATION_MS = 4500; // gradient-brown fluid fill inside letters
-export const INK_GLOW_FADE_MS = 3500;        // soft brown glow + subtle light rays fade-in
+export const INK_REVEAL_DURATION_MS = 18000; // the ink fill; the word is clear at about 15–16s
+export const INK_HOLD_AFTER_FILL_MS = -1200;   // negative: the brown fill starts as the last ink is still settling
+export const INK_BROWN_FILL_DURATION_MS = 2400; // gradient-brown fluid fill inside letters
+export const INK_GLOW_FADE_MS = 1500;        // soft brown glow + subtle light rays fade-in
 // Vertical center (0 = top, 1 = bottom) — 0.5 keeps text truly centered on every phone.
 export const INK_REVEAL_CENTER_Y = 0.5;
 // Subtle warm ivory brightening inside the letter mask once surrounded by ink
