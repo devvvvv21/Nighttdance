@@ -170,7 +170,9 @@ export default function CafeView({
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [viewName, setViewName] = useState<ViewName>('pov');
 
-  const activeKey = `${viewName}-${phoneOnTable}`;
+  // the phone is in the picture only while it really lies on the table
+  const phoneResting = phoneOnTable && !phoneOpen;
+  const activeKey = `${viewName}-${phoneResting}`;
   const [layerState, setLayerState] = useState<{ active: string; prev: string | null }>({
     active: activeKey,
     prev: null,
@@ -178,6 +180,10 @@ export default function CafeView({
   if (layerState.active !== activeKey) {
     setLayerState({ active: activeKey, prev: layerState.active });
   }
+  const pickingUp =
+    layerState.prev === `${viewName}-true` && layerState.active === `${viewName}-false`;
+  const settingDown =
+    layerState.prev === `${viewName}-false` && layerState.active === `${viewName}-true`;
 
   // one count for all four pictures, so the same page shows when the view changes
   const [flips, setFlips] = useState(0);
@@ -252,8 +258,14 @@ export default function CafeView({
           const key = `${name}-${withPhone}`;
           const isActive = key === layerState.active;
           const isPrev = key === layerState.prev;
+          // picking up swaps at once; putting down waits for the hand to leave the screen
+          const activeMotion = pickingUp
+            ? 'transition-none'
+            : settingDown
+              ? 'transition-opacity delay-300 duration-200'
+              : 'transition-opacity duration-500';
           const layerClass = isActive
-            ? 'z-[2] opacity-100 transition-opacity duration-500'
+            ? `z-[2] opacity-100 ${activeMotion}`
             : isPrev
               ? 'z-[1] opacity-100 transition-none'
               : 'z-0 opacity-0 transition-none';
@@ -317,9 +329,9 @@ export default function CafeView({
                   className="pointer-events-none absolute left-0 top-0"
                   style={{ width: SCREEN_W, height: SCREEN_H, transform: matrices[name], transformOrigin: '0 0' }}
                 >
-                  {/* the phone's live screen is copied into this box; while it is in hand, the glass is dark */}
+                  {/* the phone's live screen is copied into this box, even while this layer is hidden */}
                   <div
-                    className={`absolute inset-0 overflow-hidden ${phoneOpen ? 'invisible' : ''}`}
+                    className="absolute inset-0 overflow-hidden"
                     style={{ borderRadius: SCREEN_RADIUS, filter: 'blur(0.4px) brightness(0.8) contrast(0.93) saturate(0.86)' }}
                   >
                     <div data-table-screen className="absolute inset-0 bg-[#040406]" />
