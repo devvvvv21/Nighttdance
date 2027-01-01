@@ -1,26 +1,22 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
-import { watchTilt, type Lean } from './tilt';
 
 export type Rect = { left: number; top: number; width: number; height: number };
+export type Stick = { x: number; y: number }; // each -1..1
 export type Camera = { scale: number; x: number; y: number };
 
 const REST_SCALE = 1.085;
 const EDGE_PX = 1;
-const TILT_REACH_PX = 23;
-const TILT_FULL = 0.115;
-const TILT_SMOOTH_SEC = 0.095;
-const TILT_RECENTER_SEC = 20; // however the phone is held slowly becomes the new middle
+const STICK_REACH_PX = 23;
+const STICK_SMOOTH_SEC = 0.13;
 const FOCUS_IN_SEC = 1.9;
 const FOCUS_OUT_SEC = 2.8;
 const FOCUS_MAX_SCALE = 2.8;
 
-const TURN = Math.PI * 2;
 const ease = (u: number) => u * u * u * (u * (u * 6 - 15) + 10);
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-const shortWay = (angle: number) => angle - TURN * Math.round(angle / TURN);
 
 /**
- * Moves the whole cafe scene as one sheet: it follows the phone's tilt, and leans
+ * Moves the whole cafe scene as one sheet: it follows the joystick, and leans
  * in to `target` while `focused`. `picture` is where the photo lies on the screen;
  * its edges are never allowed to show.
  */
@@ -31,6 +27,7 @@ export function useSceneCamera({
   picture,
   target,
   focused,
+  stick,
 }: {
   sceneRef: RefObject<HTMLDivElement>;
   active: boolean;
@@ -38,6 +35,7 @@ export function useSceneCamera({
   picture: Rect | null;
   target: Rect | null;
   focused: boolean;
+  stick: { current: Stick };
 }) {
   const camera = useRef<Camera>({ scale: 1, x: 0, y: 0 });
   const latest = useRef({ size, picture, target, focused });
@@ -46,21 +44,12 @@ export function useSceneCamera({
   useLayoutEffect(() => {
     if (!active) return;
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let lean: Lean | null = null;
-    let middle: Lean | null = null;
     const first = { x: 0, y: 0 };
     const shift = { x: 0, y: 0 };
     let focus = 0;
     let written = '';
     let last = performance.now();
     let frame = 0;
-
-    const stopTilt = calm
-      ? () => undefined
-      : watchTilt((next) => {
-          lean = next;
-          middle ??= { ...next };
-        });
 
     const tick = (now: number) => {
       frame = requestAnimationFrame(tick);
@@ -70,17 +59,10 @@ export function useSceneCamera({
       const scene = sceneRef.current;
       if (!scene || !photo) return;
 
-      const goal = { x: 0, y: 0 };
-      if (lean && middle) {
-        const roll = shortWay(lean.roll - middle.roll);
-        const pitch = shortWay(lean.pitch - middle.pitch);
-        middle.roll += (roll * dt) / TILT_RECENTER_SEC;
-        middle.pitch += (pitch * dt) / TILT_RECENTER_SEC;
-        goal.x = -Math.tanh(roll / TILT_FULL) * TILT_REACH_PX;
-        goal.y = Math.tanh(pitch / TILT_FULL) * TILT_REACH_PX;
-      }
-      // smoothed twice, so neither the sensor's shake nor a sudden start comes through
-      const follow = 1 - Math.exp(-dt / TILT_SMOOTH_SEC);
+      // the camera leans toward the knob, so the scene slides the other way
+      const goal = { x: -stick.current.x * STICK_REACH_PX, y: -stick.current.y * STICK_REACH_PX };
+      // smoothed twice, so the camera starts and settles gently
+      const follow = 1 - Math.exp(-dt / STICK_SMOOTH_SEC);
       first.x += (goal.x - first.x) * follow;
       first.y += (goal.y - first.y) * follow;
       shift.x += (first.x - shift.x) * follow;
@@ -121,10 +103,9 @@ export function useSceneCamera({
     };
     tick(last);
     return () => {
-      stopTilt();
       cancelAnimationFrame(frame);
     };
-  }, [active, sceneRef]);
+  }, [active, sceneRef, stick]);
 
   return camera;
 }

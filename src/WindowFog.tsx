@@ -15,14 +15,13 @@ import type { Camera, Rect } from './useSceneCamera';
 const FINGER_PX = 6.5; // radius of a fingertip on the screen
 const SETTLE_EVERY_MS = 90;
 const QUICK_STEAM_MS = 1500; // the journey may be ended before the glass has misted
+const LAYER_FADE_MS = 700; // a little longer than the pictures take to dissolve
 
 export type FogPane = {
   name: string;
   /** Lays the flat glass into this view's picture. */
   transform: string;
   picture: Rect;
-  /** White where there is glass: keeps mist off the frame, the flowers and the head. */
-  mask: string;
   /** Corners of the big upper pane, on the screen. */
   writeOn: Array<[number, number]>;
 };
@@ -52,9 +51,68 @@ function dropAt(from: { x: number; y: number }, floor: number, size: number, u: 
   return { x: from.x, y: from.y + (floor - from.y) * Math.max(0, run), fromY: from.y, size: size * swell };
 }
 
+export type FogCanvases = Map<string, HTMLCanvasElement>;
+
+/** Shows the shared mist inside one picture layer, so it dissolves together with that picture. */
+export function FogGlass({
+  layerKey,
+  pane: { name, transform, picture },
+  mask,
+  canvasesRef,
+}: {
+  layerKey: string;
+  pane: FogPane;
+  /** Opaque where there is glass: keeps mist off the frame, the flowers and the head. */
+  mask: string;
+  canvasesRef: RefObject<FogCanvases>;
+}) {
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute"
+      style={{
+        ...picture,
+        maskImage: `url(${mask})`,
+        maskSize: '100% 100%',
+        maskRepeat: 'no-repeat',
+        WebkitMaskImage: `url(${mask})`,
+        WebkitMaskSize: '100% 100%',
+        WebkitMaskRepeat: 'no-repeat',
+      }}
+    >
+      <div className="absolute" style={{ left: -picture.left, top: -picture.top }}>
+        <canvas
+          ref={(el) => {
+            if (el) canvasesRef.current?.set(layerKey, el);
+            else canvasesRef.current?.delete(layerKey);
+          }}
+          data-window-fog={name}
+          width={FOG_W * 2}
+          height={FOG_H * 2}
+          className="absolute left-0 top-0 max-w-none"
+          style={{ width: FOG_W, height: FOG_H, transform, transformOrigin: '0 0' }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function copyCanvas(from: HTMLCanvasElement, to: HTMLCanvasElement) {
+  const ctx = to.getContext('2d');
+  if (!ctx) return;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalCompositeOperation = 'copy';
+  ctx.drawImage(from, 0, 0);
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+/** The one live mist on the window: its timing, the finger and the last words. */
 export default function WindowFog({
   panes,
   activeName,
+  activeLayer,
+  previousLayer,
+  canvasesRef,
   inCafe,
   writable,
   finale,
@@ -63,23 +121,22 @@ export default function WindowFog({
 }: {
   panes: FogPane[];
   activeName: string;
+  activeLayer: string;
+  /** Still visible underneath while the active layer dissolves in. */
+  previousLayer: string | null;
+  canvasesRef: RefObject<FogCanvases>;
   inCafe: boolean;
   writable: boolean;
   finale: boolean;
   containerRef: RefObject<HTMLDivElement>;
   cameraRef: RefObject<Camera>;
 }) {
-  const canvases = useRef<Record<string, HTMLCanvasElement | null>>({});
   const surface = useRef<ReturnType<typeof createFogSurface> | null>(null);
   const fingers = useRef(new Map<number, { x: number; y: number }>());
   const dirty = useRef(true);
   const active = panes.find((pane) => pane.name === activeName);
-  const latest = useRef({ active, finale });
-  latest.current = { active, finale };
-
-  useEffect(() => {
-    dirty.current = true;
-  }, [activeName]);
+  const latest = useRef({ active, activeLayer, previousLayer, finale });
+  latest.current = { active, activeLayer, previousLayer, finale };
 
   useEffect(() => {
     if (!inCafe) return;
@@ -92,17 +149,24 @@ export default function WindowFog({
     let wasReady = false;
     let finaleAt = 0;
     let writing: { text: ReturnType<typeof createHandwriting>; floor: number } | null = null;
+    let shownLayer = '';
+    let fadeUntil = 0;
     let frame = 0;
 
     const tick = (now: number) => {
       frame = requestAnimationFrame(tick);
-      const { active: pane, finale: ending } = latest.current;
-      const canvas = pane && canvases.current[pane.name];
+      const { active: pane, activeLayer: layer, previousLayer: below, finale: ending } = latest.current;
+      const canvas = canvasesRef.current?.get(layer);
       if (!pane || !canvas || !fog.ready) return;
       const dt = now - lastFrame;
       lastFrame = now;
       let changed = dirty.current || !wasReady;
       wasReady = true;
+      if (layer !== shownLayer) {
+        shownLayer = layer;
+        fadeUntil = now + LAYER_FADE_MS;
+        changed = true;
+      }
 
       if (ending && !writing) {
         finaleAt = now;
@@ -142,10 +206,12 @@ export default function WindowFog({
               : null,
         },
       );
+      const fading = now < fadeUntil && below ? canvasesRef.current?.get(below) : null;
+      if (fading) copyCanvas(canvas, fading);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [inCafe]);
+  }, [inCafe, canvasesRef]);
 
   const wipeTo = (event: PointerEvent<HTMLDivElement>) => {
     const camera = cameraRef.current;
@@ -168,61 +234,28 @@ export default function WindowFog({
     fingers.current.delete(event.pointerId);
   };
 
+  // a stroke ends when the view changes, or it would streak across to the new view's spot
   useEffect(() => {
-    if (!writable) fingers.current.clear();
-  }, [writable]);
+    fingers.current.clear();
+  }, [writable, activeName]);
+
+  if (!writable || !active) return null;
 
   return (
-    <>
-      {panes.map(({ name, transform, picture, mask }) => (
-        <div
-          key={name}
-          aria-hidden="true"
-          className={`pointer-events-none absolute z-[2] transition-opacity duration-500 ${
-            name === activeName ? 'opacity-100' : 'opacity-0'
-          }`}
-          style={{
-            ...picture,
-            maskImage: `url(${mask})`,
-            maskSize: '100% 100%',
-            maskRepeat: 'no-repeat',
-            WebkitMaskImage: `url(${mask})`,
-            WebkitMaskSize: '100% 100%',
-            WebkitMaskRepeat: 'no-repeat',
-          }}
-        >
-          <div className="absolute" style={{ left: -picture.left, top: -picture.top }}>
-            <canvas
-              ref={(el) => {
-                canvases.current[name] = el;
-              }}
-              data-window-fog={name}
-              width={FOG_W * 2}
-              height={FOG_H * 2}
-              className="absolute left-0 top-0 max-w-none"
-              style={{ width: FOG_W, height: FOG_H, transform, transformOrigin: '0 0' }}
-            />
-          </div>
-        </div>
-      ))}
-
-      {writable && active && (
-        <div
-          aria-hidden="true"
-          data-window-touch
-          className="absolute left-0 top-0 z-[3] touch-none"
-          style={{ width: FOG_W, height: FOG_H, transform: active.transform, transformOrigin: '0 0' }}
-          onPointerDown={(event) => {
-            event.currentTarget.setPointerCapture(event.pointerId);
-            wipeTo(event);
-          }}
-          onPointerMove={(event) => {
-            if (fingers.current.has(event.pointerId)) wipeTo(event);
-          }}
-          onPointerUp={lift}
-          onPointerCancel={lift}
-        />
-      )}
-    </>
+    <div
+      aria-hidden="true"
+      data-window-touch
+      className="absolute left-0 top-0 z-[3] touch-none"
+      style={{ width: FOG_W, height: FOG_H, transform: active.transform, transformOrigin: '0 0' }}
+      onPointerDown={(event) => {
+        event.currentTarget.setPointerCapture(event.pointerId);
+        wipeTo(event);
+      }}
+      onPointerMove={(event) => {
+        if (fingers.current.has(event.pointerId)) wipeTo(event);
+      }}
+      onPointerUp={lift}
+      onPointerCancel={lift}
+    />
   );
 }
