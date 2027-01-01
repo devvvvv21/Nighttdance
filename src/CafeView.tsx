@@ -357,7 +357,8 @@ export default function CafeView({
           const layerClass = isActive
             ? `z-[2] opacity-100 ${activeMotion}`
             : isPrev
-              ? 'z-[1] opacity-100 transition-none'
+              // kept underneath only while the new picture fades in, then no longer drawn
+              ? 'invisible z-[1] opacity-100 [transition:visibility_0s_600ms]'
               : 'z-0 opacity-0 transition-none';
 
           return (
