@@ -311,25 +311,28 @@ export default function App() {
         visible={letterVisible && !inCafe && !inkActive}
         onWannaDrink={handleWannaDrink}
       />
-      <CafeView
-        open={inCafe}
-        phoneOnTable={phoneOnTable}
-        phoneOpen={phoneOpen}
-        inkActive={inkActive}
-        onPickUpPhone={() => {
-          setPowered(true);
-          setPhoneOpen(true);
-        }}
-        onRequestFinish={() => setEndDialogOpen(true)}
-        confirmOpen={endDialogOpen}
-        onKeepGoing={() => setEndDialogOpen(false)}
-        onConfirmFinish={() => {
-          setEndDialogOpen(false);
-          setPhoneOpen(false);
-          primeFinale();
-          setInkActive(true);
-        }}
-      />
+      {/* the cafe is built and drawn-ready from the start, only hidden, so entering it is instant */}
+      <div className={inCafe ? undefined : 'invisible'}>
+        <CafeView
+          open
+          phoneOnTable={phoneOnTable}
+          phoneOpen={phoneOpen}
+          inkActive={inkActive}
+          onPickUpPhone={() => {
+            setPowered(true);
+            setPhoneOpen(true);
+          }}
+          onRequestFinish={() => setEndDialogOpen(true)}
+          confirmOpen={endDialogOpen}
+          onKeepGoing={() => setEndDialogOpen(false)}
+          onConfirmFinish={() => {
+            setEndDialogOpen(false);
+            setPhoneOpen(false);
+            primeFinale();
+            setInkActive(true);
+          }}
+        />
+      </div>
       <Phone
         taken={powered}
         open={phoneOpen}
