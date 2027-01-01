@@ -48,3 +48,21 @@ Line numbers are from `main` at 9efa0be.
 The tree scene has its own dawn mist: `fogCleared` in `src/App.tsx` (43), the fog layer in
 `src/TreeSitView.tsx` (945, animated around 538) and `getStoryAtmosphereCurve` in
 `src/storyMoment.ts` (151).
+
+## Flicker bug
+
+Table phone screen flickers while the camera joystick is dragged. Lines are from `fog-joystick` at 9ce2a63.
+That commit already holds a fix (2 files below); it is not on `main` yet.
+
+Files to change
+- `src/CafeView.tsx`, `CafeView`, 357-362 (`layerClass`): the outgoing view must stop being drawn after the fade
+- `src/useSceneCamera.ts`, `tick` in `useSceneCamera`, 98-101 (`willChange`): move the scene as one ready-drawn layer
+- Only if it still flickers: `src/mirrorScreen.ts`, `paint` in `mirrorScreen`, 71-113: rewrites each copy's `cssText` on every repaint
+
+Read for context only
+- `src/Joystick.tsx` (writes the stick position), `src/Phone.tsx` line 317 (starts the mirroring)
+- `src/CafeView.tsx` 300 (`useSceneCamera` call), 463 (`data-table-screen`), 527 (`<Joystick>`)
+
+Likely cause (seen in the code before 9ce2a63, not reproduced on a device)
+- After a view switch, the old layer stayed at full opacity under the new one, with its own tilted screen copy.
+- Moving the scene then redrew these stacked 3D-transformed screens on every step, including back in POV.
