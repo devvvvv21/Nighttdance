@@ -37,6 +37,7 @@ const SCREEN_RADIUS = '22px / 18px';
 const CARD_W = 200;
 const CARD_H = 250;
 const FLIP_GAP_MS = 1100; // taps are ignored this long after a page starts to curl
+const FLIP_REVEAL_MS = 100; // the next page is put underneath this long after the curl starts
 
 // The two views. `corners` are the exact inner glass corners of the phone on the
 // table (top-left, top-right, bottom-right, bottom-left) in that picture's pixels,
@@ -221,6 +222,11 @@ export default function CafeView({
   // one count for all four pictures, so the same page shows when the view changes
   const [flips, setFlips] = useState(0);
   const lastFlip = useRef(-FLIP_GAP_MS);
+  const [turned, setTurned] = useState(0); // follows `flips` a moment later
+  useEffect(() => {
+    const timer = window.setTimeout(() => setTurned(flips), FLIP_REVEAL_MS);
+    return () => window.clearTimeout(timer);
+  }, [flips]);
   const flipPage = () => {
     const now = performance.now();
     if (now - lastFlip.current < FLIP_GAP_MS) return;
@@ -386,21 +392,31 @@ export default function CafeView({
                 >
                   {/* a little pad of pages, fixed at the top: the next one lies underneath */}
                   <img src={v.card.blank} alt="" className="absolute inset-0 h-full w-full" />
-                  {/* both written pages stay mounted and decoded, so neither has to load as the flip starts:
-                      the one being turned away peels on top, the next one lies below */}
+                  {/* both written pages stay mounted in two stacks. Underneath, the old page stays until
+                      the curl is really under way, so a late first frame cannot show the next one */}
+                  {[v.card.front, v.card.back].map((src, page) => (
+                    <img
+                      key={`under-${page}`}
+                      src={src}
+                      alt=""
+                      decoding="sync"
+                      className="absolute inset-0 h-full w-full"
+                      style={{ visibility: page === turned % 2 ? undefined : 'hidden' }}
+                    />
+                  ))}
+                  {/* on top, the page being turned away */}
                   {[v.card.front, v.card.back].map((src, page) => {
-                    const showing = page === flips % 2;
+                    const peeling = flips > 0 && page !== flips % 2;
                     return (
                       <img
-                        key={page}
+                        key={`over-${page}`}
                         src={src}
                         alt=""
                         decoding="sync"
-                        className={`absolute inset-0 h-full w-full ${showing ? '' : 'z-[1]'}`}
+                        className="absolute inset-0 z-[1] h-full w-full"
                         style={{
-                          // before the first flip the next page is simply hidden
-                          visibility: !showing && flips === 0 ? 'hidden' : undefined,
-                          animation: !showing && flips > 0 ? 'pagePeel 1.1s cubic-bezier(0.4, 0.05, 0.3, 1) both' : 'none',
+                          visibility: peeling ? undefined : 'hidden',
+                          animation: peeling ? 'pagePeel 1.1s cubic-bezier(0.4, 0.05, 0.3, 1) both' : 'none',
                         }}
                       />
                     );
