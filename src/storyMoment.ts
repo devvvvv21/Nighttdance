@@ -297,39 +297,23 @@ export function getStoryAtmosphereCurve(
 
   const total = TRANSITION_RISE_SEC + TRANSITION_SETTLE_SEC;
 
-  // Fog clears along a silky, multi-stage heavenly curve synced to the vocal phrase
-  let clearProgress: number;
-  if (fogAlreadyGone || dt >= total) {
-    clearProgress = 1;
-  } else if (dt < TRANSITION_RISE_SEC) {
-    clearProgress = smootherstep(dt / TRANSITION_RISE_SEC) * 0.54;
-  } else {
-    const v = clamp01((dt - TRANSITION_RISE_SEC) / TRANSITION_SETTLE_SEC);
-    clearProgress = 0.54 + (1 - Math.pow(1 - v, 2.8)) * 0.46;
-  }
-
-  // Bell-shaped vocal swell peaking softly on the soaring lyric sustain
-  const risePeak = fogAlreadyGone ? 0 : Math.exp(-Math.pow((dt - 2.1) / 2.2, 2));
-  // Golden heaven-like bloom sweeps open warmly and lingers gracefully
-  const bloom = fogAlreadyGone ? 0 : Math.exp(-Math.pow((dt - 2.8) / 4.1, 2));
-  // Volumetric crepuscular sunbeams fan outward through the parting mist
-  const sunRays = fogAlreadyGone
-    ? 0
-    : clamp01(smootherstep(dt / 2.4) * (1 - smootherstep((dt - 6.8) / 11.5)));
-  // Floating golden dust motes & sunlit bokeh orbs shimmer softly through the air
-  const goldenMotes = fogAlreadyGone
-    ? 0
-    : clamp01(smootherstep(dt / 3.2) * (1 - smootherstep((dt - 9.0) / 14.0)));
-
-  const fogDrift = fogAlreadyGone ? 1 : smootherstep(dt / total);
+  // Open the horizon on the first syllable, then let the banks clear more slowly.
+  const elapsed = fogAlreadyGone ? total : dt;
+  const onset = smootherstep(elapsed / 0.95);
+  const rise = smootherstep(elapsed / TRANSITION_RISE_SEC);
+  const settle = smootherstep(elapsed / total);
+  const clearProgress = 0.42 * rise + 0.58 * settle;
+  const fogDrift = 0.66 * rise + 0.34 * settle;
   const fogScale = 1 + fogDrift * 0.08;
 
-  const burstPetals = Math.round(risePeak * 64);
-  const lingerPetals =
-    !fogAlreadyGone && dt < total
-      ? Math.round(clamp01(dt / 2.8) * 28 * (1 - 0.35 * clamp01((dt - 7) / 8)))
-      : 16;
-  const targetPetals = 34 + burstPetals + lingerPetals;
+  // Every transient starts at zero and rests before App latches fogCleared.
+  const risePeak = onset * (1 - smootherstep((elapsed - 1.5) / 5.5));
+  const bloom = onset * (1 - smootherstep((elapsed - 1.2) / 8));
+  const sunRays = smootherstep(elapsed / 2.4) * (1 - smootherstep((elapsed - 4) / 10));
+  const goldenMotes = clamp01(
+    smootherstep((elapsed - 0.8) / 3.6) * (1 - smootherstep((elapsed - 7) / (total - 7))),
+  );
+  const targetPetals = Math.round(34 + rise * 16 + risePeak * 42 + goldenMotes * 10);
 
   let speedScale: number;
   if (fogAlreadyGone) {
@@ -340,18 +324,17 @@ export function getStoryAtmosphereCurve(
   } else if (dt < 10.5) {
     const v = smootherstep((dt - 2.1) / 8.4);
     speedScale = 1.8 - v * 1.32;
-  } else if (dt < total + 6) {
-    const w = smootherstep((dt - 10.5) / (total + 6 - 10.5));
+  } else if (dt < total) {
+    const w = smootherstep((dt - 10.5) / (total - 10.5));
     speedScale = 0.48 + w * 0.3;
   } else {
     speedScale = 0.78 - sunsetProgress * 0.06;
   }
 
   // Dynamic camera exposure breath: misty soft -> radiant golden clarity -> serene post-sunset
-  const revealBreath = fogAlreadyGone ? 0 : Math.exp(-Math.pow((dt - 3.0) / 4.8, 2));
-  const exposure = 1.0 + revealBreath * 0.075 - sunsetProgress * 0.03;
-  const contrast = 0.96 + clearProgress * 0.06 + revealBreath * 0.03;
-  const saturation = 0.95 + clearProgress * 0.08 + revealBreath * 0.06;
+  const exposure = 1.02 - clearProgress * 0.02 + sunRays * 0.025 - sunsetProgress * 0.03;
+  const contrast = 0.96 + clearProgress * 0.06 + sunRays * 0.02;
+  const saturation = 0.95 + clearProgress * 0.08 + bloom * 0.05;
 
   return {
     fogOpacity: 1 - clearProgress,
