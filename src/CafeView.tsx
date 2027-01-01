@@ -325,13 +325,13 @@ export default function CafeView({
                         className="absolute inset-0 h-full w-full"
                         style={{ animation: 'pagePeel 1.1s cubic-bezier(0.4, 0.05, 0.3, 1) both' }}
                       />
-                      {/* its underside, rolled over along the fold */}
+                      {/* its underside, rolled over along the fold: the pad's own paper, lightly shaded */}
                       <div
                         className="absolute inset-x-[1%]"
                         style={{
                           transformOrigin: '50% 100%',
                           borderRadius: '6% 6% 2% 2% / 70% 45% 8% 8%',
-                          background: 'linear-gradient(to top, #bba88a 0%, #fbf4e6 30%, #f1e6d0 70%, #d9caad 100%)',
+                          background: `linear-gradient(to top, rgba(70,38,18,0.26) 0%, rgba(255,222,190,0.2) 30%, rgba(255,222,190,0.06) 65%, rgba(70,38,18,0.16) 100%), url(${v.card.blank}) center / 100% ${CARD_H}px`,
                           boxShadow: '0 -3px 7px rgba(45,28,14,0.22)',
                           animation: 'pageCurl 1.1s cubic-bezier(0.4, 0.05, 0.3, 1) both',
                         }}
