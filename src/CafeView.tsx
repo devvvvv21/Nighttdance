@@ -243,12 +243,25 @@ export default function CafeView({
       className="fixed inset-0 z-[53] overflow-hidden bg-[#1b120c]"
       aria-label="Cafe scene"
     >
+      {/* the page peels from its lower right corner up to the binding; the top never moves */}
       <style>{`
-        @keyframes pageOver {
-          0% { transform: rotateX(0deg); opacity: 1; filter: brightness(1) }
-          45% { filter: brightness(1.07) }
-          82% { opacity: 1 }
-          100% { transform: rotateX(172deg); opacity: 0; filter: brightness(0.9) }
+        @keyframes pagePeel {
+          0% { clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%) }
+          35% { clip-path: polygon(0 0, 100% 0, 100% 62%, 0 86%) }
+          70% { clip-path: polygon(0 0, 100% 0, 100% 22%, 0 42%) }
+          100% { clip-path: polygon(0 0, 100% 0, 100% 0, 0 0) }
+        }
+        @keyframes pageCurl {
+          0% { bottom: 0%; height: 0%; transform: skewY(0deg); opacity: 1 }
+          35% { bottom: 26%; height: 17%; transform: skewY(-16.7deg) }
+          70% { bottom: 68%; height: 14%; transform: skewY(-14deg); opacity: 1 }
+          100% { bottom: 100%; height: 2%; transform: skewY(0deg); opacity: 0 }
+        }
+        @keyframes pageShade {
+          0% { top: 100%; transform: skewY(0deg); opacity: 0 }
+          35% { top: 74%; transform: skewY(-16.7deg); opacity: 1 }
+          70% { top: 32%; transform: skewY(-14deg); opacity: 0.8 }
+          100% { top: 0%; transform: skewY(0deg); opacity: 0 }
         }
       `}</style>
       {/* Each view keeps its own perspective-locked screen inside the same composited layer
@@ -295,29 +308,34 @@ export default function CafeView({
                   <img src={v.card.blank} alt="" className="absolute inset-0 h-full w-full" />
                   <img src={flips % 2 ? v.card.back : v.card.front} alt="" className="absolute inset-0 h-full w-full" />
                   {flips > 0 && (
-                    <div key={flips} className="absolute inset-0" style={{ perspective: 620 }}>
-                      {/* the old page lifts from the bottom and goes over the top, to the back */}
+                    <div key={flips} className="absolute inset-0">
+                      {/* soft shadow the lifting paper casts on the next page */}
                       <div
-                        className="relative h-full w-full"
+                        className="absolute inset-x-[3%] h-[9%]"
                         style={{
-                          transformStyle: 'preserve-3d',
-                          transformOrigin: '50% 3%',
-                          animation: 'pageOver 0.85s cubic-bezier(0.45, 0.05, 0.35, 1) both',
+                          transformOrigin: '50% 0',
+                          background: 'linear-gradient(to bottom, rgba(45,28,14,0.32), rgba(45,28,14,0))',
+                          animation: 'pageShade 1.1s cubic-bezier(0.4, 0.05, 0.3, 1) both',
                         }}
-                      >
-                        <img
-                          src={flips % 2 ? v.card.front : v.card.back}
-                          alt=""
-                          className="absolute inset-0 h-full w-full"
-                          style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' }}
-                        />
-                        <img
-                          src={v.card.blank}
-                          alt=""
-                          className="absolute inset-0 h-full w-full"
-                          style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden', transform: 'rotateX(180deg)', filter: 'brightness(0.86)' }}
-                        />
-                      </div>
+                      />
+                      {/* what is left of the old page */}
+                      <img
+                        src={flips % 2 ? v.card.front : v.card.back}
+                        alt=""
+                        className="absolute inset-0 h-full w-full"
+                        style={{ animation: 'pagePeel 1.1s cubic-bezier(0.4, 0.05, 0.3, 1) both' }}
+                      />
+                      {/* its underside, rolled over along the fold */}
+                      <div
+                        className="absolute inset-x-[1%]"
+                        style={{
+                          transformOrigin: '50% 100%',
+                          borderRadius: '6% 6% 2% 2% / 70% 45% 8% 8%',
+                          background: 'linear-gradient(to top, #bba88a 0%, #fbf4e6 30%, #f1e6d0 70%, #d9caad 100%)',
+                          boxShadow: '0 -3px 7px rgba(45,28,14,0.22)',
+                          animation: 'pageCurl 1.1s cubic-bezier(0.4, 0.05, 0.3, 1) both',
+                        }}
+                      />
                     </div>
                   )}
                 </div>
