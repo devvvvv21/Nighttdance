@@ -1,4 +1,4 @@
-# Window fog, POV/Behind switching and device tilt
+# Window fog, POV/Behind switching and cafe camera
 
 Line numbers are from `main` at 9efa0be.
 "Behind" is labelled "Back view" in the UI.
@@ -36,13 +36,11 @@ Line numbers are from `main` at 9efa0be.
 ### Bench (labelled "Eye view" / "Back view")
 - `src/BenchView.tsx`: `BenchView` (245), `backView` state (262), toggle button (378), `BenchPetals` (112), `makeBenchPetal` (91)
 
-## Device tilt
+## Cafe camera
 
-- `src/tilt.ts`
-  - `requestTilt` (4): sensor permission
-  - `watchTilt` (21): turns orientation or motion events into `roll` / `pitch`
-- `src/useSceneCamera.ts`: `useSceneCamera` (27): cafe scene follows tilt and zooms to the window; used by `CafeView` (292)
-- `src/App.tsx`: `handleEnter` (102) and `handleWannaDrink` (163) call `requestTilt`; the effect at 106-120 tilts the journey layer outside the cafe
+- `src/Joystick.tsx`: bottom-right joystick, writes `{x, y}` into a ref
+- `src/useSceneCamera.ts`: `useSceneCamera` moves the cafe scene toward the knob and zooms to the window; used by `CafeView`
+- Phone tilt is no longer used
 
 ## Not window fog
 

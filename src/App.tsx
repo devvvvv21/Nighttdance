@@ -7,7 +7,6 @@ import LetterOverlay from '@/LetterOverlay';
 import CafeView, { type CafeTrackState } from '@/CafeView';
 import InkReveal from '@/InkReveal';
 import { primeFinale, startFinale } from '@/finaleSound';
-import { requestTilt, watchTilt, type Lean } from '@/tilt';
 import {
   CAFE_FALLBACK_SONG_INDEX,
   CAFE_SONG_INDEX,
@@ -98,26 +97,9 @@ export default function App() {
   const handleAudioReady = useCallback((ready: Promise<void>) => {
     setGateAudioReady(ready);
   }, []);
-  const journey = useRef<HTMLDivElement>(null);
   const handleEnter = useCallback(() => {
-    requestTilt();
     setEntered(true);
   }, []);
-  useEffect(() => {
-    const layer = journey.current;
-    if (!entered || inCafe || !layer) return;
-    let center: Lean | undefined;
-    const stop = watchTilt(next => {
-      center ??= next;
-      const x = -3.4 * Math.tanh((next.roll - center.roll) / 0.12);
-      const y = 2.2 * Math.tanh((next.pitch - center.pitch) / 0.12);
-      layer.style.transform = `translate3d(${x.toFixed(2)}%, ${y.toFixed(2)}%, 0) scale(1.075)`;
-    });
-    return () => {
-      stop();
-      layer.style.transform = '';
-    };
-  }, [entered, inCafe]);
   const handleToggleTreePov = useCallback(() => {
     // Once the notification has arrived, the user is locked in POV mode
     if (storyPhase !== 'idle') return;
@@ -161,7 +143,6 @@ export default function App() {
   }, [storyPhase, inCafe, inkActive]);
 
   const handleWannaDrink = useCallback(() => {
-    requestTilt();
     setLetterVisible(false);
     setPhoneOpen(false);
     setPowered(true);
@@ -331,7 +312,7 @@ export default function App() {
     <>
       <Notices />
       <LoadingCurtain gateAudioReady={gateAudioReady} onEnter={handleEnter} />
-      <div ref={journey} className="fixed inset-0 z-50 transition-transform duration-200 ease-out">
+      <div className="fixed inset-0 z-50">
       <PinGate
         entered={entered}
         onAudioReady={handleAudioReady}

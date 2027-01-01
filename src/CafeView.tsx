@@ -25,7 +25,8 @@ import backGlassPhone from './window-mask-back-phone.webp';
 import backGlass from './window-mask-back.webp';
 import WindowFog, { type FogPane } from './WindowFog';
 import { FOG_H, FOG_W } from './fogSurface';
-import { useSceneCamera, type Rect } from './useSceneCamera';
+import { useSceneCamera, type Rect, type Stick } from './useSceneCamera';
+import Joystick from './Joystick';
 
 // Logical dimensions of the warped phone display (matches song*.webp 796x1536 ratio)
 const SCREEN_W = 210;
@@ -289,6 +290,7 @@ export default function CafeView({
   }, [size.w, size.h, phoneResting]);
 
   const pane = fogPanes.find(({ name }) => name === viewName)?.writeOn;
+  const stickRef = useRef<Stick>({ x: 0, y: 0 });
   const cameraRef = useSceneCamera({
     sceneRef,
     active: inCafe,
@@ -298,6 +300,7 @@ export default function CafeView({
       ? { left: pane[0][0], top: pane[0][1], width: pane[2][0] - pane[0][0], height: pane[3][1] - pane[0][1] }
       : null,
     focused: windowFinale && !inkActive,
+    stick: stickRef,
   });
 
   if (!open) return null;
@@ -480,6 +483,7 @@ export default function CafeView({
 
       {!phoneOpen && !ending && (
         <>
+          <Joystick stick={stickRef} />
           <button
             type="button"
             onClick={onRequestFinish}
