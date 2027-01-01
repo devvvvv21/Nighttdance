@@ -4,6 +4,10 @@
 @tailwind components;
 @tailwind utilities;
 
+body:has([data-in-cafe="true"]) .dev-skip-controls {
+  display: none;
+}
+
 html,
 body {
   -webkit-user-select: none;

@@ -162,5 +162,6 @@ function DevSkip() {
 }
 
 const holder = document.createElement('div');
+holder.className = 'dev-skip-controls';
 document.body.appendChild(holder);
 createRoot(holder).render(<DevSkip />);

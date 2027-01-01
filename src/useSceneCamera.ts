@@ -4,11 +4,11 @@ import { watchTilt, type Lean } from './tilt';
 export type Rect = { left: number; top: number; width: number; height: number };
 export type Camera = { scale: number; x: number; y: number };
 
-const REST_SCALE = 1.05;
-const EDGE_PX = 1; // the photo's very rim is soft, so it stays just out of sight
-const TILT_REACH_PX = 12;
-const TILT_FULL = 0.3; // radians of lean that move the scene most of the way
-const TILT_SMOOTH_SEC = 0.24;
+const REST_SCALE = 1.085;
+const EDGE_PX = 1;
+const TILT_REACH_PX = 23;
+const TILT_FULL = 0.115;
+const TILT_SMOOTH_SEC = 0.095;
 const TILT_RECENTER_SEC = 20; // however the phone is held slowly becomes the new middle
 const FOCUS_IN_SEC = 1.9;
 const FOCUS_OUT_SEC = 2.8;

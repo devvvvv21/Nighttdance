@@ -20,7 +20,7 @@ const MOST_CLEAR = 0.97;
 // of the bright sky could not be read
 const WET = [96, 62, 30];
 const WET_MARK = 0.24;
-const WET_WRITING = 0.42;
+const WET_WRITING = 0.62;
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const smoothstep = (v: number) => {
@@ -72,6 +72,19 @@ function paintHaze(picture: HTMLImageElement) {
     ctx.fillStyle = ctx.createPattern(tile, 'repeat') ?? 'transparent';
     ctx.fillRect(0, 0, haze.width, haze.height);
   }
+  for (let i = 0; i < 5200; i++) {
+    const x = Math.random() * haze.width;
+    const y = Math.random() * haze.height;
+    const r = .5 + 3.8 * Math.random() ** 7;
+    const glint = ctx.createLinearGradient(x, y - r, x, y + r);
+    glint.addColorStop(0, 'rgba(103,74,46,.26)');
+    glint.addColorStop(.45, 'rgba(116,88,60,.06)');
+    glint.addColorStop(1, 'rgba(255,255,246,.86)');
+    ctx.fillStyle = glint;
+    ctx.beginPath();
+    ctx.ellipse(x, y, r, r * (1 + Math.random() * .38), 0, 0, 2 * Math.PI);
+    ctx.fill();
+  }
   return haze;
 }
 
@@ -88,8 +101,9 @@ export function createFogSurface() {
       const i = y * GRID_W + x;
       const cloud = broad(x, y) * 0.65 + patchy(x, y) * 0.35;
       // steam from the cup settles low on the glass first
-      arrival[i] = clamp01((1 - y / GRID_H) * 0.5 + cloud * 0.5);
-      thickness[i] = MOST_FOG * (0.9 + cloud * 0.1);
+      const rim = Math.exp(-Math.min(x, y, GRID_W - x, GRID_H - y) / 24);
+      arrival[i] = clamp01((1 - y / GRID_H) * 0.41 + cloud * 0.45 - rim * .2);
+      thickness[i] = MOST_FOG * Math.min(1, .63 + cloud * .3 + rim * .17);
     }
   }
 
@@ -106,6 +120,7 @@ export function createFogSurface() {
 
   let haze: HTMLCanvasElement | null = null;
   const picture = new Image();
+  picture.crossOrigin = 'anonymous';
   picture.onload = () => {
     haze = paintHaze(picture);
   };
@@ -195,6 +210,12 @@ function paintWriting(ctx: CanvasRenderingContext2D, text: Handwriting, ms: numb
     ctx.stroke(path);
   }
   ctx.globalCompositeOperation = 'source-over';
+  ctx.save();
+  ctx.translate(0, text.lineWidth * .24);
+  ctx.lineWidth = text.lineWidth * 1.18;
+  ctx.strokeStyle = 'rgba(255,248,226,.27)';
+  ctx.stroke(path);
+  ctx.restore();
   for (const width of [1.15, 0.8]) {
     ctx.lineWidth = text.lineWidth * width;
     ctx.strokeStyle = `rgba(${WET.join(', ')}, ${WET_WRITING / 2})`;

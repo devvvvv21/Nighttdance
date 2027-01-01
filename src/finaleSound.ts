@@ -118,6 +118,44 @@ export function scheduleChime(ctx: BaseAudioContext, out: AudioNode, at: number)
   src.start(at);
 }
 
+function spill(ctx: AudioContext, out: AudioNode, x: number, size: number) {
+  const at = ctx.currentTime;
+  const pan = ctx.createStereoPanner();
+  pan.pan.value = (x - 0.5) * 1.2;
+  pan.connect(out);
+  const bubble = ctx.createOscillator();
+  const envelope = ctx.createGain();
+  const pitch = 116 / size + 95 * x;
+  bubble.frequency.setValueAtTime(pitch * 0.64, at);
+  bubble.frequency.exponentialRampToValueAtTime(pitch * 1.85, at + 0.065);
+  envelope.gain.setValueAtTime(0, at);
+  envelope.gain.linearRampToValueAtTime(0.32 * size, at + 0.005);
+  envelope.gain.exponentialRampToValueAtTime(0.0001, at + 0.19);
+  bubble.connect(envelope).connect(pan);
+  bubble.start(at);
+  bubble.stop(at + 0.2);
+
+  const wash = ctx.createBufferSource();
+  const buffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+  const samples = buffer.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+  wash.buffer = buffer;
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.setValueAtTime(2300, at);
+  filter.frequency.exponentialRampToValueAtTime(460, at + 0.18);
+  filter.frequency.exponentialRampToValueAtTime(190, at + 1.95);
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0, at);
+  gain.gain.linearRampToValueAtTime(0.13, at + 0.009);
+  gain.gain.linearRampToValueAtTime(0.036, at + 0.09);
+  gain.gain.linearRampToValueAtTime(0.105, at + 0.56);
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + 2);
+  wash.connect(filter).connect(gain).connect(pan);
+  wash.start(at);
+  wash.onended = () => pan.disconnect();
+}
+
 let ctx: AudioContext | null = null;
 
 /** Call from the tap itself, or phones will not allow the sound later. */
@@ -134,14 +172,14 @@ export function primeFinale() {
 /** Starts the sad tune after `delaySec`; `chime()` rings the bloom over it. */
 export function startFinale(delaySec: number) {
   const c = primeFinale();
-  if (!c) return { chime: () => undefined, stop: () => undefined };
+  if (!c) return { drop: () => undefined, chime: () => undefined, stop: () => undefined };
   const master = c.createGain();
   master.connect(c.destination);
   const music = c.createGain();
   const start = c.currentTime + delaySec;
   music.gain.setValueAtTime(0, c.currentTime);
-  music.gain.setValueAtTime(0.0001, start);
-  music.gain.linearRampToValueAtTime(0.85, start + 8);
+  music.gain.setValueAtTime(0.18, start);
+  music.gain.linearRampToValueAtTime(0.74, start + 2.5);
   music.connect(createHall(c, master, 0.55));
   const bells = createHall(c, master, 0.7);
 
@@ -152,9 +190,13 @@ export function startFinale(delaySec: number) {
       bar += 1;
     }
   };
+  pump();
   const id = window.setInterval(pump, 500);
-
+  bells.gain.value = 0.55;
   return {
+    drop(x: number, size: number) {
+      spill(c, bells, x, size);
+    },
     chime() {
       const now = c.currentTime;
       // the tune steps back while the bells ring

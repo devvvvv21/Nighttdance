@@ -1,59 +1,53 @@
-// Which way the phone leans, for looking around the cafe.
+type Sensor = { requestPermission?: () => Promise<PermissionState> };
+let allowed: Promise<boolean> | undefined;
 
-type AskingOrientation = typeof DeviceOrientationEvent & { requestPermission?: () => Promise<PermissionState> };
-
-let asked: Promise<boolean> | null = null;
-
-/**
- * Call from a tap: an iPhone only shows its question then. It is asked once per
- * visit, and a refusal is final; other phones have nothing to ask.
- */
 export function requestTilt() {
-  if (asked) return;
-  const Orientation = window.DeviceOrientationEvent as AskingOrientation | undefined;
-  if (!Orientation) asked = Promise.resolve(false);
-  else if (typeof Orientation.requestPermission !== 'function') asked = Promise.resolve(true);
-  else {
-    try {
-      asked = Orientation.requestPermission().then((answer) => answer === 'granted', () => false);
-    } catch {
-      asked = Promise.resolve(false);
-    }
+  if (allowed || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const orientation = window.DeviceOrientationEvent as Sensor | undefined;
+  const motion = window.DeviceMotionEvent as Sensor | undefined;
+  const sensor = orientation?.requestPermission ? orientation : motion;
+  try {
+    allowed = sensor?.requestPermission
+      ? sensor.requestPermission().then(answer => answer === 'granted', () => false)
+      : Promise.resolve(true);
+  } catch {
+    allowed = undefined;
   }
 }
 
-/** The lean to the right and the lean upright, in radians. */
 export type Lean = { roll: number; pitch: number };
-
 const RAD = Math.PI / 180;
 
-// worked out through gravity, because the raw angles jump when a phone is held upright
-function readLean({ beta, gamma }: DeviceOrientationEvent): Lean | null {
-  if (beta === null || gamma === null) return null;
-  const downX = Math.cos(beta * RAD) * Math.sin(gamma * RAD);
-  const downY = -Math.sin(beta * RAD);
-  const faceUp = Math.cos(beta * RAD) * Math.cos(gamma * RAD);
-  const turned = (window.screen.orientation?.angle ?? 0) * RAD;
-  const screenX = downX * Math.cos(turned) - downY * Math.sin(turned);
-  const screenY = downX * Math.sin(turned) + downY * Math.cos(turned);
-  return {
-    roll: Math.asin(Math.min(1, Math.max(-1, screenX))),
-    pitch: Math.atan2(-screenY, faceUp),
-  };
-}
-
-/** Reports every reading once permission is there; returns a function that stops it. */
 export function watchTilt(onLean: (lean: Lean) => void) {
-  let stopped = false;
-  const listen = (event: DeviceOrientationEvent) => {
-    const lean = readLean(event);
-    if (lean) onLean(lean);
+  const controller = new AbortController();
+  const options = { signal: controller.signal, passive: true };
+  let source: string | undefined;
+  let last = -Infinity;
+  const gravity = (kind: string, x: number, y: number, z: number) => {
+    const now = performance.now();
+    if (source !== kind && now - last < 700) return;
+    const length = Math.hypot(x, y, z);
+    if (!Number.isFinite(length) || length < 0.1) return;
+    last = now;
+    source = kind;
+    const angle = (screen.orientation?.angle ?? window.orientation ?? 0) * RAD;
+    const horizontal = x * Math.cos(angle) - y * Math.sin(angle);
+    const vertical = x * Math.sin(angle) + y * Math.cos(angle);
+    onLean({ roll: Math.asin(Math.max(-1, Math.min(1, horizontal / length))), pitch: Math.atan2(-vertical, z) });
   };
-  asked?.then((allowed) => {
-    if (allowed && !stopped) window.addEventListener('deviceorientation', listen);
+  const orient = ({ beta, gamma }: DeviceOrientationEvent) => {
+    if (beta == null || gamma == null) return;
+    const c = Math.cos(beta * RAD);
+    gravity('orientation', c * Math.sin(gamma * RAD), -Math.sin(beta * RAD), c * Math.cos(gamma * RAD));
+  };
+  const motion = ({ accelerationIncludingGravity: a }: DeviceMotionEvent) => {
+    if (a?.x == null || a.y == null || a.z == null) return;
+    gravity('motion', -a.x, -a.y, a.z);
+  };
+  allowed?.then(granted => {
+    if (!granted || controller.signal.aborted) return;
+    window.addEventListener('deviceorientation', orient, options);
+    window.addEventListener('devicemotion', motion, options);
   });
-  return () => {
-    stopped = true;
-    window.removeEventListener('deviceorientation', listen);
-  };
+  return () => controller.abort();
 }

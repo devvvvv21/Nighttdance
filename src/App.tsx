@@ -6,8 +6,8 @@ import LoadingCurtain from '@/LoadingCurtain';
 import LetterOverlay from '@/LetterOverlay';
 import CafeView, { type CafeTrackState } from '@/CafeView';
 import InkReveal from '@/InkReveal';
-import { primeFinale } from '@/finaleSound';
-import { requestTilt } from '@/tilt';
+import { primeFinale, startFinale } from '@/finaleSound';
+import { requestTilt, watchTilt, type Lean } from '@/tilt';
 import {
   CAFE_FALLBACK_SONG_INDEX,
   CAFE_SONG_INDEX,
@@ -98,9 +98,26 @@ export default function App() {
   const handleAudioReady = useCallback((ready: Promise<void>) => {
     setGateAudioReady(ready);
   }, []);
+  const journey = useRef<HTMLDivElement>(null);
   const handleEnter = useCallback(() => {
+    requestTilt();
     setEntered(true);
   }, []);
+  useEffect(() => {
+    const layer = journey.current;
+    if (!entered || inCafe || !layer) return;
+    let center: Lean | undefined;
+    const stop = watchTilt(next => {
+      center ??= next;
+      const x = -3.4 * Math.tanh((next.roll - center.roll) / 0.12);
+      const y = 2.2 * Math.tanh((next.pitch - center.pitch) / 0.12);
+      layer.style.transform = `translate3d(${x.toFixed(2)}%, ${y.toFixed(2)}%, 0) scale(1.075)`;
+    });
+    return () => {
+      stop();
+      layer.style.transform = '';
+    };
+  }, [entered, inCafe]);
   const handleToggleTreePov = useCallback(() => {
     // Once the notification has arrived, the user is locked in POV mode
     if (storyPhase !== 'idle') return;
@@ -162,11 +179,24 @@ export default function App() {
     }));
   }, []);
 
-  // the ink begins to fall as the words on the window are finished
+  const score = useRef<ReturnType<typeof startFinale> | null>(null);
   useEffect(() => {
     if (!windowFinale) return;
+    const sound = startFinale(0.05);
+    score.current = sound;
+    const start = performance.now();
+    const fade = window.setInterval(() => {
+      const u = Math.min(1, (performance.now() - start) / 3100);
+      setVolumeScale((1 - u) ** 2);
+      if (u === 1) window.clearInterval(fade);
+    }, 50);
     const id = window.setTimeout(() => setInkActive(true), WINDOW_INK_AT_MS);
-    return () => window.clearTimeout(id);
+    return () => {
+      window.clearInterval(fade);
+      window.clearTimeout(id);
+      sound.stop();
+      score.current = null;
+    };
   }, [windowFinale]);
 
   const noop = useRef(() => undefined).current;
@@ -301,6 +331,7 @@ export default function App() {
     <>
       <Notices />
       <LoadingCurtain gateAudioReady={gateAudioReady} onEnter={handleEnter} />
+      <div ref={journey} className="fixed inset-0 z-50 transition-transform duration-200 ease-out">
       <PinGate
         entered={entered}
         onAudioReady={handleAudioReady}
@@ -318,12 +349,13 @@ export default function App() {
         onToggleTreePov={handleToggleTreePov}
         onTreeSitChange={setTreeSitting}
       />
+      </div>
       <LetterOverlay
         visible={letterVisible && !inCafe && !inkActive}
         onWannaDrink={handleWannaDrink}
       />
       {/* the cafe is built and drawn-ready from the start, only hidden, so entering it is instant */}
-      <div className={inCafe ? undefined : 'invisible'}>
+      <div data-in-cafe={inCafe} className={inCafe ? undefined : 'invisible'}>
         <CafeView
           open
           phoneOnTable={phoneOnTable}
@@ -367,7 +399,7 @@ export default function App() {
         cafeEntrySignal={cafeEntrySignal}
         volumeScale={volumeScale}
       />
-      <InkReveal active={inkActive} onVolumeScale={setVolumeScale} />
+      <InkReveal active={inkActive} sound={score.current} />
     </>
   );
 }

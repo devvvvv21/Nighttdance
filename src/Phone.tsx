@@ -408,38 +408,17 @@ export default function Phone({
     <>
       <style>{`
         @keyframes helloWhite {
-          0% {
-            opacity: 0;
-            transform: scale(0.95);
-            text-shadow: 0 0 8px rgba(255, 255, 255, 0.35), 0 0 20px rgba(255, 255, 255, 0.12);
-          }
-          24% {
-            opacity: 1;
-            transform: scale(0.99);
-            text-shadow: 0 0 12px rgba(255, 255, 255, 0.72), 0 0 30px rgba(255, 255, 255, 0.35);
-          }
-          55% {
-            opacity: 1;
-            transform: scale(1.015);
-            text-shadow: 0 0 18px rgba(255, 255, 255, 0.92), 0 0 44px rgba(255, 255, 255, 0.52), 0 0 78px rgba(255, 255, 255, 0.24);
-          }
-          78% {
-            opacity: 1;
-            transform: scale(1.03);
-            text-shadow: 0 0 22px rgba(255, 255, 255, 1), 0 0 54px rgba(255, 255, 255, 0.62), 0 0 96px rgba(255, 255, 255, 0.3);
-          }
-          100% {
-            opacity: 0;
-            transform: scale(1.05);
-            text-shadow: 0 0 26px rgba(255, 255, 255, 0.8), 0 0 64px rgba(255, 255, 255, 0.35);
-          }
+          0% { opacity: 0; transform: scale(.96); letter-spacing: .16em; }
+          19% { opacity: 1; text-shadow: 0 0 .3em #ffe2c484, 0 0 1em #ffc68f66; }
+          38%, 74% { opacity: 1; transform: scale(1); letter-spacing: .035em; text-shadow: 0 0 .22em #fff1da42, 0 0 .75em #ffd5ae55; }
+          100% { opacity: 0; transform: scale(1.035); letter-spacing: .08em; text-shadow: 0 0 .7em #ffe5c6; }
         }
         @keyframes welcomeAura {
-          0% { opacity: 0; transform: scale(1); }
-          28% { opacity: 0.45; }
-          62% { opacity: 0.8; }
-          82% { opacity: 1; }
-          100% { opacity: 0; transform: scale(1.18); }
+          0% { opacity: 0; transform: scale(.48); }
+          21% { opacity: 1; }
+          50% { opacity: .58; transform: scale(1); }
+          73% { opacity: .78; }
+          100% { opacity: 0; transform: scale(1.32); }
         }
         @keyframes goodbyeFade {
           0% {
@@ -942,7 +921,7 @@ export default function Phone({
                 className="absolute inset-0"
                 style={{
                   background:
-                    'radial-gradient(ellipse farthest-corner at 50% 50%, rgba(255,255,255,0.32) 0%, rgba(255,255,255,0.18) 35%, rgba(255,255,255,0.11) 70%, rgba(255,255,255,0.08) 100%)',
+                    'radial-gradient(ellipse 49% 13% at center, #ffe2bd30, transparent), radial-gradient(ellipse 68% 44% at center, #ffbc8b26, transparent)',
                   animation: 'welcomeAura 8s ease-out 1.2s both',
                 }}
               />

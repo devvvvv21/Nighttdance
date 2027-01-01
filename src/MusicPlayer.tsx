@@ -289,6 +289,7 @@ export default function MusicPlayer({
   useEffect(() => {
     if (!audio.current) return;
     audio.current.volume = Math.max(0, Math.min(1, volumeScale));
+    if (volumeScale === 0) audio.current.pause();
   }, [volumeScale]);
 
   // Keep cafe table phone display in sync with active song, play state, and progress
