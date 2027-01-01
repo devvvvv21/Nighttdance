@@ -21,7 +21,78 @@ const SCENE_H = 1672;
 // Painted disc just above the ridge in tree-pov-clear.webp.
 const SUN_U = 733 / 941;
 const SUN_V = 641 / 1672;
-const MOON_RADIUS_FRAC = 0.056; // fraction of scene width; sized to rise naturally through the treeline notch
+const MOON_RADIUS_FRAC = 0.056;
+const MASK_HEIGHT = 0.48;
+
+function makeMoonGlow() {
+  const glow = document.createElement('canvas');
+  glow.width = glow.height = 512;
+  const ctx = glow.getContext('2d')!;
+  const light = ctx.createRadialGradient(256, 256, 0, 256, 256, 256);
+  // Continuous falloffs in disc radii: ivory scatter close to the limb, blue farther out.
+  for (let i = 0; i <= 128; i++) {
+    const r = i / 16;
+    const warm = Math.exp(-0.45 * r * r);
+    const alpha = 0.65 * warm + 0.23 * Math.exp(-0.12 * r * r);
+    light.addColorStop(i / 128, `rgba(${165 + 90 * warm}, ${191 + 48 * warm}, ${250 - 29 * warm}, ${alpha})`);
+  }
+  ctx.fillStyle = light;
+  ctx.fillRect(0, 0, 512, 512);
+  return glow;
+}
+
+function makeCanopyLight(mask: HTMLImageElement) {
+  const light = document.createElement('canvas');
+  light.width = SCENE_W / 2;
+  light.height = Math.round(SCENE_H * MASK_HEIGHT / 2);
+  const ctx = light.getContext('2d')!;
+  // Sample sky exposure just above each leaf. Only upward-facing edges catch light.
+  ctx.drawImage(mask, 0, 0, light.width, light.height);
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.filter = 'blur(4px)';
+  ctx.drawImage(mask, 0, 4, light.width, light.height);
+  ctx.filter = 'none';
+  ctx.globalCompositeOperation = 'source-in';
+  const tint = ctx.createRadialGradient(123, 265, 0, 123, 265, 95);
+  tint.addColorStop(0, 'rgba(241, 232, 207, 0.28)');
+  tint.addColorStop(0.55, 'rgba(203, 215, 246, 0.09)');
+  tint.addColorStop(1, 'rgba(203, 215, 246, 0)');
+  ctx.fillStyle = tint;
+  ctx.fillRect(0, 0, light.width, light.height);
+  return light;
+}
+
+function drawMoonReflection(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, span: number, exposure: number, time: number) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(radius, span);
+  const sheen = ctx.createRadialGradient(0, 0.51, 0, 0, 0.51, 0.51);
+  sheen.addColorStop(0, 'rgba(223, 225, 249, 0.19)');
+  sheen.addColorStop(1, 'rgba(185, 204, 245, 0)');
+  ctx.globalAlpha = exposure;
+  ctx.fillStyle = sheen;
+  ctx.scale(3.4, 1);
+  ctx.fillRect(-0.52, 0, 1.04, 1.02);
+  ctx.scale(1 / 3.4, 1);
+  const glint = ctx.createLinearGradient(-1, 0, 1, 0);
+  glint.addColorStop(0, 'rgba(233, 228, 245, 0)');
+  glint.addColorStop(0.5, 'rgba(255, 242, 218, 0.62)');
+  glint.addColorStop(1, 'rgba(233, 228, 245, 0)');
+  ctx.fillStyle = glint;
+  for (let i = 0; i < 40; i++) {
+    const phase = i * 2.4;
+    const depth = (i + 0.5 + 0.34 * Math.sin(phase)) / 40;
+    const wave = Math.sin(time * 1.25 + phase);
+    const width = 0.12 + (0.5 + 0.3 * Math.sin(phase * 3)) * depth + 0.07 * wave;
+    ctx.save();
+    ctx.translate((0.15 + depth * 0.35) * Math.sin(phase * 5) + 0.08 * wave, depth);
+    ctx.scale(width, 1);
+    ctx.globalAlpha = exposure * Math.sin(depth * Math.PI) * (0.58 + 0.32 * wave);
+    ctx.fillRect(-1, 0, 2, 0.009 + depth * 0.014);
+    ctx.restore();
+  }
+  ctx.restore();
+}
 
 // Shoreline curve (water ends, grassy bank begins) in normalized image coordinates
 const BANK_POINTS: Array<[number, number]> = [
@@ -373,11 +444,14 @@ export default function TreeSitView({
     if (!canvas || !ctx) return;
 
     const moonSprite = new Image();
+    moonSprite.crossOrigin = 'anonymous';
     moonSprite.src = moonImg;
+    const moonGlow = makeMoonGlow();
     const moonMaskImg = new Image();
-    let moonMaskReady = false;
+    moonMaskImg.crossOrigin = 'anonymous';
+    let canopyLight: HTMLCanvasElement | undefined;
     moonMaskImg.onload = () => {
-      moonMaskReady = true;
+      canopyLight = makeCanopyLight(moonMaskImg);
     };
     moonMaskImg.src = treePovMoonMask;
 
@@ -476,7 +550,8 @@ export default function TreeSitView({
     let smoothSongTime = 0;
 
     const frame = (now: number) => {
-      const dt = Math.min(0.05, (now - last) / 1000);
+      const clockDelta = Math.max(0, (now - last) / 1000);
+      const dt = Math.min(0.05, clockDelta);
       last = now;
       const t = now / 1000;
       const phase = storyPhaseRef.current;
@@ -492,16 +567,20 @@ export default function TreeSitView({
       let songTime = 0;
       if (phase === 'playing' || phase === 'playing_next') {
         const rawTime = storyTimeRef.current ?? 0;
-        if (rawTime !== lastReportedTime) {
-          lastReportedTime = rawTime;
-          lastReportedAt = now;
-          smoothSongTime = rawTime;
-        } else if (rawTime > 0) {
-          const sinceUpdate = Math.min(0.25, (now - lastReportedAt) / 1000);
-          smoothSongTime = Math.max(smoothSongTime, rawTime + sinceUpdate);
+        const updated = rawTime !== lastReportedTime;
+        if (updated) lastReportedAt = now;
+        const estimate = rawTime + Math.min(0.25, (now - lastReportedAt) / 1000);
+        if (phase === 'playing_next' && rawTime > 0) {
+          // Follow seeks immediately but spread small corrections between 100 ms audio ticks.
+          const projected = smoothSongTime + clockDelta;
+          const error = estimate - projected;
+          const seek = rawTime < lastReportedTime || Math.abs(error) > 0.2;
+          smoothSongTime = seek ? estimate : Math.min(rawTime + 0.25,
+            projected + error * (1 - Math.exp(-clockDelta * 5)));
         } else {
-          smoothSongTime = 0;
+          smoothSongTime = updated || !rawTime ? rawTime : Math.max(smoothSongTime, estimate);
         }
+        lastReportedTime = rawTime;
         songTime = smoothSongTime;
       }
 
@@ -572,10 +651,8 @@ export default function TreeSitView({
       // 1. Stars and the slowly rising moon share one layer, and the pixel-accurate
       // forest silhouette (+ foreground pink petal) is cut out of it, so neither the
       // moon nor its soft atmospheric scatter ever bleeds across the trees.
-      const moonShows = povRef.current && moonMaskReady;
-      const moonVisible = target.moonV < 0.361;
-      const glowVisible = target.moonAura > 0.005;
-      if (moonShows && (smStars > 0.01 || moonVisible || glowVisible)) {
+      const glowVisible = target.moonAura > 0;
+      if (povRef.current && canopyLight && (smStars > 0.01 || glowVisible)) {
         moonCtx.clearRect(0, 0, w, h);
         for (let i = 0; i < stars.length; i++) {
           const s = stars[i];
@@ -584,8 +661,9 @@ export default function TreeSitView({
           const sx = s.x * w;
           const sy = s.y * h;
           // the moon's own light drowns out the stars right next to it
-          if (moonVisible && Math.hypot(sx - moonPxX, sy - moonPxY) < moonR * 3) continue;
-          moonCtx.globalAlpha = smStars * s.baseAlpha * twinkle;
+          const distance = Math.hypot(sx - moonPxX, sy - moonPxY) / moonR;
+          const scatter = target.moonAura * Math.max(0, 1 - distance / 4);
+          moonCtx.globalAlpha = smStars * s.baseAlpha * twinkle * (1 - scatter);
           if (s.r > 2) {
             const reach = s.r * (0.82 + 0.18 * wave);
             moonCtx.drawImage(sparkle, sx - reach, sy - reach, reach * 2, reach * 2);
@@ -597,89 +675,29 @@ export default function TreeSitView({
           }
         }
         moonCtx.globalAlpha = 1;
-        if (glowVisible || (moonVisible && moonSprite.complete && moonSprite.naturalWidth)) {
-          // Anticipation aura awakens softly behind the treeline notch ~0.8s before "hum",
-          // breathes gently on "kitne", then settles into a calm lofi lunar glow.
-          const breathe = 0.96 + 0.04 * Math.sin(t * 0.65);
-          const gK = target.moonAura * breathe;
-
-          if (gK > 0.004) {
+        if (glowVisible) {
+          moonCtx.globalAlpha = target.moonAura;
+          const reach = moonR * 8;
+          moonCtx.drawImage(moonGlow, moonPxX - reach, moonPxY - reach, reach * 2, reach * 2);
+          moonCtx.globalAlpha = 1;
+          if (moonSprite.complete && moonSprite.naturalWidth) {
             moonCtx.save();
-            moonCtx.globalCompositeOperation = 'screen';
-
-            // Layer A: wide moonlit sky around it
-            const wideR = moonR * 7.5;
-            const wideGrad = moonCtx.createRadialGradient(moonPxX, moonPxY, moonR * 0.8, moonPxX, moonPxY, wideR);
-            wideGrad.addColorStop(0, `rgba(170, 190, 240, ${Math.min(1, 0.3 * gK).toFixed(4)})`);
-            wideGrad.addColorStop(0.35, `rgba(150, 172, 230, ${Math.min(1, 0.13 * gK).toFixed(4)})`);
-            wideGrad.addColorStop(0.7, `rgba(140, 162, 222, ${Math.min(1, 0.04 * gK).toFixed(4)})`);
-            wideGrad.addColorStop(1, 'rgba(130, 156, 212, 0)');
-            moonCtx.fillStyle = wideGrad;
-            moonCtx.beginPath();
-            moonCtx.arc(moonPxX, moonPxY, wideR, 0, Math.PI * 2);
-            moonCtx.fill();
-
-            // Layer B: the soft glowing halo
-            const midR = moonR * 3.1;
-            const midGrad = moonCtx.createRadialGradient(moonPxX, moonPxY, moonR * 0.8, moonPxX, moonPxY, midR);
-            midGrad.addColorStop(0, `rgba(255, 240, 204, ${Math.min(1, 0.55 * gK).toFixed(4)})`);
-            midGrad.addColorStop(0.28, `rgba(244, 232, 214, ${Math.min(1, 0.25 * gK).toFixed(4)})`);
-            midGrad.addColorStop(0.62, `rgba(198, 210, 242, ${Math.min(1, 0.09 * gK).toFixed(4)})`);
-            midGrad.addColorStop(1, 'rgba(160, 184, 232, 0)');
-            moonCtx.fillStyle = midGrad;
-            moonCtx.beginPath();
-            moonCtx.arc(moonPxX, moonPxY, midR, 0, Math.PI * 2);
-            moonCtx.fill();
-
-            // Layer C: bright warm rim of light hugging the disc
-            const innerR = moonR * 1.6;
-            const innerGrad = moonCtx.createRadialGradient(moonPxX, moonPxY, moonR * 0.9, moonPxX, moonPxY, innerR);
-            innerGrad.addColorStop(0, `rgba(255, 248, 222, ${Math.min(1, 0.92 * gK).toFixed(4)})`);
-            innerGrad.addColorStop(0.3, `rgba(255, 238, 196, ${Math.min(1, 0.46 * gK).toFixed(4)})`);
-            innerGrad.addColorStop(1, 'rgba(255, 230, 190, 0)');
-            moonCtx.fillStyle = innerGrad;
-            moonCtx.beginPath();
-            moonCtx.arc(moonPxX, moonPxY, innerR, 0, Math.PI * 2);
-            moonCtx.fill();
-
-            moonCtx.restore();
-          }
-
-          // Textured moon disc with feathered limb blended gently into dusk sky
-          if (moonVisible && moonSprite.complete && moonSprite.naturalWidth) {
-            const discAlpha = Math.min(1, Math.max(0, (0.361 - target.moonV) / 0.009));
-            moonCtx.save();
-            moonCtx.globalAlpha = discAlpha;
-            moonCtx.shadowColor = 'rgba(255, 240, 200, 0.85)';
-            moonCtx.shadowBlur = moonR * 0.7 * dpr;
+            moonCtx.imageSmoothingQuality = 'high';
             moonCtx.drawImage(moonSprite, moonPxX - moonR, moonPxY - moonR, moonR * 2, moonR * 2);
             moonCtx.restore();
           }
         }
         moonCtx.globalCompositeOperation = 'destination-out';
-        moonCtx.drawImage(moonMaskImg, ox, oy, drawW, drawH * 0.48);
+        moonCtx.drawImage(moonMaskImg, ox, oy, drawW, drawH * MASK_HEIGHT);
         moonCtx.globalCompositeOperation = 'source-over';
         ctx.drawImage(moonLayer, 0, 0, w, h);
 
-        // Delicate ambient moonlight reflection shimmering faintly on the far lake surface
-        if (moonExp > 0.14) {
-          const reflAlpha = Math.min(1, (moonExp - 0.14) / 0.86) * 0.16;
-          ctx.save();
-          ctx.globalCompositeOperation = 'screen';
-          const reflTopY = oy + drawH * 0.562;
-          const reflSpanY = drawH * 0.088;
-          for (let r = 0; r < 10; r++) {
-            const f = r / 9;
-            const ry = reflTopY + f * reflSpanY;
-            const rw = moonR * (0.48 + f * 0.85) * (0.9 + 0.1 * Math.sin(t * 1.4 + r * 1.7));
-            const rx = moonPxX + Math.sin(t * 0.85 + r * 2.3) * (1.8 + f * 3.5);
-            const alpha = reflAlpha * (1 - f * 0.62) * (0.72 + 0.28 * Math.sin(t * 1.9 + r * 1.1));
-            ctx.fillStyle = `rgba(218, 232, 255, ${alpha.toFixed(4)})`;
-            ctx.beginPath();
-            ctx.ellipse(rx, ry, rw, Math.max(0.8, 1.4 + f * 1.1), 0, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          ctx.restore();
+        if (glowVisible) {
+          ctx.globalAlpha = target.moonAura;
+          ctx.drawImage(canopyLight, ox, oy, drawW, drawH * MASK_HEIGHT);
+          ctx.globalAlpha = 1;
+          // The strip of water directly below the notch ends at the near bank, not the rocks.
+          drawMoonReflection(ctx, moonPxX, oy + drawH * 0.484, moonR, drawH * 0.069, moonExp, t);
         }
       }
 
