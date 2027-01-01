@@ -28,6 +28,7 @@ const SCREEN_RADIUS = '22px / 18px';
 // The note card on the table. It is laid over the painted card and turns over when tapped.
 const CARD_W = 200;
 const CARD_H = 250;
+const FLIP_GAP_MS = 1100; // taps are ignored this long after a page starts to curl
 
 // The two views. `corners` are the exact inner glass corners of the phone on the
 // table (top-left, top-right, bottom-right, bottom-left) in that picture's pixels,
@@ -187,6 +188,13 @@ export default function CafeView({
 
   // one count for all four pictures, so the same page shows when the view changes
   const [flips, setFlips] = useState(0);
+  const lastFlip = useRef(-FLIP_GAP_MS);
+  const flipPage = () => {
+    const now = performance.now();
+    if (now - lastFlip.current < FLIP_GAP_MS) return;
+    lastFlip.current = now;
+    setFlips((n) => n + 1);
+  };
 
   useEffect(() => {
     const el = containerRef.current;
@@ -373,7 +381,7 @@ export default function CafeView({
       {ready && !phoneOpen && !inkActive && (
         <button
           type="button"
-          onClick={() => setFlips((n) => n + 1)}
+          onClick={flipPage}
           aria-label="Flip the note page"
           className="absolute left-0 top-0 z-[3] cursor-pointer bg-transparent focus:outline-none"
           style={{ width: CARD_W, height: CARD_H, transform: cardMatrices[viewName], transformOrigin: '0 0' }}
