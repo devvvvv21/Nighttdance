@@ -7,10 +7,12 @@ import LetterOverlay from '@/LetterOverlay';
 import CafeView, { type CafeTrackState } from '@/CafeView';
 import InkReveal from '@/InkReveal';
 import { primeFinale } from '@/finaleSound';
+import { requestTilt } from '@/tilt';
 import {
   CAFE_FALLBACK_SONG_INDEX,
   CAFE_SONG_INDEX,
   LETTER_FADE_IN_SEC,
+  WINDOW_INK_AT_MS,
 } from '@/cafeContent';
 import {
   AAJ_DIN_CHADHEYA_VOCAL_AT,
@@ -45,6 +47,7 @@ export default function App() {
   const [inCafe, setInCafe] = useState(false);
   const [phoneOnTable, setPhoneOnTable] = useState(true);
   const [endDialogOpen, setEndDialogOpen] = useState(false);
+  const [windowFinale, setWindowFinale] = useState(false); // the last words on the misty window
   const [inkActive, setInkActive] = useState(false);
   const [volumeScale, setVolumeScale] = useState(1);
   const [cafeEntrySignal, setCafeEntrySignal] = useState<{
@@ -141,6 +144,7 @@ export default function App() {
   }, [storyPhase, inCafe, inkActive]);
 
   const handleWannaDrink = useCallback(() => {
+    requestTilt();
     setLetterVisible(false);
     setPhoneOpen(false);
     setPowered(true);
@@ -157,6 +161,13 @@ export default function App() {
       fallbackIndex: CAFE_FALLBACK_SONG_INDEX,
     }));
   }, []);
+
+  // the ink begins to fall as the words on the window are finished
+  useEffect(() => {
+    if (!windowFinale) return;
+    const id = window.setTimeout(() => setInkActive(true), WINDOW_INK_AT_MS);
+    return () => window.clearTimeout(id);
+  }, [windowFinale]);
 
   const noop = useRef(() => undefined).current;
 
@@ -317,6 +328,8 @@ export default function App() {
           open
           phoneOnTable={phoneOnTable}
           phoneOpen={phoneOpen}
+          inCafe={inCafe}
+          windowFinale={windowFinale}
           inkActive={inkActive}
           onPickUpPhone={() => {
             setPowered(true);
@@ -329,7 +342,7 @@ export default function App() {
             setEndDialogOpen(false);
             setPhoneOpen(false);
             primeFinale();
-            setInkActive(true);
+            setWindowFinale(true);
           }}
         />
       </div>

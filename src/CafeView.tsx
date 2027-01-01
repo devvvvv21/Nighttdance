@@ -19,6 +19,11 @@ import povBack from './card-pov-back.webp';
 import backBlank from './card-back-blank.webp';
 import backFront from './card-back-front.webp';
 import backBack from './card-back-back.webp';
+import povGlass from './window-mask-pov.webp';
+import backGlass from './window-mask-back.webp';
+import WindowFog, { type FogPane } from './WindowFog';
+import { FOG_H, FOG_W } from './fogSurface';
+import { useSceneCamera, type Rect } from './useSceneCamera';
 
 // Logical dimensions of the warped phone display (matches song*.webp 796x1536 ratio)
 const SCREEN_W = 210;
@@ -33,6 +38,8 @@ const FLIP_GAP_MS = 1100; // taps are ignored this long after a page starts to c
 // The two views. `corners` are the exact inner glass corners of the phone on the
 // table (top-left, top-right, bottom-right, bottom-left) in that picture's pixels,
 // and `focusX` keeps the phone in frame when a tall screen crops the sides.
+// `window.corners` is the whole window, running out of the picture at the top left;
+// `window.pane` is its big upper pane.
 type ViewName = 'pov' | 'back';
 type View = {
   withPhone: string;
@@ -42,6 +49,7 @@ type View = {
   focusX: number;
   corners: Array<[number, number]>;
   card: { corners: Array<[number, number]>; blank: string; front: string; back: string };
+  window: { corners: Array<[number, number]>; pane: Array<[number, number]>; glass: string };
 };
 const VIEWS: Record<ViewName, View> = {
   pov: {
@@ -62,6 +70,11 @@ const VIEWS: Record<ViewName, View> = {
       front: povFront,
       back: povBack,
     },
+    window: {
+      corners: [[-30, -5], [322, -34], [374, 622], [-12, 795]],
+      pane: [[0, 0], [178, 0], [200, 332], [0, 383]],
+      glass: povGlass,
+    },
   },
   back: {
     withPhone: cafeBackPhone,
@@ -80,6 +93,11 @@ const VIEWS: Record<ViewName, View> = {
       blank: backBlank,
       front: backFront,
       back: backBack,
+    },
+    window: {
+      corners: [[-30, -5], [314, -34], [368, 625], [-12, 790]],
+      pane: [[0, 0], [170, 0], [198, 331], [0, 378]],
+      glass: backGlass,
     },
   },
 };
@@ -150,6 +168,8 @@ export default function CafeView({
   open,
   phoneOnTable,
   phoneOpen,
+  inCafe,
+  windowFinale,
   inkActive,
   onPickUpPhone,
   onRequestFinish,
@@ -160,6 +180,8 @@ export default function CafeView({
   open: boolean;
   phoneOnTable: boolean;
   phoneOpen: boolean;
+  inCafe: boolean;
+  windowFinale: boolean;
   inkActive: boolean;
   onPickUpPhone: () => void;
   onRequestFinish: () => void;
@@ -168,6 +190,8 @@ export default function CafeView({
   onConfirmFinish: () => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const sceneRef = useRef<HTMLDivElement>(null);
+  const ending = windowFinale || inkActive;
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [viewName, setViewName] = useState<ViewName>('pov');
 
@@ -210,26 +234,30 @@ export default function CafeView({
     };
   }, [open]);
 
-  const { matrices, cardMatrices, ready } = useMemo(() => {
+  const { matrices, cardMatrices, pictures, fogPanes, ready } = useMemo(() => {
     if (!size.w || !size.h) {
       return {
         matrices: { pov: 'none', back: 'none' } as Record<ViewName, string>,
         cardMatrices: { pov: 'none', back: 'none' } as Record<ViewName, string>,
+        pictures: null,
+        fogPanes: [] as FogPane[],
         ready: false,
       };
     }
-    const build = (v: View, corners: View['corners'], w: number, h: number) => {
+    // covers the screen, like the pictures' object-fit and object-position
+    const place = (v: View): Rect => {
       const scale = Math.max(size.w / v.w, size.h / v.h);
-      const drawW = v.w * scale;
-      const drawH = v.h * scale;
-      const ox = (size.w - drawW) * v.focusX;
-      const oy = (size.h - drawH) * 0.5; // matches the pictures' object-position
-      const dst = corners.map(([px, py]): [number, number] => [
-        ox + px * scale,
-        oy + py * scale,
-      ]);
-      return solveHomographyMatrix3d(w, h, dst);
+      const width = v.w * scale;
+      const height = v.h * scale;
+      return { left: (size.w - width) * v.focusX, top: (size.h - height) * 0.5, width, height };
     };
+    const onScreen = (v: View, points: View['corners']) => {
+      const { left, top, width } = place(v);
+      const scale = width / v.w;
+      return points.map(([px, py]): [number, number] => [left + px * scale, top + py * scale]);
+    };
+    const build = (v: View, corners: View['corners'], w: number, h: number) =>
+      solveHomographyMatrix3d(w, h, onScreen(v, corners));
     return {
       matrices: {
         pov: build(VIEWS.pov, VIEWS.pov.corners, SCREEN_W, SCREEN_H),
@@ -239,9 +267,31 @@ export default function CafeView({
         pov: build(VIEWS.pov, VIEWS.pov.card.corners, CARD_W, CARD_H),
         back: build(VIEWS.back, VIEWS.back.card.corners, CARD_W, CARD_H),
       },
+      pictures: { pov: place(VIEWS.pov), back: place(VIEWS.back) },
+      fogPanes: (Object.entries(VIEWS) as Array<[ViewName, View]>).map(
+        ([name, v]): FogPane => ({
+          name,
+          transform: build(v, v.window.corners, FOG_W, FOG_H),
+          picture: place(v),
+          mask: v.window.glass,
+          writeOn: onScreen(v, v.window.pane),
+        }),
+      ),
       ready: true,
     };
   }, [size.w, size.h]);
+
+  const pane = fogPanes.find(({ name }) => name === viewName)?.writeOn;
+  const cameraRef = useSceneCamera({
+    sceneRef,
+    active: inCafe,
+    size,
+    picture: pictures?.[viewName] ?? null,
+    target: pane
+      ? { left: pane[0][0], top: pane[0][1], width: pane[2][0] - pane[0][0], height: pane[3][1] - pane[0][1] }
+      : null,
+    focused: windowFinale && !inkActive,
+  });
 
   if (!open) return null;
 
@@ -272,6 +322,8 @@ export default function CafeView({
           100% { top: 0%; transform: skewY(0deg); opacity: 0 }
         }
       `}</style>
+      {/* everything painted moves together, so the page, the phone and the mist stay in place on it */}
+      <div ref={sceneRef} className="absolute inset-0 origin-top-left">
       {/* Each view keeps its own perspective-locked screen inside the same composited layer
           so switching modes dissolves smoothly over an opaque outgoing frame with zero black flash. */}
       {(Object.entries(VIEWS) as Array<[ViewName, View]>).flatMap(([name, v]) =>
@@ -302,8 +354,8 @@ export default function CafeView({
                 alt=""
                 draggable={false}
                 decoding="sync"
-                style={{ objectPosition: `${v.focusX * 100}% 50%` }}
-                className="h-full w-full select-none object-cover"
+                style={pictures ? pictures[name] : { objectPosition: `${v.focusX * 100}% 50%` }}
+                className={`select-none object-cover ${pictures ? 'absolute max-w-none' : 'h-full w-full'}`}
               />
 
               {ready && (
@@ -377,8 +429,20 @@ export default function CafeView({
         }),
       )}
 
+      {inCafe && (
+        <WindowFog
+          panes={fogPanes}
+          activeName={viewName}
+          inCafe={inCafe}
+          writable={!phoneOpen && !ending}
+          finale={windowFinale}
+          containerRef={containerRef}
+          cameraRef={cameraRef}
+        />
+      )}
+
       {/* Tap the note to flip its page up, like a desk calendar */}
-      {ready && !phoneOpen && !inkActive && (
+      {ready && !phoneOpen && !ending && (
         <button
           type="button"
           onClick={flipPage}
@@ -389,7 +453,7 @@ export default function CafeView({
       )}
 
       {/* Invisible click target directly over the active view's resting phone */}
-      {ready && phoneOnTable && !phoneOpen && !inkActive && (
+      {ready && phoneOnTable && !phoneOpen && !ending && (
         <button
           type="button"
           onClick={onPickUpPhone}
@@ -405,7 +469,9 @@ export default function CafeView({
         />
       )}
 
-      {!phoneOpen && !inkActive && (
+      </div>
+
+      {!phoneOpen && !ending && (
         <>
           <button
             type="button"
@@ -432,7 +498,7 @@ export default function CafeView({
       )}
 
       {/* Finish-journey confirmation dialog */}
-      {confirmOpen && !inkActive && createPortal(
+      {confirmOpen && !ending && createPortal(
         <div
           className="fixed inset-0 z-[65] flex items-center justify-center bg-black/55 p-6"
           role="dialog"

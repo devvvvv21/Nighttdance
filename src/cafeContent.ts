@@ -42,7 +42,21 @@ export const END_DIALOG_BODY = 'Do you want to finish this journey?';
 export const END_DIALOG_KEEP_LABEL = 'leave it more';
 export const END_DIALOG_CONFIRM_LABEL = 'OK';
 
-// ── 5. Fluid Black Ink Repellent Reveal ──────────────────────────────────────
+// ── 5. Steam on the Cafe Window ──────────────────────────────────────────────
+export const WINDOW_STEAM_DELAY_MS = 10000; // time in the cafe before the glass begins to mist
+export const WINDOW_STEAM_RISE_MS = 16000;  // how slowly it mists over
+export const WINDOW_REFOG_MS = 18000;       // how long a finger's writing takes to fade away
+
+// Written on the mist when the journey is ended, just before the ink falls.
+// Any short phrase works: it is laid out and written stroke by stroke by itself.
+export const WINDOW_TEXT = 'Time Goes On...';
+export const WINDOW_WRITE_START_MS = 1700; // the view leans in to the window first
+export const WINDOW_WRITE_MS = 4600;       // writing the whole phrase
+export const WINDOW_DROP_MS = 2600;        // the drop of water sliding down
+// The first ink falls while the drop is still sliding.
+export const WINDOW_INK_AT_MS = WINDOW_WRITE_START_MS + WINDOW_WRITE_MS + WINDOW_DROP_MS * 0.85;
+
+// ── 6. Fluid Black Ink Repellent Reveal ──────────────────────────────────────
 // Appears as transparent, ink-repellent lettering carved out of the café scene
 // as fluid black ink creeps organically inward from every corner and edge.
 export const INK_REVEAL_TEXT = 'THANK YOU';
