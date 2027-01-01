@@ -357,7 +357,8 @@ export default function CafeView({
           const layerClass = isActive
             ? `z-[2] opacity-100 ${activeMotion}`
             : isPrev
-              ? 'z-[1] opacity-100 transition-none'
+              // kept underneath only while the new picture fades in, then no longer drawn
+              ? 'invisible z-[1] opacity-100 [transition:visibility_0s_600ms]'
               : 'z-0 opacity-0 transition-none';
 
           return (
@@ -454,15 +455,22 @@ export default function CafeView({
                   className="pointer-events-none absolute left-0 top-0"
                   style={{ width: SCREEN_W, height: SCREEN_H, transform: matrices[name], transformOrigin: '0 0' }}
                 >
-                  {/* the phone's live screen is copied into this box, even while this layer is hidden */}
+                  {/* the phone's live screen is copied into this box, even while this layer is hidden.
+                      The corners are rounded on the two sheets inside: rounding this filtered box
+                      instead makes the browser mask the whole tilted screen again on every camera step */}
                   <div
                     className="absolute inset-0 overflow-hidden"
-                    style={{ borderRadius: SCREEN_RADIUS, filter: 'blur(0.4px) brightness(0.8) contrast(0.93) saturate(0.86)' }}
+                    style={{ filter: 'blur(0.4px) brightness(0.8) contrast(0.93) saturate(0.86)' }}
                   >
-                    <div data-table-screen className="absolute inset-0 bg-[#040406]" />
+                    <div
+                      data-table-screen
+                      className="absolute inset-0 overflow-hidden bg-[#040406]"
+                      style={{ borderRadius: SCREEN_RADIUS }}
+                    />
                     <div
                       className="absolute inset-0"
                       style={{
+                        borderRadius: SCREEN_RADIUS,
                         background:
                           'linear-gradient(128deg, rgba(255,214,162,0.2) 0%, rgba(255,198,138,0.08) 38%, transparent 60%, rgba(18,12,8,0.22) 100%)',
                         boxShadow: 'inset 0 0 18px rgba(0, 0, 0, 0.5)',

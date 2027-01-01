@@ -95,6 +95,10 @@ export function useSceneCamera({
         -(photo.top + EDGE_PX) * scale,
       );
       camera.current = { scale, x, y };
+      // move the sheet as one ready-drawn layer, so the tilted phone screen is not redrawn
+      // on every step. Released for the close-up, which has to be drawn sharp.
+      const layer = focus === 0 && !leaning ? 'transform' : 'auto';
+      if (scene.style.willChange !== layer) scene.style.willChange = layer;
       const transform = `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) scale(${scale.toFixed(4)})`;
       if (transform !== written) {
         written = transform;
