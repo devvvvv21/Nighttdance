@@ -66,3 +66,9 @@ Read for context only
 Likely cause (seen in the code before 9ce2a63, not reproduced on a device)
 - After a view switch, the old layer stayed at full opacity under the new one, with its own tilted screen copy.
 - Moving the scene then redrew these stacked 3D-transformed screens on every step, including back in POV.
+
+Confirmed by measuring frames during a joystick drag (desktop Chrome, software drawing)
+- The costly part is the Behind screen copy: its rounded corners were clipped on the filtered, tilted box, which
+  forced a mask pass on every step. 9ce2a63 stopped it running under POV, but Behind itself was still slow.
+- The rounding now sits on the two sheets inside that box (`data-table-screen` and the glare). `mirrorScreen.ts` was
+  not the cause: its rewrites change nothing during a drag.
