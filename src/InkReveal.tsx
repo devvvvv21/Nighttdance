@@ -20,6 +20,9 @@ const smootherstep = (u: number) => {
   return c * c * c * (c * (c * 6 - 15) + 10);
 };
 
+// how long the liquid cream takes to set into white
+const CREAM_SET_MS = 2200;
+
 interface TextLayout {
   fontSize: number;
   letterGap: number;
@@ -122,7 +125,7 @@ export default function InkReveal({
 
     // Dedicated offscreen layers:
     // 1. inkCanvas: organic ink fill with destination-out THANK YOU cutout
-    // 2. letterCanvas: rising gradient-brown fluid masked strictly inside THANK YOU
+    // 2. letterCanvas: rising liquid cream masked strictly inside THANK YOU
     const inkCanvas = document.createElement('canvas');
     const inkCtx = inkCanvas.getContext('2d');
     const letterCanvas = document.createElement('canvas');
@@ -173,7 +176,7 @@ export default function InkReveal({
     const fillEnd = INK_REVEAL_DURATION_MS;
     const holdEnd = fillEnd + INK_HOLD_AFTER_FILL_MS;
     const brownEnd = holdEnd + INK_BROWN_FILL_DURATION_MS;
-    // the glow starts while the brown is still rising
+    // the glow starts while the cream is still rising
     const glowStart = holdEnd + INK_BROWN_FILL_DURATION_MS * 0.5;
     // the sim keeps its own clock: the fill always spans the set duration
     const inkPace = (INK_FILL_SEC * 1000) / INK_REVEAL_DURATION_MS;
@@ -188,6 +191,7 @@ export default function InkReveal({
       const pFill = clamp01(elapsed / INK_REVEAL_DURATION_MS);
       const pBrown = elapsed <= holdEnd ? 0 : clamp01((elapsed - holdEnd) / INK_BROWN_FILL_DURATION_MS);
       const pGlow = elapsed <= glowStart ? 0 : clamp01((elapsed - glowStart) / INK_GLOW_FADE_MS);
+      const pSet = smootherstep((elapsed - brownEnd) / CREAM_SET_MS);
       if (!chimed && pGlow > 0) {
         chimed = true;
         sound.chime();
@@ -204,7 +208,7 @@ export default function InkReveal({
         volumeCbRef.current?.(0);
       }
 
-      // ── 1. Optional luminous ivory whisper behind the cutout before brown arrives ──
+      // ── 1. Optional luminous ivory whisper behind the cutout before the cream arrives ──
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
 
@@ -289,13 +293,13 @@ export default function InkReveal({
         }
       }
 
-      // ── 3. Soft warm-brown ambient glow & subtle volumetric light rays behind text ──
+      // ── 3. Soft ivory ambient glow & subtle volumetric light rays behind text ──
       if (pGlow > 0) {
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         const glowEase = smootherstep(pGlow);
         const breathe = 0.9 + 0.1 * Math.sin((elapsed - brownEnd) * 0.0012);
 
-        // Subtle warm-brown light rays fanning softly outward from behind THANK YOU
+        // Subtle ivory light rays fanning softly outward from behind THANK YOU
         ctx.save();
         ctx.globalCompositeOperation = 'screen';
         const rayCount = 14;
@@ -306,7 +310,7 @@ export default function InkReveal({
           const angle = baseAngle + sway;
           const spread = 0.055 + (i % 3) * 0.025;
           const pulse = 0.62 + 0.38 * Math.sin(tSec * 0.68 + i * 1.65);
-          const alpha = glowEase * breathe * pulse * (0.045 + (i % 2) * 0.028);
+          const alpha = glowEase * breathe * pulse * (0.036 + (i % 2) * 0.022);
 
           const rayGrad = ctx.createRadialGradient(
             centerX,
@@ -316,10 +320,10 @@ export default function InkReveal({
             centerY,
             maxLen,
           );
-          rayGrad.addColorStop(0, `rgba(218, 152, 92, ${(alpha * 1.4).toFixed(4)})`);
-          rayGrad.addColorStop(0.32, `rgba(156, 94, 48, ${(alpha * 0.78).toFixed(4)})`);
-          rayGrad.addColorStop(0.7, `rgba(92, 48, 22, ${(alpha * 0.22).toFixed(4)})`);
-          rayGrad.addColorStop(1, 'rgba(54, 28, 12, 0)');
+          rayGrad.addColorStop(0, `rgba(255, 244, 222, ${(alpha * 1.4).toFixed(4)})`);
+          rayGrad.addColorStop(0.32, `rgba(222, 205, 174, ${(alpha * 0.78).toFixed(4)})`);
+          rayGrad.addColorStop(0.7, `rgba(150, 140, 122, ${(alpha * 0.22).toFixed(4)})`);
+          rayGrad.addColorStop(1, 'rgba(80, 74, 64, 0)');
 
           ctx.fillStyle = rayGrad;
           ctx.beginPath();
@@ -336,17 +340,17 @@ export default function InkReveal({
           ctx.fill();
         }
 
-        // Soft diffused brown atmospheric halo around the text
+        // Soft diffused ivory halo around the text
         const rx = Math.max(layout.totalWidth * 0.72, 160);
         const ry = Math.max(layout.fontSize * 2.6, 120);
         ctx.save();
         ctx.translate(centerX, centerY);
         ctx.scale(1, ry / rx);
         const halo = ctx.createRadialGradient(0, 0, layout.fontSize * 0.25, 0, 0, rx);
-        halo.addColorStop(0, `rgba(196, 126, 72, ${(0.34 * glowEase * breathe).toFixed(4)})`);
-        halo.addColorStop(0.38, `rgba(128, 72, 34, ${(0.18 * glowEase * breathe).toFixed(4)})`);
-        halo.addColorStop(0.74, `rgba(74, 38, 18, ${(0.06 * glowEase * breathe).toFixed(4)})`);
-        halo.addColorStop(1, 'rgba(40, 20, 10, 0)');
+        halo.addColorStop(0, `rgba(238, 224, 196, ${(0.22 * glowEase * breathe).toFixed(4)})`);
+        halo.addColorStop(0.38, `rgba(170, 156, 130, ${(0.11 * glowEase * breathe).toFixed(4)})`);
+        halo.addColorStop(0.74, `rgba(90, 82, 68, ${(0.04 * glowEase * breathe).toFixed(4)})`);
+        halo.addColorStop(1, 'rgba(40, 36, 30, 0)');
         ctx.fillStyle = halo;
         ctx.beginPath();
         ctx.arc(0, 0, rx, 0, Math.PI * 2);
@@ -354,20 +358,20 @@ export default function InkReveal({
         ctx.restore();
         ctx.restore();
 
-        // Tight soft warm-brown glow hugging the letter outlines directly
+        // Tight soft cream glow hugging the letter outlines directly
         ctx.save();
         ctx.globalAlpha = glowEase * breathe * 0.85;
-        ctx.fillStyle = '#5c3118';
-        ctx.shadowColor = 'rgba(186, 118, 62, 0.9)';
+        ctx.fillStyle = '#332d24';
+        ctx.shadowColor = 'rgba(236, 220, 188, 0.75)';
         ctx.shadowBlur = layout.fontSize * 0.42;
         drawCenteredText(ctx, layout);
-        ctx.shadowColor = 'rgba(224, 164, 104, 0.65)';
+        ctx.shadowColor = 'rgba(255, 246, 228, 0.55)';
         ctx.shadowBlur = layout.fontSize * 0.18;
         drawCenteredText(ctx, layout);
         ctx.restore();
       }
 
-      // ── 4. Brown fluid gradually filling the THANK YOU letters ──
+      // ── 4. Liquid cream filling the THANK YOU letters, then setting into white ──
       if (pBrown > 0) {
         letterCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
         letterCtx.globalCompositeOperation = 'source-over';
@@ -377,7 +381,7 @@ export default function InkReveal({
         letterCtx.fillStyle = '#000';
         drawCenteredText(letterCtx, layout);
 
-        // Fill strictly inside the letterforms with a rich rising brown fluid
+        // Fill strictly inside the letterforms with rising cream
         letterCtx.globalCompositeOperation = 'source-in';
         const pad = layout.fontSize * 0.25;
         const fillProgress = easeInOutSine(pBrown);
@@ -387,49 +391,87 @@ export default function InkReveal({
         const leftX = centerX - layout.totalWidth * 0.55;
         const rightX = centerX + layout.totalWidth * 0.55;
         const waveSteps = 32;
+        const crestAt = (u: number) =>
+          crestY +
+          Math.sin(u * Math.PI * 3.5 + tSec * 2.1) * waveAmp * 0.62 +
+          Math.cos(u * Math.PI * 6.0 - tSec * 1.45) * waveAmp * 0.38;
 
         letterCtx.beginPath();
         letterCtx.moveTo(leftX, layout.bottomY + pad * 2);
         for (let i = 0; i <= waveSteps; i++) {
           const u = i / waveSteps;
-          const x = leftX + u * (rightX - leftX);
-          const wy =
-            crestY +
-            Math.sin(u * Math.PI * 3.5 + tSec * 2.1) * waveAmp * 0.62 +
-            Math.cos(u * Math.PI * 6.0 - tSec * 1.45) * waveAmp * 0.38;
-          letterCtx.lineTo(x, wy);
+          letterCtx.lineTo(leftX + u * (rightX - leftX), crestAt(u));
         }
         letterCtx.lineTo(rightX, layout.bottomY + pad * 2);
         letterCtx.closePath();
-        letterCtx.fillStyle = '#8f522b'; // one even brown; the slanting sheen adds the light
+        const cream = letterCtx.createLinearGradient(0, layout.topY, 0, layout.bottomY);
+        cream.addColorStop(0, '#fbf1da');
+        cream.addColorStop(0.55, '#eed9b2');
+        cream.addColorStop(1, '#d8bf96');
+        letterCtx.fillStyle = cream;
         letterCtx.fill();
 
-        // Delicate luminous crema meniscus shimmer along the rising liquid surface
+        // creamy swirls drifting through the liquid; they smooth out as it sets
+        if (pSet < 1) {
+          letterCtx.save();
+          letterCtx.globalCompositeOperation = 'source-atop';
+          letterCtx.lineCap = 'round';
+          for (let band = 0; band < 5; band++) {
+            const y = layout.topY + ((band + 0.5) / 5) * (layout.bottomY - layout.topY);
+            letterCtx.strokeStyle =
+              band % 2
+                ? `rgba(199, 166, 118, ${(0.3 * (1 - pSet)).toFixed(3)})`
+                : `rgba(255, 252, 242, ${(0.6 * (1 - pSet)).toFixed(3)})`;
+            letterCtx.lineWidth = layout.fontSize * (0.05 + (band % 3) * 0.025);
+            letterCtx.beginPath();
+            for (let i = 0; i <= waveSteps; i++) {
+              const u = i / waveSteps;
+              const x = leftX + u * (rightX - leftX);
+              const sy = y + Math.sin(u * Math.PI * 7 + tSec * 0.9 + band * 1.7) * layout.fontSize * 0.09;
+              if (i === 0) letterCtx.moveTo(x, sy);
+              else letterCtx.lineTo(x, sy);
+            }
+            letterCtx.stroke();
+          }
+          letterCtx.restore();
+        }
+
+        // Delicate shimmer along the rising liquid surface
         if (pBrown > 0.02 && pBrown < 0.99) {
           letterCtx.save();
-          letterCtx.strokeStyle = `rgba(248, 214, 174, ${(0.55 * (1 - pBrown * 0.4)).toFixed(4)})`;
+          letterCtx.strokeStyle = `rgba(255, 253, 246, ${(0.85 * (1 - pBrown * 0.4)).toFixed(4)})`;
           letterCtx.lineWidth = Math.max(1.5, layout.fontSize * 0.045);
           letterCtx.beginPath();
           for (let i = 0; i <= waveSteps; i++) {
             const u = i / waveSteps;
             const x = leftX + u * (rightX - leftX);
-            const wy =
-              crestY +
-              Math.sin(u * Math.PI * 3.5 + tSec * 2.1) * waveAmp * 0.62 +
-              Math.cos(u * Math.PI * 6.0 - tSec * 1.45) * waveAmp * 0.38;
-            if (i === 0) letterCtx.moveTo(x, wy);
-            else letterCtx.lineTo(x, wy);
+            if (i === 0) letterCtx.moveTo(x, crestAt(u));
+            else letterCtx.lineTo(x, crestAt(u));
           }
           letterCtx.stroke();
           letterCtx.restore();
         }
 
-        // Composite the rising brown fluid text onto the main canvas
+        // the set: a warm white with a faint beige base
+        if (pSet > 0) {
+          letterCtx.save();
+          letterCtx.globalCompositeOperation = 'source-atop';
+          letterCtx.globalAlpha = pSet;
+          const solid = letterCtx.createLinearGradient(0, layout.topY, 0, layout.bottomY);
+          solid.addColorStop(0, '#fffdf8');
+          solid.addColorStop(0.65, '#faf6ec');
+          solid.addColorStop(1, '#ebe0ca');
+          letterCtx.fillStyle = solid;
+          letterCtx.fillRect(0, 0, w, h);
+          letterCtx.restore();
+        }
+
+        // Composite the cream text onto the main canvas
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.drawImage(letterCanvas, 0, 0);
       }
 
-      // ── 5. Finishing light: gold dust, and a slow sheen across the word ──
+      // ── 5. Finishing light: cream dust, and a slow grey sheen across the word ──
       if (pGlow > 0) {
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.save();
@@ -441,7 +483,7 @@ export default function InkReveal({
           const x = (u + Math.sin(tSec * 0.23 + i) * 0.03) * w;
           const y = ((((v - tSec * (0.008 + 0.014 * u)) % 1) + 1) % 1) * h;
           const twinkle = 0.5 + 0.5 * Math.sin(tSec * (0.9 + u) + i * 2.1);
-          ctx.fillStyle = `rgba(236, 190, 128, ${(0.45 * pGlow * twinkle).toFixed(3)})`;
+          ctx.fillStyle = `rgba(244, 232, 206, ${(0.4 * pGlow * twinkle).toFixed(3)})`;
           ctx.beginPath();
           ctx.arc(x, y, 0.6 + 1.3 * v, 0, Math.PI * 2);
           ctx.fill();
@@ -449,7 +491,7 @@ export default function InkReveal({
         ctx.restore();
 
         const phase = ((elapsed - glowStart) % 5200) / 1700;
-        if (phase < 1) {
+        if (phase < 1 && pSet > 0) {
           letterCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
           letterCtx.globalCompositeOperation = 'source-over';
           letterCtx.clearRect(0, 0, w, h);
@@ -458,9 +500,9 @@ export default function InkReveal({
           letterCtx.globalCompositeOperation = 'source-in';
           const sx = centerX - layout.totalWidth * 0.8 + phase * layout.totalWidth * 1.6;
           const sheen = letterCtx.createLinearGradient(sx - 60, layout.topY, sx + 60, layout.bottomY);
-          sheen.addColorStop(0, 'rgba(255, 236, 205, 0)');
-          sheen.addColorStop(0.5, `rgba(255, 236, 205, ${(0.7 * pGlow).toFixed(3)})`);
-          sheen.addColorStop(1, 'rgba(255, 236, 205, 0)');
+          sheen.addColorStop(0, 'rgba(140, 138, 134, 0)');
+          sheen.addColorStop(0.5, `rgba(140, 138, 134, ${(0.65 * pSet).toFixed(3)})`);
+          sheen.addColorStop(1, 'rgba(140, 138, 134, 0)');
           letterCtx.fillStyle = sheen;
           letterCtx.fillRect(0, 0, w, h);
           ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -468,7 +510,7 @@ export default function InkReveal({
         }
       }
 
-      // Keep animating gently so the soft brown glow & light rays breathe seamlessly
+      // Keep animating gently so the soft glow & light rays breathe seamlessly
       raf = requestAnimationFrame(tick);
     };
 
