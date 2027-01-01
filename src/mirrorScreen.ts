@@ -2,6 +2,13 @@
 // of the phone's screen, already drawn and fixed to the phone in that picture,
 // so nothing has to load or move when it is put down or the view is switched.
 
+import cafeSongArt from './song2.webp'; // "Tu Hai Kahan"
+import { getAssetUrl } from './preloadRegistry';
+
+// how long after entering the cafe the still picture stays, while the phone switches songs
+const ART_HOLD_MS = 600;
+let cafeSeenAt = 0;
+
 /** Makes `copy` look like `source`, changing only what differs (so nothing flickers). */
 function sync(source: Node, copy: Node) {
   if (source instanceof Element && copy instanceof Element) {
@@ -38,6 +45,22 @@ function sync(source: Node, copy: Node) {
   }
 }
 
+/** Shows the still picture in `box` until the cafe has been on screen for a moment. */
+function holdArt(box: HTMLElement) {
+  if (!cafeSeenAt && getComputedStyle(box).visibility === 'visible') cafeSeenAt = performance.now();
+  if (cafeSeenAt && performance.now() - cafeSeenAt >= ART_HOLD_MS) return false;
+  if (!box.firstElementChild) {
+    const art = document.createElement('img');
+    art.dataset.tableArt = '';
+    art.alt = '';
+    art.decoding = 'sync';
+    art.src = getAssetUrl(cafeSongArt);
+    art.className = 'absolute inset-0 h-full w-full object-cover';
+    box.appendChild(art);
+  }
+  return true;
+}
+
 /**
  * Keeps every `[data-table-screen]` box showing what the phone shows.
  * `glass` is where the screen lies on the phone, as fractions of its size.
@@ -47,13 +70,18 @@ export function mirrorScreen(phone: HTMLElement, glass: { x: number; y: number; 
 
   const paint = () => {
     frame = 0;
+    const boxes = Array.from(document.querySelectorAll<HTMLElement>('[data-table-screen]'));
+    // every box gets the picture first, even while the phone is still in hand
+    const ready = boxes.filter((box) => !holdArt(box));
     // while the phone is in hand the table is empty, so there is nothing to draw.
     // Putting it down changes the phone's attributes, which draws it at once.
     if (!phone.parentElement?.classList.contains('invisible')) return;
     const W = parseFloat(phone.style.width);
     const H = parseFloat(phone.style.height);
     if (!W || !H) return;
-    document.querySelectorAll<HTMLElement>('[data-table-screen]').forEach((box) => {
+    ready.forEach((box) => {
+      // the live screen replaces the picture within this same frame
+      box.querySelector(':scope > [data-table-art]')?.remove();
       let copy = box.firstElementChild as HTMLElement | null;
       if (!copy) {
         copy = document.createElement('div');

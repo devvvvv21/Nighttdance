@@ -1,10 +1,15 @@
-// Downloads the large pictures quietly in the background, one at a time, so they
-// are ready before their scene opens. It never holds up the loading curtain.
+// Every picture must be downloaded and decoded before the loading curtain lifts,
+// so any picture missing from the preloader's own list is added to it here.
+import { SCENE_IMAGE_URLS, UI_IMAGE_URLS } from './preloadRegistry';
+
 const pictures = Object.values(
   import.meta.glob('./*.webp', { eager: true, query: '?url', import: 'default' }),
 ) as string[];
 
-// kept, so the browser can reuse each picture at once
+const listed = new Set([...SCENE_IMAGE_URLS, ...UI_IMAGE_URLS]);
+SCENE_IMAGE_URLS.push(...pictures.filter((url) => !listed.has(url)));
+
+// also warm each original address in the background, for the scenes that use it directly
 const kept: HTMLImageElement[] = [];
 
 const next = (i: number) => {
