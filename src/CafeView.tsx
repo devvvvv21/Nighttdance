@@ -386,9 +386,27 @@ export default function CafeView({
                 >
                   {/* a little pad of pages, fixed at the top: the next one lies underneath */}
                   <img src={v.card.blank} alt="" className="absolute inset-0 h-full w-full" />
-                  <img src={flips % 2 ? v.card.back : v.card.front} alt="" className="absolute inset-0 h-full w-full" />
+                  {/* both written pages stay mounted and decoded, so neither has to load as the flip starts:
+                      the one being turned away peels on top, the next one lies below */}
+                  {[v.card.front, v.card.back].map((src, page) => {
+                    const showing = page === flips % 2;
+                    return (
+                      <img
+                        key={page}
+                        src={src}
+                        alt=""
+                        decoding="sync"
+                        className={`absolute inset-0 h-full w-full ${showing ? '' : 'z-[1]'}`}
+                        style={{
+                          // before the first flip the next page is simply hidden
+                          visibility: !showing && flips === 0 ? 'hidden' : undefined,
+                          animation: !showing && flips > 0 ? 'pagePeel 1.1s cubic-bezier(0.4, 0.05, 0.3, 1) both' : 'none',
+                        }}
+                      />
+                    );
+                  })}
                   {flips > 0 && (
-                    <div key={flips} className="absolute inset-0">
+                    <div key={flips} className="contents">
                       {/* soft shadow the lifting paper casts on the next page */}
                       <div
                         className="absolute inset-x-[3%] h-[9%]"
@@ -398,16 +416,9 @@ export default function CafeView({
                           animation: 'pageShade 1.1s cubic-bezier(0.4, 0.05, 0.3, 1) both',
                         }}
                       />
-                      {/* what is left of the old page */}
-                      <img
-                        src={flips % 2 ? v.card.front : v.card.back}
-                        alt=""
-                        className="absolute inset-0 h-full w-full"
-                        style={{ animation: 'pagePeel 1.1s cubic-bezier(0.4, 0.05, 0.3, 1) both' }}
-                      />
                       {/* its underside, rolled over along the fold: the pad's own paper, lightly shaded */}
                       <div
-                        className="absolute inset-x-[1%]"
+                        className="absolute inset-x-[1%] z-[2]"
                         style={{
                           transformOrigin: '50% 100%',
                           borderRadius: '6% 6% 2% 2% / 70% 45% 8% 8%',
