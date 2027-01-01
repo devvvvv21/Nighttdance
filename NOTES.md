@@ -6,14 +6,15 @@ Line numbers are from `main` at 9efa0be.
 ## Window fog (cafe window)
 
 - `src/WindowFog.tsx`
-  - `WindowFog` (55): fog timing, canvas redraw, finale writing
+  - `WindowFog`: the one live fog state for both views: timing, canvas redraw, finale writing
+  - `FogGlass`: shows that fog inside one picture layer of `CafeView`, cut out by the layer's mask
   - `wipeTo`, `lift` (inside `WindowFog`): finger wiping
   - `writingBox` (36), `toGlass` (30), `dropAt` (47)
 - `src/fogSurface.ts`
   - `createFogSurface` (93): returns `ready`, `wipe`, `settle`, `paint`
   - `paintHaze` (50), `softNoise` (31), `paintWriting`, `paintDrop`
 - `src/handwriting.ts`: `createHandwriting` (85), `traceHandwriting` (160)
-- `src/CafeView.tsx`: `CafeView` (174) builds `fogPanes` (244-289) and renders `<WindowFog>` (440); `solveHomographyMatrix3d` (123) fits each pane to its picture
+- `src/CafeView.tsx`: `CafeView` (174) builds `fogPanes` (244-289) and renders a `<FogGlass>` in each picture layer plus one `<WindowFog>`; `solveHomographyMatrix3d` (123) fits each pane to its picture
 - `src/cafeContent.ts`: `WINDOW_*` timing and text constants (46-57)
 - `src/App.tsx`: `windowFinale` state (50) and its effect (183-200)
 - Asset: `src/window-fog.webp`; masks `src/window-mask-{pov,back}{,-phone}.webp`
@@ -21,7 +22,7 @@ Line numbers are from `main` at 9efa0be.
 ## POV / Behind switching
 
 ### Cafe
-- `src/CafeView.tsx`: `viewName` state (203), toggle button (around 493); `activeName={viewName}` switches the fog pane
+- `src/CafeView.tsx`: `viewName` state (203), toggle button (around 493); the fog dissolves with its picture layer; both layers repaint from the same state during the switch
 
 ### Tree
 - `src/App.tsx`

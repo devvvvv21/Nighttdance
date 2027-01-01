@@ -23,7 +23,7 @@ import povGlassPhone from './window-mask-pov-phone.webp';
 import povGlass from './window-mask-pov.webp';
 import backGlassPhone from './window-mask-back-phone.webp';
 import backGlass from './window-mask-back.webp';
-import WindowFog, { type FogPane } from './WindowFog';
+import WindowFog, { FogGlass, type FogCanvases, type FogPane } from './WindowFog';
 import { FOG_H, FOG_W } from './fogSurface';
 import { useSceneCamera, type Rect, type Stick } from './useSceneCamera';
 import Joystick from './Joystick';
@@ -281,15 +281,15 @@ export default function CafeView({
           name,
           transform: build(v, v.window.corners, FOG_W, FOG_H),
           picture: place(v),
-          mask: getAssetUrl(phoneResting ? v.window.glass.withPhone : v.window.glass.empty),
           writeOn: onScreen(v, v.window.pane),
         }),
       ),
       ready: true,
     };
-  }, [size.w, size.h, phoneResting]);
+  }, [size.w, size.h]);
 
   const pane = fogPanes.find(({ name }) => name === viewName)?.writeOn;
+  const fogCanvases = useRef<FogCanvases>(new Map());
   const stickRef = useRef<Stick>({ x: 0, y: 0 });
   const cameraRef = useSceneCamera({
     sceneRef,
@@ -341,6 +341,7 @@ export default function CafeView({
           const key = `${name}-${withPhone}`;
           const isActive = key === layerState.active;
           const isPrev = key === layerState.prev;
+          const fogPane = fogPanes.find((p) => p.name === name);
           // picking up swaps at once; putting down waits for the hand to leave the screen
           const activeMotion = pickingUp
             ? 'transition-none'
@@ -367,6 +368,15 @@ export default function CafeView({
                 style={pictures ? pictures[name] : { objectPosition: `${v.focusX * 100}% 50%` }}
                 className={`select-none object-cover ${pictures ? 'absolute max-w-none' : 'h-full w-full'}`}
               />
+
+              {inCafe && fogPane && (
+                <FogGlass
+                  layerKey={key}
+                  pane={fogPane}
+                  mask={getAssetUrl(withPhone ? v.window.glass.withPhone : v.window.glass.empty)}
+                  canvasesRef={fogCanvases}
+                />
+              )}
 
               {ready && (
                 <div
@@ -443,6 +453,9 @@ export default function CafeView({
         <WindowFog
           panes={fogPanes}
           activeName={viewName}
+          activeLayer={layerState.active}
+          previousLayer={layerState.prev}
+          canvasesRef={fogCanvases}
           inCafe={inCafe}
           writable={!phoneOpen && !ending}
           finale={windowFinale}
