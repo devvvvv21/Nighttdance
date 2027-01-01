@@ -87,3 +87,19 @@ Read for context only
 - `src/App.tsx` 108-135: story handlers, `fogCleared`, `storyTimeRef`
 - `src/MusicPlayer.tsx` 375-420: sends song time to the story
 - `src/preloadRegistry.ts`: only if adding or renaming an image
+
+## Story mode: song 6 moonrise (to improve)
+
+Goal: in `song6.mp3`, "Hum tum kitne paas hain": the moon must visibly arrive exactly on "kitne" (code says about 146.75 s; verify).
+Smooth rise from the treeline, a sharper and more real moon, natural glow, soft light on the lake and surroundings. Keep trees hiding it.
+Open only the files below. Do not scan the repo; cafe, bench and lookout code are not used here.
+
+Read and change
+- `src/storyMoment.ts`: `MOON_*` timing and path, `moonVelocityRaw`, `getMoonClimb`, the `playing_next` branch
+- `src/TreeSitView.tsx`: `MOON_RADIUS_FRAC` (24), render loop moon, glow, mask and reflection (520-690)
+- `src/moon.webp` (replace with a higher quality texture), `src/tree-pov-moon-mask.webp` (keep aligned with the dusk image)
+
+Read for context only
+- `src/tree-pov-dusk.webp`: the sky and trees the moon rises in
+- `src/DevSkip.tsx` 145: jumps to 15 s before the moonrise for testing
+- `src/MusicPlayer.tsx` 375-420: sends song time to the story
