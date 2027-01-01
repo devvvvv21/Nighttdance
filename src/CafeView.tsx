@@ -19,7 +19,9 @@ import povBack from './card-pov-back.webp';
 import backBlank from './card-back-blank.webp';
 import backFront from './card-back-front.webp';
 import backBack from './card-back-back.webp';
+import povGlassPhone from './window-mask-pov-phone.webp';
 import povGlass from './window-mask-pov.webp';
+import backGlassPhone from './window-mask-back-phone.webp';
 import backGlass from './window-mask-back.webp';
 import WindowFog, { type FogPane } from './WindowFog';
 import { FOG_H, FOG_W } from './fogSurface';
@@ -39,7 +41,8 @@ const FLIP_GAP_MS = 1100; // taps are ignored this long after a page starts to c
 // table (top-left, top-right, bottom-right, bottom-left) in that picture's pixels,
 // and `focusX` keeps the phone in frame when a tall screen crops the sides.
 // `window.corners` is the whole window, running out of the picture at the top left;
-// `window.pane` is its big upper pane.
+// `window.pane` is its big upper pane. The window is painted a few pixels apart with
+// and without the phone, so each picture has its own `glass`.
 type ViewName = 'pov' | 'back';
 type View = {
   withPhone: string;
@@ -49,7 +52,11 @@ type View = {
   focusX: number;
   corners: Array<[number, number]>;
   card: { corners: Array<[number, number]>; blank: string; front: string; back: string };
-  window: { corners: Array<[number, number]>; pane: Array<[number, number]>; glass: string };
+  window: {
+    corners: Array<[number, number]>;
+    pane: Array<[number, number]>;
+    glass: { withPhone: string; empty: string };
+  };
 };
 const VIEWS: Record<ViewName, View> = {
   pov: {
@@ -73,7 +80,7 @@ const VIEWS: Record<ViewName, View> = {
     window: {
       corners: [[-30, -5], [322, -34], [374, 622], [-12, 795]],
       pane: [[0, 0], [178, 0], [200, 332], [0, 383]],
-      glass: povGlass,
+      glass: { withPhone: povGlassPhone, empty: povGlass },
     },
   },
   back: {
@@ -97,7 +104,7 @@ const VIEWS: Record<ViewName, View> = {
     window: {
       corners: [[-30, -5], [314, -34], [368, 625], [-12, 790]],
       pane: [[0, 0], [170, 0], [198, 331], [0, 378]],
-      glass: backGlass,
+      glass: { withPhone: backGlassPhone, empty: backGlass },
     },
   },
 };
@@ -273,13 +280,13 @@ export default function CafeView({
           name,
           transform: build(v, v.window.corners, FOG_W, FOG_H),
           picture: place(v),
-          mask: v.window.glass,
+          mask: getAssetUrl(phoneResting ? v.window.glass.withPhone : v.window.glass.empty),
           writeOn: onScreen(v, v.window.pane),
         }),
       ),
       ready: true,
     };
-  }, [size.w, size.h]);
+  }, [size.w, size.h, phoneResting]);
 
   const pane = fogPanes.find(({ name }) => name === viewName)?.writeOn;
   const cameraRef = useSceneCamera({
