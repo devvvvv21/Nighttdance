@@ -59,7 +59,7 @@ export const WINDOW_INK_AT_MS = WINDOW_WRITE_START_MS + WINDOW_WRITE_MS + WINDOW
 // ── 6. Fluid Black Ink Repellent Reveal ──────────────────────────────────────
 // Appears as transparent, ink-repellent lettering carved out of the café scene
 // as fluid black ink creeps organically inward from every corner and edge.
-export const INK_REVEAL_TEXT = 'THANK YOU';
+export const INK_REVEAL_TEXT = 'Thank you';
 export const INK_REVEAL_DURATION_MS = 18000; // the ink fill; the ink meets a hazy shape at about 11s, the word is clear at about 16.5s
 export const INK_HOLD_AFTER_FILL_MS = 0;       // the brown fill starts once the ink has settled
 export const INK_BROWN_FILL_DURATION_MS = 2400; // gradient-brown fluid fill inside letters

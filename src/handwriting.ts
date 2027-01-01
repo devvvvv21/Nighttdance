@@ -19,7 +19,19 @@ const DESCENT = 0.2;
 const SPACE = 0.3;
 const SLOPE = -0.035; // lines climb very slightly, as they do by hand
 
-const glyphOf = (ch: string) => SCRIPT_GLYPHS[ch] ?? SCRIPT_GLYPHS['-'];
+const glassScript: typeof SCRIPT_GLYPHS = {
+  T: [520, '345,640 301,482 206,190 178,32 202,7|10,591 108,638 380,657 618,698'],
+  i: [212, '0,77 105,271 143,310 80,114 92,18 210,80|196,503 207,528'],
+  m: [670, '0,80 144,346 82,21 195,244 309,341 331,266 263,15 397,266 515,323 502,222 463,53 512,5 669,85'],
+  e: [370, '0,80 211,195 243,293 200,327 107,272 51,129 89,16 213,5 365,92'],
+  G: [650, '585,478 602,613 497,679 278,589 100,350 63,104 172,-2 375,86 550,317 321,261 560,327 472,-67 385,-178 305,-136 399,4 650,91'],
+  o: [395, '0,80 102,270 244,348 287,292 197,340 75,235 58,89 116,6 251,53 316,231 271,316 272,180 394,142'],
+  s: [340, '0,86 147,282 208,382 178,319 247,153 206,23 96,-5 44,60 155,18 338,85'],
+  O: [635, '473,614 350,670 149,508 58,237 106,51 223,-7 409,76 553,309 568,555 487,638 365,575 301,415'],
+  n: [476, '0,80 137,319 71,3 212,242 340,329 341,206 294,63 326,12 472,96'],
+  '.': [178, '57,15 69,41 58,21'],
+};
+const glyphOf = (ch: string) => glassScript[ch] ?? SCRIPT_GLYPHS[ch] ?? SCRIPT_GLYPHS['-'];
 
 const wordWidth = (word: string) => Array.from(word).reduce((sum, ch) => sum + glyphOf(ch)[0] / 1000, 0);
 
@@ -115,7 +127,7 @@ export function createHandwriting(text: string, box: Box, durationMs: number): H
 
           // the finger lifts and travels, then draws; long strokes run faster
           const hop: number = pen ? Math.hypot(points[0].x - pen.x, points[0].y - pen.y) / size : 0;
-          clock += pen ? 0.07 + hop * 0.16 : 0;
+          clock += pen && hop > 0.09 ? 0.075 + hop * 0.2 : 0;
           const start = clock;
           clock += Math.max(0.05, Math.pow(length / size, 0.72) * 0.42);
           strokes.push({ points, lengths, length, start, end: clock, dot });

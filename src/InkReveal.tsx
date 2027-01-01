@@ -10,7 +10,8 @@ import {
   INK_REVEAL_DURATION_MS,
   INK_REVEAL_TEXT,
 } from './cafeContent';
-import { startFinale } from './finaleSound';
+import '@fontsource/oooh-baby/latin-400.css';
+import type { startFinale } from './finaleSound';
 import { createInkRenderer, INK_DROPS, INK_FILL_SEC } from './inkShader';
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
@@ -21,8 +22,7 @@ const smootherstep = (u: number) => {
 };
 
 const IVORY = '#f8f2e2';
-const SHEEN_MS = 4200; // one slow pass of the grey slant
-const SHEEN_EVERY_MS = 5400;
+const SHEEN_MS = 4200;
 
 interface TextLayout {
   fontSize: number;
@@ -46,11 +46,11 @@ function measureCenteredText(
   vh: number,
 ): TextLayout {
   const probeSize = 100;
-  const trackingRatio = 0.065;
-  const chars = Array.from(text);
+  const trackingRatio = 0;
+  const chars = [text];
 
   const measureAt = (size: number) => {
-    const font = `800 ${size}px 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif`;
+    const font = `400 ${size}px 'Oooh Baby', cursive`;
     ctx.font = font;
     const gap = size * trackingRatio;
     const widths = chars.map((ch) => ctx.measureText(ch).width);
@@ -58,10 +58,9 @@ function measureCenteredText(
     return { font, gap, widths, total };
   };
 
-  // Fit big, bold, and commanding across every phone width (~86% of viewport width max)
   const probe = measureAt(probeSize);
-  const maxWidth = vw * 0.86;
-  const maxHeightCap = vh * 0.14;
+  const maxWidth = vw * 0.78;
+  const maxHeightCap = vh * 0.25;
   const rawSize = (probeSize * maxWidth) / Math.max(1, probe.total);
   const fontSize = Math.round(Math.max(30, Math.min(132, maxHeightCap, rawSize)));
 
@@ -109,14 +108,12 @@ function drawCenteredText(ctx: CanvasRenderingContext2D, layout: TextLayout) {
 
 export default function InkReveal({
   active,
-  onVolumeScale,
+  sound,
 }: {
   active: boolean;
-  onVolumeScale?: (scale: number) => void;
+  sound: ReturnType<typeof startFinale> | null;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const volumeCbRef = useRef(onVolumeScale);
-  volumeCbRef.current = onVolumeScale;
 
   useEffect(() => {
     if (!active) return;
@@ -141,7 +138,7 @@ export default function InkReveal({
     const ink = createInkRenderer();
     let layout: TextLayout = measureCenteredText(ctx, INK_REVEAL_TEXT, 390, 844);
     const startAt = performance.now();
-    let audioMuted = false;
+    let nextDrop = 0;
 
     const resize = () => {
       dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -162,9 +159,8 @@ export default function InkReveal({
       layout = measureCenteredText(ctx, INK_REVEAL_TEXT, w, h);
     };
     resize();
-    // Re-measure cleanly once Inter 800 finishes loading (if it wasn't cached yet)
-    if (document.fonts?.ready) {
-      document.fonts.ready.then(() => {
+    if (document.fonts) {
+      document.fonts.load(layout.font, INK_REVEAL_TEXT).then(() => {
         if (!disposed && w > 0 && h > 0) {
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           layout = measureCenteredText(ctx, INK_REVEAL_TEXT, w, h);
@@ -181,8 +177,6 @@ export default function InkReveal({
     // the sim keeps its own clock: the fill always spans the set duration
     const inkPace = (INK_FILL_SEC * 1000) / INK_REVEAL_DURATION_MS;
 
-    // a sad tune creeps in as the cafe song fades away
-    const sound = startFinale(5);
     let chimed = false;
 
     const tick = (now: number) => {
@@ -193,17 +187,12 @@ export default function InkReveal({
       const pGlow = elapsed <= glowStart ? 0 : clamp01((elapsed - glowStart) / INK_GLOW_FADE_MS);
       if (!chimed && pGlow > 0) {
         chimed = true;
-        sound.chime();
+        sound?.chime();
       }
       const centerX = w * 0.5;
-
-      // Gentle audio fade into complete stillness over the slow organic ink fill
-      if (pFill < 1) {
-        const volScale = pFill < 0.35 ? 1 : Math.pow(1 - clamp01((pFill - 0.35) / 0.65), 1.6);
-        volumeCbRef.current?.(volScale);
-      } else if (!audioMuted) {
-        audioMuted = true;
-        volumeCbRef.current?.(0);
+      while (nextDrop < INK_DROPS.length && INK_DROPS[nextDrop][2] <= tSec * inkPace) {
+        const [x, , hit, size] = INK_DROPS[nextDrop++];
+        if (tSec * inkPace - hit < 0.35) sound?.drop(x, size);
       }
 
       // ── 1. Optional luminous ivory whisper behind the cutout ──
@@ -279,7 +268,7 @@ export default function InkReveal({
           if (before > 0 && before < 0.5) {
             const k = 1 - before / 0.5;
             const fy = y - (1 - k * k) * h * 0.22;
-            const r = w * 0.014 * (0.7 + size);
+            const r = Math.min(w, h) * 0.012 * (0.7 + size);
             ctx.fillStyle = `rgba(16, 8, 5, ${(0.25 + 0.7 * k).toFixed(3)})`;
             ctx.beginPath();
             ctx.moveTo(x, fy - r * (2.4 + 3 * k));
@@ -287,11 +276,23 @@ export default function InkReveal({
             ctx.arc(x, fy, r, 0, Math.PI);
             ctx.quadraticCurveTo(x - r * 1.1, fy - r * 0.4, x, fy - r * (2.4 + 3 * k));
             ctx.fill();
+            ctx.fillStyle = `rgba(255,221,173,${k * 0.6})`;
+            ctx.beginPath();
+            ctx.ellipse(x - r * .42, fy - r * .38, r * .14, r * .37, .24, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (before <= 0 && before > -.52) {
+            const u = -before / .52;
+            const radius = Math.min(w, h) * (.009 + .064 * (1 - (1 - u) ** 2));
+            ctx.strokeStyle = `rgba(255,216,161,${.36 * (1 - u) ** 2})`;
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.arc(x, y, radius, .3, 5.6);
+            ctx.stroke();
           }
         }
       }
 
-      // ── 3. Flat ivory rising into the letters, on a plain dark ground ──
+      // A trace of the café returns beneath the signature.
       if (pIvory > 0) {
         // close the soft edge of the cutout so nothing shows around the word
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -299,6 +300,14 @@ export default function InkReveal({
         ctx.fillStyle = '#040303';
         ctx.fillRect(0, 0, w, h);
         ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'destination-out';
+        const memory = ctx.createRadialGradient(w * .26, h * .24, 0, centerX, h * .45, Math.max(w,h) * .8);
+        memory.addColorStop(0, `rgba(0,0,0,${.23 * pGlow})`);
+        memory.addColorStop(.62, `rgba(0,0,0,${.095 * pGlow})`);
+        memory.addColorStop(1, 'transparent');
+        ctx.fillStyle = memory;
+        ctx.fillRect(0, 0, w, h);
+        ctx.globalCompositeOperation = 'source-over';
 
         letterCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
         letterCtx.globalCompositeOperation = 'source-over';
@@ -328,9 +337,8 @@ export default function InkReveal({
         letterCtx.fillStyle = IVORY;
         letterCtx.fill();
 
-        // ── 4. A slow grey slant sweeping across the filled word ──
         const since = elapsed - fillDone;
-        const phase = since < 0 ? 1 : (since % SHEEN_EVERY_MS) / SHEEN_MS;
+        const phase = since < 0 ? 1 : since / SHEEN_MS;
         if (phase < 1) {
           const band = Math.max(110, layout.totalWidth * 0.2); // half width
           const lean = 0.55; // how far the band slants
@@ -345,18 +353,22 @@ export default function InkReveal({
             sx + band * nx,
             midY + band * ny,
           );
-          sheen.addColorStop(0, 'rgba(112, 110, 108, 0)');
-          sheen.addColorStop(0.35, 'rgba(112, 110, 108, 0.75)');
-          sheen.addColorStop(0.5, 'rgba(96, 94, 92, 0.95)');
-          sheen.addColorStop(0.65, 'rgba(112, 110, 108, 0.75)');
-          sheen.addColorStop(1, 'rgba(112, 110, 108, 0)');
+          sheen.addColorStop(0, 'transparent');
+          sheen.addColorStop(0.35, 'rgba(244, 186, 117, .48)');
+          sheen.addColorStop(0.5, '#fffefa');
+          sheen.addColorStop(0.65, 'rgba(244, 186, 117, .48)');
+          sheen.addColorStop(1, 'transparent');
           letterCtx.globalCompositeOperation = 'source-atop';
           letterCtx.fillStyle = sheen;
           letterCtx.fillRect(0, 0, w, h);
         }
 
         ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.save();
+        ctx.shadowColor = `rgba(255,201,139,${.45 * pGlow})`;
+        ctx.shadowBlur = 10 * dpr;
         ctx.drawImage(letterCanvas, 0, 0);
+        ctx.restore();
       }
 
       // ── 5. Finishing light: ivory dust ──
@@ -385,13 +397,11 @@ export default function InkReveal({
     raf = requestAnimationFrame(tick);
     return () => {
       disposed = true;
-      sound.stop();
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
       window.visualViewport?.removeEventListener('resize', resize);
-      volumeCbRef.current?.(1);
     };
-  }, [active]);
+  }, [active, sound]);
 
   if (!active) return null;
 
