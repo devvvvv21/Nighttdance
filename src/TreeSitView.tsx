@@ -18,8 +18,9 @@ import { getStoryAtmosphereCurve, type StoryPhase } from './storyMoment';
 
 const SCENE_W = 940;
 const SCENE_H = 1672;
-const SUN_U = 0.775;
-const SUN_V = 0.376;
+// Painted disc just above the ridge in tree-pov-clear.webp.
+const SUN_U = 733 / 941;
+const SUN_V = 641 / 1672;
 const MOON_RADIUS_FRAC = 0.056; // fraction of scene width; sized to rise naturally through the treeline notch
 
 // Shoreline curve (water ends, grassy bank begins) in normalized image coordinates
@@ -77,7 +78,7 @@ function getCoverTransform(w: number, h: number) {
   const drawH = SCENE_H * scale;
   return {
     ox: (w - drawW) * 0.5,
-    oy: h - drawH, // matches CSS object-bottom
+    oy: Math.max(h - drawH, h * 0.3 - SUN_V * drawH), // keep the ridge in frame on wide screens
     drawW,
     drawH,
     scale,
@@ -427,6 +428,15 @@ export default function TreeSitView({
       dpr = Math.min(2, window.devicePixelRatio || 1);
       w = canvas.clientWidth || window.innerWidth;
       h = canvas.clientHeight || window.innerHeight;
+      const { ox, oy, drawW, drawH } = getCoverTransform(w, h);
+      sceneStackRef.current?.querySelectorAll('img').forEach((image) => {
+        image.style.objectPosition = oy > h - drawH ? `center ${oy}px` : 'center bottom';
+      });
+      if (bloomRef.current) {
+        const center = `${ox + SUN_U * drawW}px ${oy + SUN_V * drawH}px`;
+        bloomRef.current.style.background = `radial-gradient(circle ${drawW * 0.42}px at ${center},
+          rgba(255,246,195,0.96), rgba(255,202,130,0.55) 21%, rgba(255,163,119,0.18) 52%, transparent)`;
+      }
       for (const c of [canvas, moonLayer, pileCanvas]) {
         c.width = Math.max(1, Math.floor(w * dpr));
         c.height = Math.max(1, Math.floor(h * dpr));
@@ -514,7 +524,7 @@ export default function TreeSitView({
       smStars += (target.starsOpacity - smStars) * kSlow;
       smSunRays += (target.sunRays - smSunRays) * k;
       smMotes += (target.goldenMotes - smMotes) * k;
-      smBloom += (target.bloom - smBloom) * k;
+      smBloom += (target.bloom - smBloom) * (1 - Math.exp(-dt * 10));
 
       const { ox, oy, drawW, drawH } = getCoverTransform(w, h);
       // the climb is already smooth, so follow the song exactly (no extra lag)
@@ -537,9 +547,16 @@ export default function TreeSitView({
       }
       if (fogRef.current) {
         fogRef.current.style.opacity = smFog.toFixed(4);
-        const driftX = target.fogDrift * 2.2;
-        const driftY = target.fogDrift * -1.4;
-        fogRef.current.style.transform = `translate3d(${driftX.toFixed(2)}%, ${driftY.toFixed(2)}%, 0) scale(${target.fogScale.toFixed(4)})`;
+        // Only the veil moves: both paintings include the same blossoms and foreground.
+        const opening = Math.max(target.bloom, Math.min(1, target.fogDrift * 2));
+        if (opening > 0 && smFog > 0.001) {
+          const rx = drawW * (0.16 + target.fogDrift * 0.94);
+          const ry = drawH * (0.065 + target.fogDrift * 0.39);
+          fogRef.current.style.maskImage = `radial-gradient(ellipse ${rx}px ${ry}px at ${sunPxX}px ${sunPxY}px,
+            rgba(0,0,0,${1 - opening}) 12%, rgba(0,0,0,${1 - opening * 0.65}) 45%, black 100%)`;
+        } else {
+          fogRef.current.style.maskImage = 'none';
+        }
       }
       // Gentle airy twilight wash: deepens softly for dusk, then eases back slightly
       // as moonlight enters so shadows stay open and lush instead of crushed.
@@ -548,7 +565,7 @@ export default function TreeSitView({
         nightWashRef.current.style.opacity = washOp.toFixed(4);
       }
       if (bloomRef.current) {
-        bloomRef.current.style.opacity = (smBloom * 0.52).toFixed(4);
+        bloomRef.current.style.opacity = povRef.current ? (smBloom * 0.62).toFixed(4) : '0';
       }
       ctx.clearRect(0, 0, w, h);
 
@@ -667,66 +684,43 @@ export default function TreeSitView({
       }
 
       // 4. Heavenly "Aaj Din Chadheya" parting mist ribbons & volumetric sunbeams
-      if (smFog > 0.03 && smSunRays > 0.01) {
-        ctx.save();
-        ctx.globalCompositeOperation = 'screen';
-        for (let i = 0; i < mistRibbons.length; i++) {
-          const m = mistRibbons[i];
-          const my = m.y * h + Math.sin(t * 0.35 + m.phase) * 8;
-          const drift = m.dir * target.fogDrift * w * 0.18;
-          const op = m.alpha * smFog * (0.4 + smSunRays * 0.6);
-          const mg = ctx.createLinearGradient(0, my, 0, my + m.h * h);
-          mg.addColorStop(0, 'rgba(255, 226, 206, 0)');
-          mg.addColorStop(0.5, `rgba(255, 232, 218, ${op.toFixed(4)})`);
-          mg.addColorStop(1, 'rgba(255, 216, 212, 0)');
-          ctx.fillStyle = mg;
-          ctx.fillRect(drift - w * 0.1, my, w * 1.2, m.h * h);
+      if (povRef.current && smFog > 0.01 && smBloom > 0.001) {
+        for (const m of mistRibbons) {
+          const drift = m.dir * target.fogDrift * (0.32 + m.speed * 5);
+          const lift = target.fogDrift * 0.055 + Math.sin(t * 0.35 + m.phase) * 0.004;
+          ctx.save();
+          ctx.translate(sunPxX + drift * drawW, oy + (m.y + m.h * 0.4 - lift) * drawH);
+          ctx.scale(drawW * 0.65 * target.fogScale, drawH * m.h * 0.38);
+          ctx.globalAlpha = m.alpha * smFog * smBloom;
+          const mist = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+          mist.addColorStop(0, '#ffe8da');
+          mist.addColorStop(1, 'rgba(255, 216, 212, 0)');
+          ctx.fillStyle = mist;
+          ctx.fillRect(-1, -1, 2, 2);
+          ctx.restore();
         }
-        ctx.restore();
       }
 
-      if (smSunRays > 0.01) {
-        ctx.save();
-        ctx.globalCompositeOperation = 'screen';
-        const rayCount = 9;
-        const maxLen = Math.hypot(w, h) * 0.92;
-        for (let i = 0; i < rayCount; i++) {
-          const spreadAngle = -2.72 + (i / (rayCount - 1)) * 1.95;
-          const sway = Math.sin(t * 0.24 + i * 0.9) * 0.035;
-          const angle = spreadAngle + sway;
-          const width = 0.038 + (i % 3) * 0.024;
-          const pulse = 0.68 + 0.32 * Math.sin(t * 0.72 + i * 1.4);
-          const alpha = smSunRays * pulse * (0.08 + (i % 2) * 0.055);
-          const grad = ctx.createRadialGradient(
-            sunPxX,
-            sunPxY,
-            8,
-            sunPxX,
-            sunPxY,
-            maxLen * 0.78,
-          );
-          grad.addColorStop(0, `rgba(255, 240, 206, ${(alpha * 1.55).toFixed(4)})`);
-          grad.addColorStop(0.35, `rgba(255, 210, 178, ${(alpha * 0.92).toFixed(4)})`);
-          grad.addColorStop(1, 'rgba(255, 190, 168, 0)');
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.moveTo(sunPxX, sunPxY);
-          ctx.lineTo(
-            sunPxX + Math.cos(angle - width) * maxLen,
-            sunPxY + Math.sin(angle - width) * maxLen,
-          );
-          ctx.lineTo(
-            sunPxX + Math.cos(angle + width) * maxLen,
-            sunPxY + Math.sin(angle + width) * maxLen,
-          );
-          ctx.closePath();
-          ctx.fill();
+      if (povRef.current && smSunRays > 0.01) {
+        for (let i = 0; i < 7; i++) {
+          const sway = Math.sin(t * 0.24 + i * 0.9) * 0.025;
+          const length = drawW * (0.44 + (i % 3) * 0.12);
+          ctx.save();
+          ctx.translate(sunPxX, sunPxY);
+          ctx.rotate(-2.86 + i * 0.34 + sway);
+          ctx.scale(length, length * (0.05 + (i % 2) * 0.045));
+          ctx.globalAlpha = smSunRays * (0.13 + 0.035 * Math.sin(t * 0.72 + i * 1.4));
+          const beam = ctx.createRadialGradient(0.15, 0, 0, 0.15, 0, 0.85);
+          beam.addColorStop(0, '#fff0ce');
+          beam.addColorStop(1, 'rgba(255, 190, 168, 0)');
+          ctx.fillStyle = beam;
+          ctx.fillRect(0, -1, 1, 2);
+          ctx.restore();
         }
-        ctx.restore();
       }
 
       // 5. Shimmering golden dust motes & sunlit bokeh orbs during the reveal
-      if (smMotes > 0.01) {
+      if (povRef.current && smMotes > 0.01) {
         ctx.save();
         ctx.globalCompositeOperation = 'screen';
         for (let i = 0; i < motes.length; i++) {
@@ -917,7 +911,7 @@ export default function TreeSitView({
         <img
           src={treePovClear}
           data-shot
-          alt="Looking out at the sunset lake from beneath the sakura tree"
+          alt="Looking out across the lake from beneath the sakura tree"
           draggable={false}
           className="absolute inset-0 h-full w-full select-none object-cover object-bottom"
         />
@@ -948,7 +942,7 @@ export default function TreeSitView({
           alt=""
           aria-hidden="true"
           draggable={false}
-          className="absolute inset-0 h-full w-full select-none object-cover object-bottom will-change-[opacity,transform]"
+          className="absolute inset-0 h-full w-full select-none object-cover object-bottom will-change-[opacity]"
           style={{ opacity: fogCleared ? 0 : 1 }}
         />
       </div>
@@ -970,11 +964,7 @@ export default function TreeSitView({
         ref={bloomRef}
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 mix-blend-screen will-change-[opacity]"
-        style={{
-          opacity: 0,
-          background:
-            'radial-gradient(circle at 76% 38%, rgba(255, 232, 186, 0.96) 0%, rgba(255, 192, 160, 0.52) 34%, rgba(255, 180, 162, 0) 72%)',
-        }}
+        style={{ opacity: 0 }}
       />
 
       {/* Twinkling stars, forest-occluded moonrise, rippling moonlight reflection,

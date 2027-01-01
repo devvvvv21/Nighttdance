@@ -72,3 +72,18 @@ Confirmed by measuring frames during a joystick drag (desktop Chrome, software d
   forced a mask pass on every step. 9ce2a63 stopped it running under POV, but Behind itself was still slow.
 - The rounding now sits on the two sheets inside that box (`data-table-screen` and the glare). `mirrorScreen.ts` was
   not the cause: its rewrites change nothing during a drag.
+
+## Story mode: song 5 sunrise reveal (to improve)
+
+Goal: make the "Aaj Din Chadheya" moment look better: at 27.4 s the fog lifts and the sun and glow appear.
+Open only the files below. Do not scan the repo; cafe, bench and lookout code are not used here.
+
+Read and change
+- `src/storyMoment.ts`: `AAJ_DIN_CHADHEYA_VOCAL_AT`, `TRANSITION_*`, `getStoryAtmosphereCurve` (phase 1, after `// Phase 1`)
+- `src/TreeSitView.tsx`: `SUN_U/V` (21), golden motes and mist (273-292), render loop (440-883), layers and canvas (900-990)
+- Images in `src/` (about 940x1672, replace if needed, keep the same alignment): `tree-pov-fog.webp`, `tree-pov-clear.webp`
+
+Read for context only
+- `src/App.tsx` 108-135: story handlers, `fogCleared`, `storyTimeRef`
+- `src/MusicPlayer.tsx` 375-420: sends song time to the story
+- `src/preloadRegistry.ts`: only if adding or renaming an image
