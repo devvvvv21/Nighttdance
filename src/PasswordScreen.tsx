@@ -9,7 +9,7 @@ export default function PasswordScreen({ onPass }: { onPass: () => void }) {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (busy || !value) return;
+    if (busy || value.length !== 6) return;
     setBusy(true);
     setNote('');
     const answer = await checkFirst(value);
@@ -30,14 +30,14 @@ export default function PasswordScreen({ onPass }: { onPass: () => void }) {
           type="password"
           inputMode="numeric"
           autoComplete="off"
-          maxLength={32}
+          maxLength={6}
           value={value}
           onChange={(e) => setValue(e.target.value.replace(/\D/g, ''))}
           className="w-full rounded-full border border-[#f8d4e0]/45 bg-white/10 px-5 py-3 text-center text-xl tracking-[0.3em] outline-none focus:border-[#ffe1c8]"
         />
         <button
           type="submit"
-          disabled={busy || !value}
+          disabled={busy || value.length !== 6}
           className="rounded-full border border-[#f8d4e0]/45 px-7 py-2.5 font-serif text-lg disabled:opacity-40"
         >
           {busy ? 'Checking…' : 'Open'}

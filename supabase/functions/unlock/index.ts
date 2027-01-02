@@ -28,7 +28,7 @@ Deno.serve(async (request) => {
   const secret = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
   const body = await request.json().catch(() => null);
   const { step, password, ticket } = body ?? {};
-  if ((step !== 1 && step !== 2) || typeof password !== 'string' || !/^[0-9]{6,32}$/.test(password)) {
+  if ((step !== 1 && step !== 2) || typeof password !== 'string' || !(step === 1 ? /^[0-9]{6}$/ : /^[0-9]{4}$/).test(password)) {
     return reply({ status: 'wrong' });
   }
 

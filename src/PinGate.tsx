@@ -23,10 +23,10 @@ const HOLD = 1200; // ms you must stay on a zoom step before the next one
 const PIN_DELAY = 2000; // ms of quiet under the tree before the PIN appears
 const TREE_SIT_DELAY = 4500; // ms after the PIN fades before "Sit under the tree" appears
 
-// With the server lock on, the PIN is checked in Supabase and has 6 digits.
+// With the server lock on, the 4-digit PIN is checked in Supabase.
 // This one is only used while the lock is not set up.
 const PIN = '1234';
-const PIN_LENGTH = serverLock ? 6 : PIN.length;
+const PIN_LENGTH = 4;
 
 // Places on the painting where petals let go of the tree, as fractions of the
 // image's width and height. Change these if you change the picture.

@@ -19,8 +19,8 @@ create or replace function public.set_pair(
   pair text, first_pass text, second_pass text, letter_on boolean, letter_text text
 ) returns void language plpgsql set search_path = public, extensions as $f$
 begin
-  if first_pass !~ '^[0-9]{6,}$' or second_pass !~ '^[0-9]{6}$' then
-    raise exception 'Pair %: first password 6 or more digits, under-tree password exactly 6 digits', pair;
+  if first_pass !~ '^[0-9]{6}$' or second_pass !~ '^[0-9]{4}$' then
+    raise exception 'Pair %: first password must be 6 digits, under-tree password 4 digits', pair;
   end if;
   if exists (select 1 from letter_pairs p
              where p.id <> pair and p.first_password = crypt(first_pass, p.first_password)) then

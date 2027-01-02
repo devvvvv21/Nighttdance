@@ -157,7 +157,7 @@ If you think any other file is needed, STOP, name it, say why, and wait for the 
 ## Passwords and private letters (built; on only when `VITE_UNLOCK_URL` is set in Vercel)
 
 This repo is public: never write a real password or letter into code, notes or commits.
-- `src/PasswordScreen.tsx`: password 1, before the curtain. `src/PinGate.tsx`: password 2 (6 digits).
+- `src/PasswordScreen.tsx`: password 1, before the curtain. `src/PinGate.tsx`: password 2 (4 digits; password 1 has 6).
 - `src/unlock.ts`: talks to the server and holds the letter. `null` letter = no envelope.
 - `supabase/functions/unlock/index.ts`: the server check (Verify JWT off).
 - `supabase/letters_setup.sql`: the four pairs (`a`-`d`), edited only inside Supabase.
