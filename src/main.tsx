@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+import { serverLock } from './unlock';
 import './phoneScreen.css';
 // keeps the unlocking touch away from the app underneath
 import './lockShield';
@@ -11,7 +12,8 @@ import './leaveGuard';
 import './earlyImages';
 
 // loads the testing skip buttons only if DevSkip.tsx exists
-import.meta.glob('./DevSkip.tsx', { eager: true });
+// never with the server lock on: they must not be reachable by visitors
+if (!serverLock) Object.values(import.meta.glob('./DevSkip.tsx')).forEach((load) => load());
 
 // Prevent copying, dragging, selecting text, or saving images via context menu
 const prevent = (e: Event) => e.preventDefault();

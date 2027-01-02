@@ -3,6 +3,8 @@ import PinGate from '@/PinGate';
 import Phone from '@/Phone';
 import Notices from '@/Notices';
 import LoadingCurtain from '@/LoadingCurtain';
+import PasswordScreen from '@/PasswordScreen';
+import { serverLock, useLetter } from '@/unlock';
 import LetterOverlay from '@/LetterOverlay';
 import CafeView, { type CafeTrackState } from '@/CafeView';
 import InkReveal from '@/InkReveal';
@@ -27,9 +29,10 @@ import {
   type StoryPhase,
 } from '@/storyMoment';
 
-const CAFE_LETTER_ID: import('./envelopeContent').LetterId | null = 'a';
 
 export default function App() {
+  const [passed, setPassed] = useState(!serverLock); // first password
+  const letter = useLetter();
   const [entered, setEntered] = useState(false); // user lifted the black curtain
   const [gateAudioReady, setGateAudioReady] = useState<Promise<void> | null>(null);
   const [powered, setPowered] = useState(false);
@@ -313,7 +316,11 @@ export default function App() {
   return (
     <>
       <Notices />
-      <LoadingCurtain gateAudioReady={gateAudioReady} onEnter={handleEnter} />
+      {passed ? (
+        <LoadingCurtain gateAudioReady={gateAudioReady} onEnter={handleEnter} />
+      ) : (
+        <PasswordScreen onPass={() => setPassed(true)} />
+      )}
       <div className="fixed inset-0 z-50">
       <PinGate
         entered={entered}
@@ -340,7 +347,7 @@ export default function App() {
       {/* the cafe is built and drawn-ready from the start, only hidden, so entering it is instant */}
       <div data-in-cafe={inCafe} className={inCafe ? undefined : 'invisible'}>
         <CafeView
-          letterId={CAFE_LETTER_ID}
+          letter={letter}
           open
           phoneOnTable={phoneOnTable}
           phoneOpen={phoneOpen}
