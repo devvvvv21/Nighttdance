@@ -574,9 +574,10 @@ export default function TreeSitView({
           // Follow seeks immediately but spread small corrections between 100 ms audio ticks.
           const projected = smoothSongTime + clockDelta;
           const error = estimate - projected;
-          const seek = rawTime < lastReportedTime || Math.abs(error) > 0.2;
-          smoothSongTime = seek ? estimate : Math.min(rawTime + 0.25,
-            projected + error * (1 - Math.exp(-clockDelta * 5)));
+          // After buffering this clock is up to 0.25 s ahead: wait for the song, never step back.
+          const seek = rawTime < lastReportedTime || Math.abs(error) > 0.4;
+          smoothSongTime = seek ? estimate : Math.max(smoothSongTime, Math.min(rawTime + 0.25,
+            projected + error * (1 - Math.exp(-clockDelta * 5))));
         } else {
           smoothSongTime = updated || !rawTime ? rawTime : Math.max(smoothSongTime, estimate);
         }
@@ -652,6 +653,7 @@ export default function TreeSitView({
       // forest silhouette (+ foreground pink petal) is cut out of it, so neither the
       // moon nor its soft atmospheric scatter ever bleeds across the trees.
       const glowVisible = target.moonAura > 0;
+      const glowAlpha = target.moonAura + (1 - target.moonAura) * 0.6 * target.moonSwell;
       if (povRef.current && canopyLight && (smStars > 0.01 || glowVisible)) {
         moonCtx.clearRect(0, 0, w, h);
         for (let i = 0; i < stars.length; i++) {
@@ -676,8 +678,8 @@ export default function TreeSitView({
         }
         moonCtx.globalAlpha = 1;
         if (glowVisible) {
-          moonCtx.globalAlpha = target.moonAura;
-          const reach = moonR * 8;
+          moonCtx.globalAlpha = glowAlpha;
+          const reach = moonR * 8 * (1 + 0.22 * target.moonSwell);
           moonCtx.drawImage(moonGlow, moonPxX - reach, moonPxY - reach, reach * 2, reach * 2);
           moonCtx.globalAlpha = 1;
           if (moonSprite.complete && moonSprite.naturalWidth) {
@@ -693,7 +695,7 @@ export default function TreeSitView({
         ctx.drawImage(moonLayer, 0, 0, w, h);
 
         if (glowVisible) {
-          ctx.globalAlpha = target.moonAura;
+          ctx.globalAlpha = glowAlpha;
           ctx.drawImage(canopyLight, ox, oy, drawW, drawH * MASK_HEIGHT);
           ctx.globalAlpha = 1;
           // The strip of water directly below the notch ends at the near bank, not the rocks.

@@ -33,6 +33,7 @@ export const DUSK_FADE_END_SEC = 136;
 
 // song6.mp3: "hum" starts at 2:24.1, "tum" ends near 2:25.0, "kitne" starts at 2:25.47.
 const HUM_SEC = 144.1;
+const KITNE_SEC = 145.47;
 export const MOON_RISE_START_SEC = HUM_SEC - 0.6;
 export const MOON_PRE_GLOW_SEC = MOON_RISE_START_SEC - 1.5;
 export const MOON_SETTLE_SEC = 211.55;
@@ -68,9 +69,9 @@ const MOON_START_V = 2 * (540 / 1672) - MOON_END_V;
 // half the disc is out as "tum" ends, then it drifts ever more slowly to rest.
 const MOON_KEYS: Array<[number, number]> = [
   [MOON_RISE_START_SEC, 0],
-  [HUM_SEC, 0.08],
+  [HUM_SEC, 0.1],
   [145.0, 0.5],
-  [145.47, 0.63],
+  [KITNE_SEC, 0.63],
   [146.8, 0.79],
   [150, 0.88],
   [170, 0.95],
@@ -117,6 +118,7 @@ export interface VocalCurve {
   duskOpacity: number;   // 0 = rose afterglow, 1 = deep velvety twilight
   moonExposure: number;  // 0..1 how much of the moon's face has emerged past the trees
   moonAura: number;      // 0..1 atmospheric moonlight glow (begins softly before the disc peeks)
+  moonSwell: number;     // 0..1 soft widening of the glow on "kitne", back to 0 afterwards
   moonU: number;         // normalized X position on the 940x1672 scene
   moonV: number;         // normalized Y position on the 940x1672 scene
   starsOpacity: number;  // 0..1 delicate twinkling stars overhead
@@ -149,6 +151,7 @@ export function getStoryAtmosphereCurve(
       duskOpacity: 1,
       moonExposure: 1,
       moonAura: 1,
+      moonSwell: 0,
       moonU: MOON_END_U,
       moonV: MOON_END_V,
       starsOpacity: 0.92,
@@ -175,8 +178,11 @@ export function getStoryAtmosphereCurve(
     const moonU = MOON_START_U + (MOON_END_U - MOON_START_U) * climb;
     const moonV = MOON_START_V + (MOON_END_V - MOON_START_V) * climb;
     const moonExposure = climb * climb * (3 - 2 * climb);
-    const preGlow = smootherstep((songTime - MOON_PRE_GLOW_SEC) / 5);
-    const moonAura = 0.16 * preGlow + 0.84 * moonExposure;
+    const preGlow = smootherstep((songTime - MOON_PRE_GLOW_SEC) / (HUM_SEC - MOON_PRE_GLOW_SEC));
+    const moonAura = 0.36 * preGlow + 0.64 * moonExposure;
+    const moonSwell =
+      smootherstep((songTime - KITNE_SEC) / 1.2) *
+      (1 - smootherstep((songTime - KITNE_SEC - 1.2) / 8));
 
     const starsOpacity = clamp01(duskProgress * 0.48 + moonExposure * 0.42);
     const nightMix = clamp01(0.28 + duskProgress * 0.38 + moonExposure * 0.34);
@@ -201,6 +207,7 @@ export function getStoryAtmosphereCurve(
       duskOpacity: duskProgress,
       moonExposure,
       moonAura,
+      moonSwell,
       moonU,
       moonV,
       starsOpacity,
@@ -227,6 +234,7 @@ export function getStoryAtmosphereCurve(
       duskOpacity: 0,
       moonExposure: 0,
       moonAura: 0,
+      moonSwell: 0,
       moonU: MOON_START_U,
       moonV: MOON_START_V,
       starsOpacity: 0,
@@ -260,6 +268,7 @@ export function getStoryAtmosphereCurve(
       duskOpacity: 0,
       moonExposure: 0,
       moonAura: 0,
+      moonSwell: 0,
       moonU: MOON_START_U,
       moonV: MOON_START_V,
       starsOpacity: 0,
@@ -325,6 +334,7 @@ export function getStoryAtmosphereCurve(
     duskOpacity: 0,
     moonExposure: 0,
     moonAura: 0,
+    moonSwell: 0,
     moonU: MOON_START_U,
     moonV: MOON_START_V,
     starsOpacity: 0,

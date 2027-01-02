@@ -109,7 +109,7 @@ Cue sheet (song seconds; "visible" = share of the moon's face clear of the trees
 - 144.1 "hum": first edge appears
 - 144.5 "tum": rising clearly
 - 145.0: about 50% visible
-- 145.47 "kitne": about 68% visible, glow swells softly (not built yet)
+- 145.47 "kitne": about 68% visible, glow swells softly
 - 146.8: about 90% visible, already slowing
 - 146.8-211.55: very slow drift to rest
 
