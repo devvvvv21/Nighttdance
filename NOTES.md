@@ -175,14 +175,18 @@ Check and fix
 - Soft, tight contact shadow in the same direction as other objects on the table.
 - Brightness, warmth and sharpness match the photo, so it does not look pasted on.
 
-Files to change
-- `src/CafeView.tsx`: `VIEWS.pov.envelope` (line 72), `VIEWS.back.envelope` (line 97), envelope matrices (297-299), table layer (470-477), tap button (530-536)
-- `src/index.css`: `.cafe-envelope` rules (117-200), only the resting look
+Read only these line ranges (do not open whole large files)
+| File | Lines | What is there | Use |
+|---|---|---|---|
+| `src/CafeView.tsx` | 54-110 | `VIEWS`: envelope corners (POV 72, Back 97), photo size, other objects' corners | change |
+| `src/CafeView.tsx` | 263-302 | how corners are placed on screen | read |
+| `src/CafeView.tsx` | 468-478 | envelope layer on the table (add shadow here) | change |
+| `src/CafeView.tsx` | 529-538 | tap area (keep on the envelope) | change if needed |
+| `src/index.css` | 117-199 | envelope resting look, filter, parts | change |
+| `src/Envelope.tsx` | 1-25 | size 320x200 and parts | read |
 
-Read for context only
-- `src/Envelope.tsx` lines 1-25: envelope size and parts
-- `src/cafe-pov-phone.webp`, `src/cafe-back-phone.webp`: the table photos
-- `src/cafe-pov.webp`, `src/cafe-back.webp`: the same table with the phone picked up
+Pictures to view: `src/cafe-pov-phone.webp` (1080x1920) and `src/cafe-back-phone.webp` (1080x1918). Corners are in
+these pixels, order: top-left, top-right, bottom-right, bottom-left. Open `cafe-pov.webp` / `cafe-back.webp` only for the final check.
 
 Do not change the opening animation, the letter, the passwords or any other scene.
 Show before and after screenshots of both views, phone on the table and picked up.
