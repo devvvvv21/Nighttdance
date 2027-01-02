@@ -118,3 +118,38 @@ Rules
 - Must stay right after buffering or seeking. No jumps, stops or speed snaps.
 - Moon size fixed, trees keep hiding it, glow grows with the visible moon without a flash.
 - Verify by listening, then show frames at 144.1, 145.0, 145.47 and 146.8.
+
+## Cafe table: envelope and letter (to build)
+
+**File rule (strict):** read only this section and open only the files listed below. Do not search or scan the repo.
+If you think any other file is needed, STOP, name it, say why, and wait for the owner's yes before opening it. No PR.
+
+### What to build
+1. A sealed envelope lies on the cafe table in both views (POV and Back view). It must look real: same light, angle and soft shadow as the table.
+   It must not cover the phone, the note pad, the joystick or the buttons. It stays fixed to the table when the camera moves.
+2. Tap it: the flap opens first, then the letter slides out of the envelope and comes forward to the centre of the screen.
+3. The letter: real paper look, long text scrolls inside it, clear close button. On close it goes back into the envelope.
+4. Text in a handwritten font, comfortable size on a phone (about 20-24 px, easy line spacing). `Oooh Baby` is already installed.
+5. The owner writes the text. Put all letters in a new file `src/envelopeContent.ts`, keyed by a letter id (`a`, `b`, `c`), with placeholder text.
+6. `CafeView` gets one value, `letterId`: an id shows the envelope with that letter, `null` shows no envelope at all.
+   Set it from a single constant in `src/App.tsx` for now.
+
+**Out of scope:** how a letter id gets chosen for a visitor. The owner will handle that later. Do not open or change `src/PinGate.tsx`.
+
+### Files to read and change
+- `src/CafeView.tsx`: `VIEWS` (table corner positions), the perspective `build` helper, the note card layers, the table tap buttons
+- `src/App.tsx`: only the `<CafeView>` and `<LetterOverlay>` area, to pass `letterId`
+- `src/preloadRegistry.ts`: only to preload a new envelope image
+- `src/index.css`: `.letter-scroll` and the `[data-table-screen]` rules
+- New: `src/envelopeContent.ts`, `src/Envelope.tsx`, and an envelope image if drawing it in code does not look real
+
+### Read for context only
+- `src/LetterOverlay.tsx`: existing paper style and scrolling (this is the ending letter; do not change it)
+- `src/cafeStyles.ts`: button styles
+- `src/InkReveal.tsx` line 13: how `Oooh Baby` is imported
+- `src/cafe-pov-phone.webp`, `src/cafe-back-phone.webp`: where the envelope can sit
+
+### Check before finishing
+- Both views, phone on the table and picked up, on a phone-sized screen.
+- Joystick, note flip and window fog still work; tapping the letter does not draw on the fog.
+- Show screenshots: closed envelope, opening, open letter.
