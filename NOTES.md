@@ -163,3 +163,26 @@ This repo is public: never write a real password or letter into code, notes or c
 - `supabase/letters_setup.sql`: the four pairs (`a`-`d`), edited only inside Supabase.
 - `supabase/unlock_setup.sql`: checking and wrong-try limits, run once.
 - Without `VITE_UNLOCK_URL`: old PIN, sample letter, testing skip buttons.
+
+## Cafe table: make the envelope look like it really lies there (to do)
+
+Problem: the envelope on the table looks unreal. Fix ONLY its placement and how it sits, in both POV and Back view.
+**File rule (strict):** open only the files listed below. Ask the owner before opening any other. No PR.
+
+Check and fix
+- Corners follow the table's perspective and wood grain; size is natural next to the cup, phone and note pad.
+- It does not float, hang over an edge or overlap the phone, note pad, joystick or buttons.
+- Soft, tight contact shadow in the same direction as other objects on the table.
+- Brightness, warmth and sharpness match the photo, so it does not look pasted on.
+
+Files to change
+- `src/CafeView.tsx`: `VIEWS.pov.envelope` (line 72), `VIEWS.back.envelope` (line 97), envelope matrices (297-299), table layer (470-477), tap button (530-536)
+- `src/index.css`: `.cafe-envelope` rules (117-200), only the resting look
+
+Read for context only
+- `src/Envelope.tsx` lines 1-25: envelope size and parts
+- `src/cafe-pov-phone.webp`, `src/cafe-back-phone.webp`: the table photos
+- `src/cafe-pov.webp`, `src/cafe-back.webp`: the same table with the phone picked up
+
+Do not change the opening animation, the letter, the passwords or any other scene.
+Show before and after screenshots of both views, phone on the table and picked up.
