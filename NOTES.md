@@ -164,6 +164,8 @@ This repo is public: never write a real password or letter into code, notes or c
 2. Under the tree: the visitor enters password 2.
 3. The two must be the matching pair. Pairs: letter `a`, letter `b`, letter `c`, and one with no letter (`null`).
 4. Wrong password 1: no entry. Wrong password 2, or one from another pair: no entry under the tree.
+   Example: pairs are (X1, X2) and (Y1, Y2). After X1, only X2 works under the tree. Y2 must be refused,
+   even though it is a real second password. After Y1, only Y2 works.
 5. Correct pair: show that pair's letter. If no letter is written for it, it is `null` (no envelope).
 
 ### Security rules
