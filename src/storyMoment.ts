@@ -31,9 +31,9 @@ export const SUNSET_FADE_END_SEC = 310;
 export const DUSK_FADE_START_SEC = 0;
 export const DUSK_FADE_END_SEC = 136;
 
-// song6.mp3: first /k/ at 2:25.47, voiced /i/ at 2:25.52. The 2:26.82 swell is “paas”.
-const KITNE_SEC = 145.47;
-export const MOON_RISE_START_SEC = KITNE_SEC - 7.5;
+// song6.mp3: "hum" starts at 2:24.1, "tum" ends near 2:25.0, "kitne" starts at 2:25.47.
+const HUM_SEC = 144.1;
+export const MOON_RISE_START_SEC = HUM_SEC - 0.6;
 export const MOON_PRE_GLOW_SEC = MOON_RISE_START_SEC - 1.5;
 export const MOON_SETTLE_SEC = 211.55;
 
@@ -64,11 +64,41 @@ const MOON_END_V = 0.282;
 // At x=245 the mask covers half the disc when its center reaches y=540.
 const MOON_START_V = 2 * (540 / 1672) - MOON_END_V;
 
+// [song second, share of the path climbed]. The first edge clears the trees on "hum",
+// half the disc is out as "tum" ends, then it drifts ever more slowly to rest.
+const MOON_KEYS: Array<[number, number]> = [
+  [MOON_RISE_START_SEC, 0],
+  [HUM_SEC, 0.08],
+  [145.0, 0.5],
+  [145.47, 0.63],
+  [146.8, 0.79],
+  [150, 0.88],
+  [170, 0.95],
+  [MOON_SETTLE_SEC, 1],
+];
+
+// Slopes chosen so the curve through the keys never jumps, overshoots or runs backwards.
+const MOON_SLOPES = MOON_KEYS.map(([time, value], i) => {
+  if (i === 0 || i === MOON_KEYS.length - 1) return 0;
+  const before = (value - MOON_KEYS[i - 1][1]) / (time - MOON_KEYS[i - 1][0]);
+  const after = (MOON_KEYS[i + 1][1] - value) / (MOON_KEYS[i + 1][0] - time);
+  return (2 * before * after) / (before + after);
+});
+
 function getMoonClimb(songTime: number): number {
-  // Map the lyric to the exact midpoint of one continuous ease, retaining the long drift.
-  const elapsed = Math.max(0, songTime - MOON_RISE_START_SEC) / (KITNE_SEC - MOON_RISE_START_SEC);
-  const remaining = Math.max(0, MOON_SETTLE_SEC - songTime) / (MOON_SETTLE_SEC - KITNE_SEC);
-  return smootherstep(elapsed / (elapsed + remaining));
+  if (songTime <= MOON_RISE_START_SEC) return 0;
+  const next = MOON_KEYS.findIndex(([time]) => time > songTime);
+  if (next < 0) return 1;
+  const [t0, v0] = MOON_KEYS[next - 1];
+  const [t1, v1] = MOON_KEYS[next];
+  const span = t1 - t0;
+  const u = (songTime - t0) / span;
+  return (
+    (2 * u ** 3 - 3 * u ** 2 + 1) * v0 +
+    (u ** 3 - 2 * u ** 2 + u) * span * MOON_SLOPES[next - 1] +
+    (3 * u ** 2 - 2 * u ** 3) * v1 +
+    (u ** 3 - u ** 2) * span * MOON_SLOPES[next]
+  );
 }
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));

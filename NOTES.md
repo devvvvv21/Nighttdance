@@ -103,3 +103,6 @@ Read for context only
 - `src/tree-pov-dusk.webp`: the sky and trees the moon rises in
 - `src/DevSkip.tsx` 145: jumps to 15 s before the moonrise for testing
 - `src/MusicPlayer.tsx` 375-420: sends song time to the story
+
+Timing (done): the moon's first edge shows on "hum" (2:24.1), half the disc by the end of "tum" (2:25.0).
+Adjust only `HUM_SEC` and `MOON_KEYS` in `src/storyMoment.ts`.
