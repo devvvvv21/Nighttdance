@@ -97,6 +97,183 @@ a {
   display: none;
 }
 
+.envelope-reader {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  overflow: hidden;
+  background: transparent;
+  overscroll-behavior: none;
+}
+
+.envelope-reader::backdrop { background: transparent; }
+
+.cafe-envelope {
+  position: relative;
+  transform-origin: 0 0;
+  isolation: isolate;
+  color: #402416;
+}
+
+[aria-label='Cafe scene'] .cafe-envelope {
+  filter: brightness(.87) saturate(.94) blur(.9px);
+}
+
+.envelope-liner, .envelope-pocket, .envelope-flap, .flap-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+.envelope-liner {
+  background: linear-gradient(153deg, #8e4f2d, #eab67e 48%, #ac643b);
+  box-shadow: 1px 3px 1px #5e321f, 3px 5px 5px #230c05aa, 11px 13px 18px #230c0585;
+}
+
+.envelope-pocket {
+  z-index: 2;
+  background: linear-gradient(115deg, #ffdb9f, #d99a64 65%, #b97148);
+  clip-path: polygon(0 0, 41% 44%, 59% 44%, 100% 0, 100% 100%, 0 100%);
+  box-shadow: inset 0 0 3px #713419;
+}
+
+.envelope-pocket::after, .envelope-pocket::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(158deg, #ffdcad 10%, #efba83 55%, #d58a55);
+  clip-path: polygon(0 100%, 41% 44%, 59% 44%, 100% 100%);
+}
+
+.envelope-pocket::before {
+  background: #6a321ba3;
+  transform: translateY(-3px);
+}
+
+.envelope-flap {
+  z-index: 3;
+  transform-origin: top;
+  filter: drop-shadow(1px 4px 3px #53230e91);
+  transform-style: preserve-3d;
+}
+
+.flap-face {
+  clip-path: polygon(0 0, 100% 0, 53% 61%, 50% 62%, 47% 61%);
+  background: linear-gradient(135deg, #ffe3b6, #f8c792 42%, #de925f);
+  box-shadow: inset 0 2px 3px #fff0ce;
+}
+
+.wax-seal {
+  position: absolute;
+  left: 50%;
+  top: 55%;
+  transform: translate(-50%, -50%) rotate(-9deg);
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 61px;
+  border-radius: 48% 51% 44% 57% / 54% 46% 55% 46%;
+  color: #8d2118;
+  background: linear-gradient(140deg, #ffaa72 2%, #ba3724 32%, #81180e 63%, #cb4526 95%);
+  box-shadow: inset 2px 3px 3px #ffc28caa, inset -2px -3px 2px #602112, 1px 3px 3px #521f11;
+  backface-visibility: hidden;
+}
+
+.wax-seal::before {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  border-radius: 50%;
+  background: linear-gradient(140deg, #9b2915, #de5432);
+  box-shadow: inset 2px 3px 3px #68180f, 1px 2px 2px #ffa564;
+}
+
+.wax-seal svg { filter: drop-shadow(1px 2px 1px #ff9764); }
+
+.envelope-paper {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  z-index: 1;
+  width: min(90vw, 27rem);
+  height: min(82dvh, 39rem);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: min(3.9rem, 16dvh) 6% min(2rem, 8dvh) 9%;
+  color: #402416;
+  border-radius: 3px 6px 3px 4px;
+  background:
+    linear-gradient(179.6deg, transparent 47%, #7b461313 49.9%, #fff6db96 50.1%, transparent 52%),
+    linear-gradient(122deg, #fff4d9, #f7e4c4 65%, #efd2a9);
+  box-shadow: inset 0 0 26px #a45d223d, inset 0 1px 1px #fff5d9, 0 13px 32px #240e075e;
+}
+
+.envelope-paper::after {
+  content: '';
+  position: absolute;
+  inset: 10px;
+  border: 1px solid #99532d42;
+  outline: 1px solid #99532d24;
+  outline-offset: 3px;
+  pointer-events: none;
+}
+
+.envelope-paper button {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  color: inherit;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.envelope-paper button:hover { background: #99532d14; }
+
+.paper-ornament {
+  position: absolute;
+  top: min(1.7rem, 7dvh);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #a53924;
+}
+
+.paper-ornament::before, .paper-ornament::after {
+  content: '';
+  width: 42px;
+  height: 1px;
+  background: currentColor;
+  opacity: .43;
+}
+
+.envelope-paper .letter-scroll {
+  position: relative;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 0 10px 4px 2px;
+  font: 400 clamp(21px, 6vw, 24px)/1.48 'Oooh Baby', cursive;
+  -webkit-text-stroke: .25px;
+}
+
 .letter-scroll {
   scrollbar-width: thin;
   scrollbar-color: rgba(133, 94, 62, 0.34) transparent;

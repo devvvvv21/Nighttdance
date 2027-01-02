@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DoorOpen, Eye, User } from 'lucide-react';
 import cafePovPhone from './cafe-pov-phone.webp';
@@ -27,6 +27,8 @@ import WindowFog, { FogGlass, type FogCanvases, type FogPane } from './WindowFog
 import { FOG_H, FOG_W } from './fogSurface';
 import { useSceneCamera, type Rect, type Stick } from './useSceneCamera';
 import Joystick from './Joystick';
+import { Envelope, EnvelopeReader, ENVELOPE_W, ENVELOPE_H } from './Envelope';
+import type { LetterId } from './envelopeContent';
 
 // Logical dimensions of the warped phone display (matches song*.webp 796x1536 ratio)
 const SCREEN_W = 210;
@@ -53,6 +55,7 @@ type View = {
   h: number;
   focusX: number;
   corners: Array<[number, number]>;
+  envelope: Array<[number, number]>;
   card: { corners: Array<[number, number]>; blank: string; front: string; back: string };
   window: {
     corners: Array<[number, number]>;
@@ -67,6 +70,7 @@ const VIEWS: Record<ViewName, View> = {
     w: 1080,
     h: 1920,
     focusX: 0.62,
+    envelope: [[571, 829], [827, 801], [838, 916], [567, 952]],
     corners: [
       [815.3, 984.2],
       [967.6, 999.6],
@@ -91,6 +95,7 @@ const VIEWS: Record<ViewName, View> = {
     w: 1080,
     h: 1918,
     focusX: 0.58,
+    envelope: [[759, 796], [922, 778], [920, 861], [756, 883]],
     corners: [
       [884.7, 903.2],
       [992.6, 918.3],
@@ -174,6 +179,7 @@ function solveHomographyMatrix3d(
 }
 
 export default function CafeView({
+  letterId,
   open,
   phoneOnTable,
   phoneOpen,
@@ -186,6 +192,7 @@ export default function CafeView({
   onKeepGoing,
   onConfirmFinish,
 }: {
+  letterId: LetterId | null;
   open: boolean;
   phoneOnTable: boolean;
   phoneOpen: boolean;
@@ -203,6 +210,12 @@ export default function CafeView({
   const ending = windowFinale || inkActive;
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [viewName, setViewName] = useState<ViewName>('pov');
+  const [reading, setReading] = useState(false);
+  const closeLetter = useCallback(() => setReading(false), []);
+  const canRead = !!letterId && inCafe && !phoneOpen && !ending && !confirmOpen;
+  useEffect(() => {
+    if (!canRead) setReading(false);
+  }, [canRead]);
 
   // the phone is in the picture only while it really lies on the table
   const phoneResting = phoneOnTable && !phoneOpen;
@@ -248,11 +261,12 @@ export default function CafeView({
     };
   }, [open]);
 
-  const { matrices, cardMatrices, pictures, fogPanes, ready } = useMemo(() => {
+  const { matrices, cardMatrices, envelopeMatrices, pictures, fogPanes, ready } = useMemo(() => {
     if (!size.w || !size.h) {
       return {
         matrices: { pov: 'none', back: 'none' } as Record<ViewName, string>,
         cardMatrices: { pov: 'none', back: 'none' } as Record<ViewName, string>,
+        envelopeMatrices: { pov: 'none', back: 'none' },
         pictures: null,
         fogPanes: [] as FogPane[],
         ready: false,
@@ -280,6 +294,10 @@ export default function CafeView({
       cardMatrices: {
         pov: build(VIEWS.pov, VIEWS.pov.card.corners, CARD_W, CARD_H),
         back: build(VIEWS.back, VIEWS.back.card.corners, CARD_W, CARD_H),
+      },
+      envelopeMatrices: {
+        pov: build(VIEWS.pov, VIEWS.pov.envelope, ENVELOPE_W, ENVELOPE_H),
+        back: build(VIEWS.back, VIEWS.back.envelope, ENVELOPE_W, ENVELOPE_H),
       },
       pictures: { pov: place(VIEWS.pov), back: place(VIEWS.back) },
       fogPanes: (Object.entries(VIEWS) as Array<[ViewName, View]>).map(
@@ -449,6 +467,16 @@ export default function CafeView({
                 </div>
               )}
 
+              {ready && letterId && !reading && (
+                <div
+                  aria-hidden="true"
+                  className="absolute left-0 top-0 origin-top-left"
+                  style={{ transform: envelopeMatrices[name] }}
+                >
+                  <Envelope />
+                </div>
+              )}
+
               {ready && withPhone && (
                 <div
                   aria-hidden="true"
@@ -492,10 +520,30 @@ export default function CafeView({
           previousLayer={layerState.prev}
           canvasesRef={fogCanvases}
           inCafe={inCafe}
-          writable={!phoneOpen && !ending}
+          writable={!phoneOpen && !ending && !reading}
           finale={windowFinale}
           containerRef={containerRef}
           cameraRef={cameraRef}
+        />
+      )}
+
+      {ready && canRead && (
+        <button
+          type="button"
+          aria-label="Open the envelope"
+          aria-haspopup="dialog"
+          className="absolute left-0 top-0 z-[3] origin-top-left cursor-pointer bg-transparent before:absolute before:inset-x-0 before:-inset-y-1/4"
+          style={{ width: ENVELOPE_W, height: ENVELOPE_H, transform: envelopeMatrices[viewName] }}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={() => setReading(true)}
+        />
+      )}
+      {reading && canRead && letterId && (
+        <EnvelopeReader
+          letterId={letterId}
+          sceneRef={sceneRef}
+          transform={envelopeMatrices[viewName]}
+          onClose={closeLetter}
         />
       )}
 
