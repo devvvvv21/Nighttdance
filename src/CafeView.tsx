@@ -69,7 +69,7 @@ const VIEWS: Record<ViewName, View> = {
     w: 1080,
     h: 1920,
     focusX: 0.62,
-    envelope: [[571, 829], [827, 801], [838, 916], [567, 952]],
+    envelope: [[659, 856], [896, 868], [897, 942], [631, 927]],
     corners: [
       [815.3, 984.2],
       [967.6, 999.6],
@@ -94,7 +94,7 @@ const VIEWS: Record<ViewName, View> = {
     w: 1080,
     h: 1918,
     focusX: 0.58,
-    envelope: [[759, 796], [922, 778], [920, 861], [756, 883]],
+    envelope: [[775, 812], [948, 823], [945, 876], [756, 862]],
     corners: [
       [884.7, 903.2],
       [992.6, 918.3],
@@ -472,6 +472,7 @@ export default function CafeView({
                   className="absolute left-0 top-0 origin-top-left"
                   style={{ transform: envelopeMatrices[name] }}
                 >
+                  <div className="cafe-envelope-shadow" />
                   <Envelope />
                 </div>
               )}
@@ -531,7 +532,7 @@ export default function CafeView({
           type="button"
           aria-label="Open the envelope"
           aria-haspopup="dialog"
-          className="absolute left-0 top-0 z-[3] origin-top-left cursor-pointer bg-transparent before:absolute before:inset-x-0 before:-inset-y-1/4"
+          className="absolute left-0 top-0 z-[3] origin-top-left cursor-pointer bg-transparent before:absolute before:inset-x-0 before:-bottom-1/3 before:-top-3/4"
           style={{ width: ENVELOPE_W, height: ENVELOPE_H, transform: envelopeMatrices[viewName] }}
           onPointerDown={(event) => event.stopPropagation()}
           onClick={() => setReading(true)}

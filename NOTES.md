@@ -163,3 +163,30 @@ This repo is public: never write a real password or letter into code, notes or c
 - `supabase/letters_setup.sql`: the four pairs (`a`-`d`), edited only inside Supabase.
 - `supabase/unlock_setup.sql`: checking and wrong-try limits, run once.
 - Without `VITE_UNLOCK_URL`: old PIN, sample letter, testing skip buttons.
+
+## Cafe table: make the envelope look like it really lies there (to do)
+
+Problem: the envelope on the table looks unreal. Fix ONLY its placement and how it sits, in both POV and Back view.
+**File rule (strict):** open only the files listed below. Ask the owner before opening any other. No PR.
+
+Check and fix
+- Corners follow the table's perspective and wood grain; size is natural next to the cup, phone and note pad.
+- It does not float, hang over an edge or overlap the phone, note pad, joystick or buttons.
+- Soft, tight contact shadow in the same direction as other objects on the table.
+- Brightness, warmth and sharpness match the photo, so it does not look pasted on.
+
+Read only these line ranges (do not open whole large files)
+| File | Lines | What is there | Use |
+|---|---|---|---|
+| `src/CafeView.tsx` | 54-110 | `VIEWS`: envelope corners (POV 72, Back 97), photo size, other objects' corners | change |
+| `src/CafeView.tsx` | 263-302 | how corners are placed on screen | read |
+| `src/CafeView.tsx` | 468-478 | envelope layer on the table (add shadow here) | change |
+| `src/CafeView.tsx` | 529-538 | tap area (keep on the envelope) | change if needed |
+| `src/index.css` | 117-199 | envelope resting look, filter, parts | change |
+| `src/Envelope.tsx` | 1-25 | size 320x200 and parts | read |
+
+Pictures to view: `src/cafe-pov-phone.webp` (1080x1920) and `src/cafe-back-phone.webp` (1080x1918). Corners are in
+these pixels, order: top-left, top-right, bottom-right, bottom-left. Open `cafe-pov.webp` / `cafe-back.webp` only for the final check.
+
+Do not change the opening animation, the letter, the passwords or any other scene.
+Show before and after screenshots of both views, phone on the table and picked up.
