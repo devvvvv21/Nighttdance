@@ -121,8 +121,25 @@ a {
   color: #402416;
 }
 
+/* lying on the table: shaded like the saucer, inked like the other objects */
 [aria-label='Cafe scene'] .cafe-envelope {
-  filter: brightness(.87) saturate(.94) blur(.9px);
+  filter: brightness(.76) saturate(.88) sepia(.12) hue-rotate(-5deg) blur(.7px);
+}
+
+[aria-label='Cafe scene'] .envelope-liner {
+  box-shadow: 0 0 0 1.5px #2b120a;
+}
+
+[aria-label='Cafe scene'] .envelope-flap {
+  filter: drop-shadow(1px 3px 1.5px #53230e80);
+}
+
+/* light comes from the window on the left, so the shadow falls right and toward us */
+.cafe-envelope-shadow {
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+  box-shadow: 3px 5px 2px #1a0703d9, 9px 12px 9px #1a070380;
 }
 
 .envelope-liner, .envelope-pocket, .envelope-flap, .flap-face {
