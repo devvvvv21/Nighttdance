@@ -414,11 +414,11 @@ export default function Phone({
           100% { opacity: 0; transform: scale(1.035); letter-spacing: .08em; text-shadow: 0 0 .7em #ffe5c6; }
         }
         @keyframes welcomeAura {
-          0% { opacity: 0; transform: scale(.48); }
-          21% { opacity: 1; }
-          50% { opacity: .58; transform: scale(1); }
-          73% { opacity: .78; }
-          100% { opacity: 0; transform: scale(1.32); }
+          0% { opacity: 0; transform: scale(.6); }
+          22% { opacity: 1; transform: scale(.94); }
+          48% { opacity: .72; transform: scale(1.02); }
+          70% { opacity: .95; transform: scale(1.1); }
+          100% { opacity: 0; transform: scale(1.35); }
         }
         @keyframes goodbyeFade {
           0% {
@@ -920,8 +920,9 @@ export default function Phone({
               <span
                 className="absolute inset-0"
                 style={{
+                  // every layer fades out before the box edge (radius 50% or less), so no square edge shows
                   background:
-                    'radial-gradient(ellipse 49% 13% at center, #ffe2bd30, transparent), radial-gradient(ellipse 68% 44% at center, #ffbc8b26, transparent)',
+                    'radial-gradient(ellipse 36% 9% at center, #ffe8cc4d, #ffdfba30 35%, #ffd2a712 68%, transparent), radial-gradient(ellipse 50% 25% at center, #ffc89436, #ffbc8b22 30%, #ffae800f 60%, #ffae8004 82%, transparent), radial-gradient(ellipse 50% 48% at center, #eb9c901f, #d9848212 38%, #c9748407 68%, transparent)',
                   animation: 'welcomeAura 8s ease-out 1.2s both',
                 }}
               />
