@@ -153,3 +153,32 @@ If you think any other file is needed, STOP, name it, say why, and wait for the 
 - Both views, phone on the table and picked up, on a phone-sized screen.
 - Joystick, note flip and window fog still work; tapping the letter does not draw on the fog.
 - Show screenshots: closed envelope, opening, open letter.
+
+## Passwords and private letters with Supabase (to build LATER, only when the owner says so)
+
+**File rule (strict):** read only this section and open only the files listed below. Ask the owner before opening any other. No PR.
+This repo is public: never write a real password or letter into code, notes or commits.
+
+### Flow
+1. Curtain (loading screen): the visitor enters password 1 before loading starts.
+2. Under the tree: the visitor enters password 2.
+3. The two must be the matching pair. Pairs: letter `a`, letter `b`, letter `c`, and one with no letter (`null`).
+4. Wrong password 1: no entry. Wrong password 2, or one from another pair: no entry under the tree.
+5. Correct pair: show that pair's letter. If no letter is written for it, it is `null` (no envelope).
+
+### Security rules
+- Both passwords are checked only in a Supabase Edge Function, never in browser code.
+- Step 1 returns a short-lived signed token. Step 2 sends it with password 2, so the server checks the pair.
+- The letter text is sent only after step 2 succeeds, and only that one letter.
+- Passwords: 6+ digits, all different, stored hashed or as Supabase secrets.
+- Limit wrong tries on the server for BOTH steps (for example 5, then a long wait). Each step can be guessed on its own, so this matters.
+- This replaces "letters in `src/envelopeContent.ts`" from the envelope section: letters live in Supabase.
+
+### Files
+- `src/LoadingCurtain.tsx`: password 1
+- `src/PinGate.tsx`: `PIN` (line 25), PIN entry and checking (550-590), PIN dots (750-760)
+- `src/App.tsx`: pass the returned letter to `CafeView`
+- `supabase/config.toml`, `supabase/functions/upscale-image/` (as an example only); new `supabase/functions/unlock/`
+
+### Owner does this
+- Enters passwords and letters in the Supabase dashboard, and adds the project URL and public key to Vercel.
