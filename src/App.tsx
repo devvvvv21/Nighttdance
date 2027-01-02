@@ -27,6 +27,8 @@ import {
   type StoryPhase,
 } from '@/storyMoment';
 
+const CAFE_LETTER_ID: import('./envelopeContent').LetterId | null = 'a';
+
 export default function App() {
   const [entered, setEntered] = useState(false); // user lifted the black curtain
   const [gateAudioReady, setGateAudioReady] = useState<Promise<void> | null>(null);
@@ -338,6 +340,7 @@ export default function App() {
       {/* the cafe is built and drawn-ready from the start, only hidden, so entering it is instant */}
       <div data-in-cafe={inCafe} className={inCafe ? undefined : 'invisible'}>
         <CafeView
+          letterId={CAFE_LETTER_ID}
           open
           phoneOnTable={phoneOnTable}
           phoneOpen={phoneOpen}
