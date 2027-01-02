@@ -88,18 +88,33 @@ Read for context only
 - `src/MusicPlayer.tsx` 375-420: sends song time to the story
 - `src/preloadRegistry.ts`: only if adding or renaming an image
 
-## Story mode: song 6 moonrise (to improve)
+## Story mode: song 6 moonrise, "Hum tum kitne" (to perfect)
 
-Goal: in `song6.mp3`, "Hum tum kitne paas hain": the moon must visibly arrive exactly on "kitne" (code says about 146.75 s; verify).
-Smooth rise from the treeline, a sharper and more real moon, natural glow, soft light on the lake and surroundings. Keep trees hiding it.
-Open only the files below. Do not scan the repo; cafe, bench and lookout code are not used here.
+Task: the moon must be synced to these three words in `src/song6.mp3`. This is the key moment. No PR.
+Change only this scene. Open only the files below; do not scan the repo.
 
 Read and change
-- `src/storyMoment.ts`: `MOON_*` timing and path, `moonVelocityRaw`, `getMoonClimb`, the `playing_next` branch
-- `src/TreeSitView.tsx`: `MOON_RADIUS_FRAC` (24), render loop moon, glow, mask and reflection (520-690)
-- `src/moon.webp` (replace with a higher quality texture), `src/tree-pov-moon-mask.webp` (keep aligned with the dusk image)
+- `src/storyMoment.ts`: `HUM_SEC`, `MOON_RISE_START_SEC`, `MOON_PRE_GLOW_SEC`, `MOON_KEYS`, `getMoonClimb`, the `playing_next` branch of `getStoryAtmosphereCurve`
+- `src/TreeSitView.tsx`: moon glow, canopy light and reflection helpers (24-95), moon loading and render loop (440-720)
+- `src/moon.webp`, `src/tree-pov-moon-mask.webp`: only if the look needs it; keep the mask aligned with the dusk image
 
 Read for context only
 - `src/tree-pov-dusk.webp`: the sky and trees the moon rises in
-- `src/DevSkip.tsx` 145: jumps to 15 s before the moonrise for testing
 - `src/MusicPlayer.tsx` 375-420: sends song time to the story
+- `src/DevSkip.tsx` 145: jumps to 15 s before the moonrise
+
+Cue sheet (song seconds; "visible" = share of the moon's face clear of the trees)
+- before 142.0: no moon, no moon glow
+- 142.0-143.5: faint glow behind the treeline, moon hidden
+- 144.1 "hum": first edge appears
+- 144.5 "tum": rising clearly
+- 145.0: about 50% visible
+- 145.47 "kitne": about 68% visible, glow swells softly
+- 146.8: about 90% visible, already slowing
+- 146.8-211.55: very slow drift to rest
+
+Rules
+- Keep the one timeline driven by song time in `requestAnimationFrame`: no `setTimeout`, CSS timers or second engine.
+- Must stay right after buffering or seeking. No jumps, stops or speed snaps.
+- Moon size fixed, trees keep hiding it, glow grows with the visible moon without a flash.
+- Verify by listening, then show frames at 144.1, 145.0, 145.47 and 146.8.
