@@ -1,6 +1,7 @@
 export type LetterId = 'a' | 'b' | 'c';
 
-// Replace each sample letter below. Blank lines separate paragraphs.
+// Samples, shown only while the server lock is not set up. Never put real letters here:
+// they go in Supabase. Blank lines separate paragraphs.
 export const letters: Record<LetterId, string> = {
   a: `Dear you,
 

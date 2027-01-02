@@ -153,3 +153,13 @@ If you think any other file is needed, STOP, name it, say why, and wait for the 
 - Both views, phone on the table and picked up, on a phone-sized screen.
 - Joystick, note flip and window fog still work; tapping the letter does not draw on the fog.
 - Show screenshots: closed envelope, opening, open letter.
+
+## Passwords and private letters (built; on only when `VITE_UNLOCK_URL` is set in Vercel)
+
+This repo is public: never write a real password or letter into code, notes or commits.
+- `src/PasswordScreen.tsx`: password 1, before the curtain. `src/PinGate.tsx`: password 2 (6 digits).
+- `src/unlock.ts`: talks to the server and holds the letter. `null` letter = no envelope.
+- `supabase/functions/unlock/index.ts`: the server check (Verify JWT off).
+- `supabase/letters_setup.sql`: the four pairs (`a`-`d`), edited only inside Supabase.
+- `supabase/unlock_setup.sql`: checking and wrong-try limits, run once.
+- Without `VITE_UNLOCK_URL`: old PIN, sample letter, testing skip buttons.

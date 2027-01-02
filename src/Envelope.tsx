@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Heart, X } from 'lucide-react';
 import '@fontsource/oooh-baby/latin-400.css';
-import { letters, type LetterId } from './envelopeContent';
 
 export const ENVELOPE_W = 320;
 export const ENVELOPE_H = 200;
@@ -24,13 +23,13 @@ export function Envelope({ children }: { children?: ReactNode }) {
 }
 
 interface ReaderProps {
-  letterId: LetterId;
+  letter: string;
   sceneRef: RefObject<HTMLDivElement | null>;
   transform: string;
   onClose: () => void;
 }
 
-export function EnvelopeReader({ letterId, sceneRef, transform, onClose }: ReaderProps) {
+export function EnvelopeReader({ letter, sceneRef, transform, onClose }: ReaderProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const paperRef = useRef<HTMLElement>(null);
   const motion = useRef<Animation[]>([]);
@@ -149,7 +148,7 @@ export function EnvelopeReader({ letterId, sceneRef, transform, onClose }: Reade
           </button>
           <div className="paper-ornament" aria-hidden="true"><Heart size={15} fill="currentColor" /></div>
           <div className="letter-scroll" tabIndex={0} role="region" aria-label="Letter text">
-            {letters[letterId]}
+            {letter}
           </div>
         </article>
       </Envelope>

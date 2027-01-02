@@ -17,12 +17,16 @@ import {
   type PetalVariant,
 } from './petals';
 
+import { ANSWER_NOTES, checkSecond, serverLock, type Answer } from './unlock';
+
 const HOLD = 1200; // ms you must stay on a zoom step before the next one
 const PIN_DELAY = 2000; // ms of quiet under the tree before the PIN appears
 const TREE_SIT_DELAY = 4500; // ms after the PIN fades before "Sit under the tree" appears
 
-// ✏️ Change your PIN here (digits only, any length)
+// With the server lock on, the PIN is checked in Supabase and has 6 digits.
+// This one is only used while the lock is not set up.
 const PIN = '1234';
+const PIN_LENGTH = serverLock ? 6 : PIN.length;
 
 // Places on the painting where petals let go of the tree, as fractions of the
 // image's width and height. Change these if you change the picture.
@@ -433,6 +437,7 @@ export default function PinGate({
   const [entry, setEntry] = useState('');
   const [state, setState] = useState<'idle' | 'wrong' | 'open'>('idle');
   const gustRef = useRef(0);
+  const [note, setNote] = useState('');
   const [sound] = useState(createGateAudio);
   const [level, setLevel] = useState(1);
   const [ready, setReady] = useState(true);
@@ -553,30 +558,39 @@ export default function PinGate({
 
   const press = useCallback(
     (digit: string) => {
-      if (!showPin || unlocked || state !== 'idle' || entry.length >= PIN.length) return;
+      if (!showPin || unlocked || state !== 'idle' || entry.length >= PIN_LENGTH) return;
       const next = entry + digit;
       setEntry(next);
       sound.wake();
       sound.key(Number(digit));
       // start the music right on this tap, because browsers only allow it then
-      if (next === PIN) onCorrect();
+      if (!serverLock && next === PIN) onCorrect();
     },
     [showPin, unlocked, state, entry, onCorrect, sound],
   );
   const erase = useCallback(() => {
-    if (state === 'idle' && !unlocked) setEntry((e) => e.slice(0, -1));
-  }, [state, unlocked]);
+    // a full entry is already being checked
+    if (state === 'idle' && !unlocked && entry.length < PIN_LENGTH) setEntry((e) => e.slice(0, -1));
+  }, [state, unlocked, entry]);
 
   useEffect(() => {
-    if (entry.length !== PIN.length || unlocked) return;
-    const id = window.setTimeout(() => {
+    if (entry.length !== PIN_LENGTH || unlocked) return;
+    let live = true;
+    const id = window.setTimeout(async () => {
+      setNote('');
+      const answer: Answer = serverLock ? await checkSecond(entry) : entry === PIN ? 'ok' : 'wrong';
+      if (!live) return;
+      if (answer !== 'ok' && answer !== 'wrong') setNote(ANSWER_NOTES[answer]);
       // wrong PIN: a gust of petals carries the entry away
       gustRef.current = 1;
-      setState(entry === PIN ? 'open' : 'wrong');
-      if (entry === PIN) sound.right();
+      setState(answer === 'ok' ? 'open' : 'wrong');
+      if (answer === 'ok') sound.right();
       else sound.wrong();
     }, 250);
-    return () => window.clearTimeout(id);
+    return () => {
+      live = false;
+      window.clearTimeout(id);
+    };
   }, [entry, unlocked, sound]);
 
   useEffect(() => {
@@ -745,14 +759,14 @@ export default function PinGate({
           }}
         >
           <p className="font-serif text-3xl text-[#8a3f5c]">ज़रा ठहर के…</p>
-          <p className="mt-1 text-sm text-[#8a3f5c]/80">अपनी चाबी लिखो</p>
+          <p className="mt-1 text-sm text-[#8a3f5c]/80">{note || 'अपनी चाबी लिखो'}</p>
 
           <div
             className={`my-6 flex justify-center gap-4 transition-all duration-1000 ${
               state === 'wrong' ? 'translate-x-16 -translate-y-6 opacity-0 blur-sm' : ''
             }`}
           >
-            {Array.from({ length: PIN.length }, (_, i) => (
+            {Array.from({ length: PIN_LENGTH }, (_, i) => (
               <span
                 key={i}
                 className={`h-4 w-4 rounded-tl-full rounded-br-full border border-[#d9668c] transition-all duration-300 ${

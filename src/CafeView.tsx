@@ -28,7 +28,6 @@ import { FOG_H, FOG_W } from './fogSurface';
 import { useSceneCamera, type Rect, type Stick } from './useSceneCamera';
 import Joystick from './Joystick';
 import { Envelope, EnvelopeReader, ENVELOPE_W, ENVELOPE_H } from './Envelope';
-import type { LetterId } from './envelopeContent';
 
 // Logical dimensions of the warped phone display (matches song*.webp 796x1536 ratio)
 const SCREEN_W = 210;
@@ -179,7 +178,7 @@ function solveHomographyMatrix3d(
 }
 
 export default function CafeView({
-  letterId,
+  letter,
   open,
   phoneOnTable,
   phoneOpen,
@@ -192,7 +191,7 @@ export default function CafeView({
   onKeepGoing,
   onConfirmFinish,
 }: {
-  letterId: LetterId | null;
+  letter: string | null; // null: no envelope
   open: boolean;
   phoneOnTable: boolean;
   phoneOpen: boolean;
@@ -212,7 +211,7 @@ export default function CafeView({
   const [viewName, setViewName] = useState<ViewName>('pov');
   const [reading, setReading] = useState(false);
   const closeLetter = useCallback(() => setReading(false), []);
-  const canRead = !!letterId && inCafe && !phoneOpen && !ending && !confirmOpen;
+  const canRead = !!letter && inCafe && !phoneOpen && !ending && !confirmOpen;
   useEffect(() => {
     if (!canRead) setReading(false);
   }, [canRead]);
@@ -467,7 +466,7 @@ export default function CafeView({
                 </div>
               )}
 
-              {ready && letterId && !reading && (
+              {ready && letter && !reading && (
                 <div
                   aria-hidden="true"
                   className="absolute left-0 top-0 origin-top-left"
@@ -538,9 +537,9 @@ export default function CafeView({
           onClick={() => setReading(true)}
         />
       )}
-      {reading && canRead && letterId && (
+      {reading && canRead && letter && (
         <EnvelopeReader
-          letterId={letterId}
+          letter={letter}
           sceneRef={sceneRef}
           transform={envelopeMatrices[viewName]}
           onClose={closeLetter}
