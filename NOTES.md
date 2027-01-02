@@ -162,11 +162,11 @@ This repo is public: never write a real password or letter into code, notes or c
 ### Flow
 1. Curtain (loading screen): the visitor enters password 1 before loading starts.
 2. Under the tree: the visitor enters password 2.
-3. The two must be the matching pair. Pairs: letter `a`, letter `b`, letter `c`, and one with no letter (`null`).
+3. The two must be the matching pair. Four pairs: letters `a`, `b`, `c`, `d`. Each can be switched off (`enabled = false`).
 4. Wrong password 1: no entry. Wrong password 2, or one from another pair: no entry under the tree.
    Example: pairs are (X1, X2) and (Y1, Y2). After X1, only X2 works under the tree. Y2 must be refused,
    even though it is a real second password. After Y1, only Y2 works.
-5. Correct pair: show that pair's letter. If no letter is written for it, it is `null` (no envelope).
+5. Correct pair: show that pair's letter. If it is switched off or empty, there is no envelope (`null`).
 
 ### Security rules
 - Both passwords are checked only in a Supabase Edge Function, never in browser code.
@@ -177,6 +177,7 @@ This repo is public: never write a real password or letter into code, notes or c
 - This replaces "letters in `src/envelopeContent.ts`" from the envelope section: letters live in Supabase.
 
 ### Files
+- `supabase/letters_setup.sql`: table and the four pairs (placeholders only; the owner runs it in Supabase)
 - `src/LoadingCurtain.tsx`: password 1
 - `src/PinGate.tsx`: `PIN` (line 25), PIN entry and checking (550-590), PIN dots (750-760)
 - `src/App.tsx`: pass the returned letter to `CafeView`
